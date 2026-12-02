@@ -59,6 +59,15 @@ def main():
         for command in commands:
             print(command)
 
+        print(
+            "Online diagnostics: "
+            + (
+                "enabled"
+                if modem["online_diagnostics"]
+                else "disabled"
+            )
+        )
+
         print("\n===== POST-CALL DIAGNOSTICS =====")
 
         if modem["diagnostic_commands"]:

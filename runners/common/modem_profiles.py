@@ -155,6 +155,20 @@ def resolve_modem(modem, directory=None):
     result = dict(modem)
 
     result["profile"] = name
+
+    online = modem.get("online_diagnostics", False)
+
+    if not isinstance(online, bool):
+        raise ValueError(
+            "online_diagnostics must be boolean"
+        )
+
+    if online and name != "agere":
+        raise ValueError(
+            "Online diagnostics require the Agere profile"
+        )
+
+    result["online_diagnostics"] = online
     result["profile_description"] = (
         profile["description"]
     )

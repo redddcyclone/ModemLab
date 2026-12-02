@@ -20,6 +20,8 @@ sys.path.insert(
 from configuration import load_config
 from modem_profiles import resolve_modem
 from post_call_diagnostics import collect
+from online_diagnostics import prepare as prepare_online
+from online_diagnostics import capture as capture_online
 from lab_cli import new_bundle, archive_bundle
 from roundtrip import transfer, parse_size, parse_rate
 
@@ -356,6 +358,11 @@ def execute_session(
     result = {
         "dial_number": number,
         "dial_attempted": False,
+        "online_diagnostics": {
+            "status": "skipped",
+            "reason": "not_prepared",
+            "escape_uncertain": False,
+        },
         "mode_requested": mode,
         "connected": False,
         "carrier_observed": False,
@@ -380,6 +387,13 @@ def execute_session(
 
         for command in commands:
             session.command(command)
+
+        result["online_diagnostics"] = prepare_online(
+            port,
+            session,
+            modem,
+            carrier_state,
+        )
 
         session.log("\n===== DIALING =====")
 
@@ -430,6 +444,14 @@ def execute_session(
             result["roundtrip"]["success"]
         )
 
+        capture_online(
+            port,
+            session,
+            carrier_state,
+            result["online_diagnostics"],
+            result["data_success"],
+        )
+
     except KeyboardInterrupt:
         result["interrupted"] = True
 
@@ -441,6 +463,12 @@ def execute_session(
         session.log(f"[ERROR] {exc}")
 
     finally:
+        if result["online_diagnostics"]["status"] == "ready":
+            result["online_diagnostics"].update({
+                "status": "skipped",
+                "reason": "roundtrip_not_completed",
+            })
+
         drop_dtr(port, session, result)
 
         try:
@@ -472,6 +500,9 @@ def execute_session(
         result["success"] = (
             result["data_success"]
             and result["hangup_confirmed"]
+            and not result["online_diagnostics"].get(
+                "escape_uncertain", False
+            )
             and not result.get("interrupted", False)
             and "error" not in result
             and "hangup_error" not in result
@@ -502,7 +533,12 @@ def run(args):
     ):
         raise ValueError("Invalid modem identifier")
 
-    modem = resolve_modem(config["modems"][args.modem])
+    raw_modem = dict(config["modems"][args.modem])
+
+    if getattr(args, "online_diagnostics", False):
+        raw_modem["online_diagnostics"] = True
+
+    modem = resolve_modem(raw_modem)
     server = config["servers"][args.server]
 
     settings = config.get("testing", {})
@@ -674,6 +710,12 @@ def main():
     parser.add_argument("server")
 
     parser.add_argument("--mode", default="auto")
+
+    parser.add_argument(
+        "--online-diagnostics",
+        action="store_true",
+        help="Collect Agere ATI11 before carrier loss",
+    )
     parser.add_argument("--dial")
     parser.add_argument("--size", type=parse_size)
     parser.add_argument("--rate", type=parse_rate)

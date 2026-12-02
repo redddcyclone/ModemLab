@@ -140,3 +140,14 @@ enabled = false
 # Local diagnostic_commands replaces the profile list.
 # Only validated diagnostic query forms are accepted.
 # Do not use initialization, reset or dialing commands.
+
+
+# Optional Agere online diagnostic collection.
+# Add to the local Agere modem section to enable:
+#
+# online_diagnostics = true
+#
+# Defaults to false until physical validation.
+# Can also be enabled per call with --online-diagnostics.
+# The ATI11 snapshot is taken after verified binary data
+# transfer, while the physical carrier is still active.

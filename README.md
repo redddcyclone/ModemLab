@@ -491,3 +491,89 @@ References:
 
 Explicit RAW/LAPM selection remains pending and must be
 implemented and validated before physical homologation.
+
+
+## Agere online diagnostics
+
+Introduced in version 0.15.1-dev.
+
+The Agere Controller-Based Modem AT Command Reference,
+August 2002, Table 9, distinguishes measurements that
+are valid during an active connection from statistics
+that are valid after disconnection.
+
+Estimated Noise Level and Receive Signal Power Level
+are valid only during a call.
+
+Estimated Noise Level is a dimensionless constellation
+error measurement, not an SNR value in dB.
+
+Call Termination Cause is valid after disconnection.
+
+The optional online diagnostic collector captures ATI11
+after the verified binary roundtrip and before DTR hangup.
+The ordinary post-call ATI11 remains enabled independently.
+
+Enable for one automated Agere call:
+
+    ./lab run agere v90modem --mode v90 --size 64K --online-diagnostics
+
+The same option is available through the physical client:
+
+    ./lab client agere v90modem --online-diagnostics
+
+Alternatively, set this in the local Agere modem section:
+
+    online_diagnostics = true
+
+Online diagnostics default to disabled until physical
+hardware validation.
+
+Before dialing, the collector reads S2 and S12 without
+changing their values. It supports the standard plus
+escape character and a positive escape guard time.
+
+After the binary transfer completes, it verifies active
+carrier, checks for pending receive data, observes the
+guard time and sends the escape sequence.
+
+ATI11 is issued only after command-mode confirmation.
+The existing diagnostic parser handles pagination while
+requiring active carrier throughout the online query.
+
+The online snapshot is stored separately under
+online_diagnostics in the physical client result.
+
+The collector does not resume DATA using ATO, because
+the roundtrip has already ended. The standard DTR
+hangup and post-call diagnostic procedures follow.
+
+An unsupported register configuration disables the
+online snapshot for that call. An ambiguous register
+response before dialing aborts the attempt.
+
+If escape confirmation fails after the escape bytes
+were transmitted, the call is marked unsuccessful
+because those bytes may have entered the DATA stream.
+The independently verified roundtrip result is retained.
+
+An ordinary diagnostic query rejection does not
+invalidate an otherwise successful data transfer.
+
+No periodic mid-transfer sampling is performed.
+Additional sampling may be evaluated after physical
+validation without altering the measured DATA interval.
+
+References:
+
+- TRENDnet TFM-560X AT Command Manual
+- Agere Systems Controller-Based Modem AT Command Reference,
+  August 2002, pages 9, 15-16 and 88-90.
+
+Validation:
+
+    ./lab selftest online-diagnostics
+
+The remaining development roadmap is unchanged.
+Online diagnostic behavior requires physical validation,
+alongside the existing post-call diagnostic profiles.

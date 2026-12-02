@@ -64,12 +64,14 @@ def query(
     carrier,
     command,
     timeout=5,
+    expected_carrier=False,
 ):
     raw = bytearray()
     line = bytearray()
 
     entry = {
         "command": command,
+        "expected_carrier": expected_carrier,
         "status": "failed",
         "terminal": None,
         "pagination_keys": 0,
@@ -78,8 +80,14 @@ def query(
 
     started = time.monotonic()
 
+    def require_carrier():
+        if carrier(port) is not expected_carrier:
+            raise RuntimeError(
+                "Unexpected carrier state during diagnostic query"
+            )
+
     def write(data):
-        require_inactive(port, carrier)
+        require_carrier()
 
         if port.write(data) != len(data):
             raise RuntimeError(
@@ -126,7 +134,7 @@ def query(
         upper = message.upper()
 
         if upper == "OK":
-            require_inactive(port, carrier)
+            require_carrier()
 
             entry["status"] = "ok"
             entry["terminal"] = message
@@ -138,7 +146,7 @@ def query(
             or upper.startswith("+CME ERROR")
             or upper.startswith("+CMS ERROR")
         ):
-            require_inactive(port, carrier)
+            require_carrier()
 
             entry["status"] = "rejected"
             entry["terminal"] = message
@@ -160,7 +168,7 @@ def query(
         return False
 
     try:
-        require_inactive(port, carrier)
+        require_carrier()
 
         session.log(f"> {command}")
 
@@ -173,7 +181,7 @@ def query(
             now = time.monotonic()
 
             if now >= next_carrier_check:
-                require_inactive(port, carrier)
+                require_carrier()
                 next_carrier_check = now + 0.25
 
             byte = port.read(1)

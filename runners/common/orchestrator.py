@@ -423,9 +423,14 @@ def build_plan(config, args):
             f"{args.mode}"
         )
 
-    modem = resolve_modem(
+    raw_modem = dict(
         modem_config(config, args.modem)
     )
+
+    if getattr(args, "online_diagnostics", False):
+        raw_modem["online_diagnostics"] = True
+
+    modem = resolve_modem(raw_modem)
 
     if not modem.get("serial"):
         raise ValueError(
@@ -517,8 +522,14 @@ def build_plan(config, args):
         str(args.seed),
     ]
 
+    if modem.get("online_diagnostics"):
+        client_cmd.append("--online-diagnostics")
+
     return {
         "modem": args.modem,
+        "online_diagnostics": modem.get(
+            "online_diagnostics", False
+        ),
         "server_name": args.server,
         "server_mode": args.mode,
         "client_mode": args.client_mode,
@@ -535,6 +546,12 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "online_diagnostics", False):
+        raise ValueError(
+            "Online diagnostics require an automated "
+            "physical Agere client"
+        )
+
     if args.server not in READY:
         raise ValueError("Unknown server")
 
@@ -980,6 +997,12 @@ def main():
         "--client-mode",
         default="auto",
         help="Physical AT profile mode",
+    )
+
+    parser.add_argument(
+        "--online-diagnostics",
+        action="store_true",
+        help="Collect physical Agere ATI11 before hangup",
     )
 
     parser.add_argument("--dial")
