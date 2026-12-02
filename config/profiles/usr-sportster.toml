@@ -1,0 +1,21 @@
+# USRobotics controller-based external Sportster family.
+# Validate against the actual firmware before adding modes.
+
+description = "USRobotics Sportster / USR5686E"
+requires_rtscts = true
+
+init_commands = [
+    "AT&B1",
+    "AT&H1",
+    "AT&R2",
+    "AT&I0",
+    "AT&A3",
+    "AT&M4",
+    "AT&K1",
+    "ATF1",
+    "ATX3",
+]
+
+# Do not assume x2 support from the product name or ATI7.
+
+[mode_commands]

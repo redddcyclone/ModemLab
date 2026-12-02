@@ -18,6 +18,7 @@ sys.path.insert(
 )
 
 from configuration import load_config
+from modem_profiles import resolve_modem
 from lab_cli import new_bundle, archive_bundle
 from roundtrip import transfer, parse_size, parse_rate
 
@@ -471,7 +472,7 @@ def run(args):
     ):
         raise ValueError("Invalid modem identifier")
 
-    modem = config["modems"][args.modem]
+    modem = resolve_modem(config["modems"][args.modem])
     server = config["servers"][args.server]
 
     settings = config.get("testing", {})
@@ -540,6 +541,10 @@ def run(args):
             "model", args.modem
         ),
         "server": args.server,
+        "profile": modem["profile"],
+        "initialization_commands": build_initialization(
+            modem, args.mode
+        ),
         "baudrate": modem.get(
             "baudrate", 115200
         ),

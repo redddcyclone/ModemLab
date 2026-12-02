@@ -111,3 +111,17 @@ enabled = false
 # Mode "auto" requires no mode-specific command sequence.
 #
 # These are configuration examples, not active settings.
+
+# Hardware profile resolution
+#
+# profile selects a TOML file under config/profiles.
+# Custom profiles may be added to that directory.
+#
+# Local init_commands replace profile defaults.
+# Local mode_commands override individual modes.
+#
+# Use the profile inspection command before running a modem:
+# ./lab profile MODEM
+#
+# Hardware profile files must not include serial device paths
+# or other machine-specific connection settings.

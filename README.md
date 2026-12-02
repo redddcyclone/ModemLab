@@ -158,3 +158,44 @@ request hangup, and checks DCD for carrier loss.
 Run client integration tests without physical hardware:
 
     ./lab selftest client
+
+## Hardware profiles
+
+Reusable modem profiles live in config/profiles.
+
+Select a profile using the profile field of each modem
+in the local configuration.
+
+Available profiles:
+
+- usr-courier
+- usr-sportster
+- agere
+- generic
+
+Profiles do not contain machine-specific serial devices,
+addresses, baud rates or telephone numbers.
+
+Local init_commands replace the default initialization
+sequence. Local mode_commands override individual modes.
+
+Inspect the resolved commands without opening a serial port:
+
+    ./lab profile courier
+    ./lab profile agere --mode v90
+
+The requested server modulation and the physical client's
+modulation configuration are independent.
+
+Use the client's auto mode when no explicit hardware mode
+profile is available. An answering modem may still negotiate
+a fallback modulation.
+
+Built-in profiles do not write settings to NVRAM.
+
+Hardware profiles are provisional until validated on the
+actual modem firmware.
+
+Run the profile validation tests:
+
+    ./lab selftest profiles

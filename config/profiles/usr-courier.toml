@@ -1,0 +1,22 @@
+# USRobotics Courier 3453C.
+# All commands change the active configuration only.
+
+description = "USRobotics Courier 3453C"
+requires_rtscts = true
+
+init_commands = [
+    "AT&B1",
+    "AT&H1",
+    "AT&R2",
+    "AT&I0",
+    "AT&A3",
+    "AT&M4",
+    "AT&K1",
+    "ATF1",
+    "ATX3",
+]
+
+# Modulation selection is deliberately left to the operator
+# and the answering modem until hardware validation.
+
+[mode_commands]

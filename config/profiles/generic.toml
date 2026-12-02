@@ -1,0 +1,9 @@
+# Generic Hayes-compatible modem.
+# Preserve manufacturer-specific settings.
+
+description = "Generic Hayes-compatible modem"
+requires_rtscts = false
+
+init_commands = []
+
+[mode_commands]
