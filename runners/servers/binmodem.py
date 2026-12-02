@@ -21,6 +21,11 @@ from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from live_log import live_log_enabled
 from binmodem_echo import binary_for, read_native
+from error_control import (
+    add_option, add_peer_option, select_policy,
+    policy_fields, observe, binmodem_protocol,
+    validate_server_policy, validate_peer,
+)
 
 
 MODES = {
@@ -95,6 +100,32 @@ def revision(repository):
 
 def run(args):
     config = load_config()
+
+    args.error_control = validate_server_policy(
+        "binmodem",
+        select_policy(config, args.error_control),
+        args.mode,
+    )
+
+    if args.error_control != "auto" and not args.echo:
+        raise ValueError(
+            "Explicit error-control policy requires --echo"
+        )
+
+    validate_peer(
+        "binmodem",
+        args.error_control,
+        args.peer_raw,
+        smoke=args.smoke,
+    )
+
+    if args.error_control == "raw" and not args.smoke:
+        print(
+            "[WARNING] RAW requires a RAW originator. "
+            "AUTO callers may produce unsolicited DATA.",
+            flush=True,
+        )
+
     server = config["servers"]["binmodem"]
 
     repository = project_path(server["repository"])
@@ -134,6 +165,8 @@ def run(args):
 
     result = {
         "server": "binmodem",
+        **policy_fields(args.error_control),
+        "peer_raw_confirmed": args.peer_raw,
         "revision": revision(repository),
         "mode_requested": args.mode,
         "sip_port": port,
@@ -222,6 +255,10 @@ def run(args):
                 process = subprocess.Popen(
                     command,
                     cwd=str(directory),
+                    env=dict(
+                        os.environ,
+                        MODEMLAB_BINMODEM_EC=args.error_control,
+                    ),
                     stdout=writer,
                     stderr=subprocess.STDOUT,
                     start_new_session=True,
@@ -305,6 +342,44 @@ def run(args):
 
                 result["native_echo"] = native
 
+                lines = log_path.read_text(
+                    errors="replace"
+                ).splitlines()
+
+                marker = (
+                    "MODEMLAB_EC_POLICY "
+                    + args.error_control
+                )
+
+                methods = {
+                    "raw": "raw-answerer-api",
+                    "lapm": "lapm-n4",
+                }
+
+                method = methods.get(
+                    args.error_control
+                )
+
+                result["error_control_applied"] = bool(
+                    method
+                    and marker in lines
+                    and (
+                        "MODEMLAB_EC_METHOD " + method
+                    ) in lines
+                )
+
+                result["error_control_method"] = method
+
+                value = native.get("error_control", "")
+
+                observe(
+                    result,
+                    binmodem_protocol(value)
+                    if native["connected"]
+                    else "unknown",
+                    [value] if native["connected"] else [],
+                )
+
                 for key in (
                     "connected",
                     "connect",
@@ -327,6 +402,10 @@ def run(args):
                         not args.echo
                         or (
                             result["echo_ready_seen"]
+                            and (
+                                args.error_control == "auto"
+                                or result["error_control_applied"]
+                            )
                             and not native["connected"]
                             and native["termination"]
                             == "runtime_timeout"
@@ -346,6 +425,11 @@ def run(args):
                             result["sip_socket_observed"]
                             and result["echo_ready_seen"]
                             and native["success"]
+                            and (
+                                args.error_control == "auto"
+                                or result["error_control_verified"]
+                                is True
+                            )
                         )
                     )
                 )
@@ -405,6 +489,9 @@ def main():
         action="store_true",
         help="Use the ModemLab binary echo adapter",
     )
+
+    add_option(parser)
+    add_peer_option(parser)
 
     args = parser.parse_args()
 

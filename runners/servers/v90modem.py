@@ -16,6 +16,11 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+from error_control import (
+    add_option, select_policy, policy_fields,
+    configure_at, require_match,
+    validate_server_policy,
+)
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -174,6 +179,13 @@ def binary_echo(
 
 def run(args):
     config = load_config()
+
+    args.error_control = validate_server_policy(
+        "v90modem",
+        select_policy(config, args.error_control),
+        args.mode,
+    )
+
     server = config["servers"]["v90modem"]
 
     repository = project_path(
@@ -231,6 +243,7 @@ def run(args):
 
     result = {
         "server": "v90modem",
+        **policy_fields(args.error_control),
         "revision": revision,
         "mode_requested": args.mode,
         "extension": server["extension"],
@@ -364,6 +377,14 @@ def run(args):
                         transcript,
                     )
 
+                configure_at(
+                    lambda command: at_command(
+                        control, command, transcript
+                    ),
+                    args.error_control,
+                    result,
+                )
+
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 10
@@ -405,9 +426,11 @@ def run(args):
                         process,
                         args.seconds,
                         transcript,
+                        result,
                     )
 
                     result["connected"] = True
+                    require_match(result)
 
                     binary_echo(
                         control,
@@ -512,6 +535,8 @@ def main():
         "--smoke",
         action="store_true",
     )
+
+    add_option(parser)
 
     args = parser.parse_args()
 

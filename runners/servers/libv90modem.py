@@ -23,6 +23,10 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+from error_control import (
+    add_option, select_policy, policy_fields,
+    observe, validate_server_policy,
+)
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -420,6 +424,13 @@ def synthetic_caller(server_port, result):
 
 def run(args):
     config = load_config()
+
+    args.error_control = validate_server_policy(
+        "libv90modem",
+        select_policy(config, args.error_control),
+        args.mode,
+    )
+
     server = config["servers"]["libv90modem"]
 
     repository = project_path(server["repository"])
@@ -445,6 +456,7 @@ def run(args):
 
     result = {
         "server": "libv90modem",
+        **policy_fields(args.error_control),
         "mode_requested": args.mode,
         "extension": server["extension"],
         "smoke_test": args.smoke,
@@ -754,7 +766,7 @@ def run(args):
                             result["ack_received"] = True
 
                             process = subprocess.Popen(
-                                [str(bridge), args.mode],
+                                [str(bridge), args.mode, args.error_control],
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -1033,6 +1045,44 @@ def run(args):
                 if rx != tx:
                     result["success"] = False
 
+            evidence = re.findall(
+                r"^MODEMLAB_EC_PROTOCOL "
+                r"(raw|lapm|mnp|unknown)$",
+                text, re.MULTILINE,
+            )
+
+            policy_marker = (
+                "MODEMLAB_EC_POLICY "
+                + args.error_control
+            )
+
+            result["error_control_applied"] = (
+                args.error_control != "auto"
+                and policy_marker in text.splitlines()
+            )
+
+            unique = set(evidence)
+
+            protocol = (
+                next(iter(unique))
+                if len(unique) == 1
+                else "conflict" if unique
+                else "unknown"
+            )
+
+            observe(result, protocol, evidence)
+
+            if args.error_control != "auto":
+                if not result["error_control_applied"]:
+                    result["success"] = False
+
+                if (
+                    not args.smoke
+                    and result["error_control_verified"]
+                    is not True
+                ):
+                    result["success"] = False
+
             if not result["dsp_ready"]:
                 result["success"] = False
 
@@ -1081,6 +1131,8 @@ def main():
     parser.add_argument(
         "--smoke", action="store_true"
     )
+
+    add_option(parser)
 
     args = parser.parse_args()
 

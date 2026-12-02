@@ -12,6 +12,8 @@
 static v90m_t *modem;
 static v90m_ec_t *ec;
 static int ec_on;
+static const char *ec_policy = "auto";
+static int policy_error;
 static unsigned long long received;
 static unsigned long long echoed;
 
@@ -42,7 +44,16 @@ static void on_event(void *user, v90m_event event)
         v90m_ec_cfg_default(&cfg, 0);
         cfg.detect = !state.odp_bypass;
 
-        v90m_ec_reset(ec, &cfg);
+        if (!strcmp(ec_policy, "lapm")) {
+            cfg.fallback = 0;
+            cfg.mnp.enable = 0;
+        }
+
+        if (v90m_ec_reset(ec, &cfg) != V90M_OK) {
+            fprintf(stderr, "EC reset failed\n");
+            policy_error = 1;
+            break;
+        }
         v90m_ec_set_rates(
             ec, state.tx_bps, state.rx_bps
         );
@@ -143,6 +154,16 @@ int main(int argc, char **argv)
 
     const char *mode = argc > 1 ? argv[1] : "v90";
 
+    if (argc > 2)
+        ec_policy = argv[2];
+
+    if (strcmp(ec_policy, "auto") &&
+        strcmp(ec_policy, "lapm")) {
+        fprintf(stderr, "Unsupported EC policy: %s\n",
+                ec_policy);
+        return 2;
+    }
+
     setvbuf(stderr, NULL, _IONBF, 0);
 
     v90m_cfg_default(&cfg);
@@ -163,6 +184,11 @@ int main(int argc, char **argv)
 
     v90m_ec_cfg_default(&ecc, 0);
 
+    if (!strcmp(ec_policy, "lapm")) {
+        ecc.fallback = 0;
+        ecc.mnp.enable = 0;
+    }
+
     ec = v90m_ec_create(&ecc, &err);
 
     if (!ec) {
@@ -177,6 +203,9 @@ int main(int argc, char **argv)
         v90m_ec_destroy(ec);
         return 1;
     }
+
+    fprintf(stderr, "MODEMLAB_EC_POLICY %s\n",
+            ec_policy);
 
     fprintf(stderr,
             "READY libv90modem=%s mode=%s mask=0x%x\n",
@@ -197,6 +226,11 @@ int main(int argc, char **argv)
             break;
         }
 
+        if (policy_error) {
+            status = 1;
+            break;
+        }
+
         if (ec_on) {
             size_t space, n, written;
             int current_ec;
@@ -209,6 +243,34 @@ int main(int argc, char **argv)
                 fprintf(stderr,
                         "EC STATE %d\n", current_ec);
                 last_ec = current_ec;
+
+                if (current_ec == V90M_EC_CONNECTED ||
+                    current_ec == V90M_EC_ASYNC) {
+                    v90m_ec_status st;
+                    const char *protocol = "unknown";
+
+                    v90m_ec_get_status(ec, &st);
+
+                    if (current_ec == V90M_EC_ASYNC ||
+                        st.protocol == V90M_EC_PROTO_ASYNC)
+                        protocol = "raw";
+                    else if (st.protocol == V90M_EC_PROTO_LAPM)
+                        protocol = "lapm";
+                    else if (st.protocol == V90M_EC_PROTO_MNP)
+                        protocol = "mnp";
+
+                    fprintf(stderr,
+                            "MODEMLAB_EC_PROTOCOL %s\n",
+                            protocol);
+
+                    if (!strcmp(ec_policy, "lapm") &&
+                        strcmp(protocol, "lapm")) {
+                        fprintf(stderr,
+                                "Required LAPM not established\n");
+                        status = 1;
+                        break;
+                    }
+                }
             }
 
             space = v90m_ec_write_space(ec);

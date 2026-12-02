@@ -26,6 +26,9 @@ NAME = "modemlab-binmodem-echo"
 TESTS = (
     "v21_binary_echo",
     "v32_binary_echo",
+    "v32_raw_echo",
+    "v32_lapm_echo",
+    "v34_raw_echo",
 )
 
 

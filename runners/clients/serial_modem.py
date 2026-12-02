@@ -18,6 +18,10 @@ sys.path.insert(
 )
 
 from configuration import load_config
+from error_control import (
+    add_option, select_policy, policy_fields,
+    physical_commands, observe_lines, require_match,
+)
 from modem_profiles import resolve_modem
 from post_call_diagnostics import collect
 from online_diagnostics import prepare as prepare_online
@@ -98,6 +102,8 @@ def build_initialization(modem, mode):
             )
 
         commands.extend(selected)
+
+    commands.extend(physical_commands(modem))
 
     # Set the required serial control behavior after
     # user-configured initialization and mode commands.
@@ -204,6 +210,7 @@ class ATSession:
     def __init__(self, port, transcript):
         self.port = port
         self.transcript = transcript
+        self.response_lines = []
 
     def log(self, message):
         print(message, flush=True)
@@ -218,6 +225,8 @@ class ATSession:
         connect=False,
     ):
         validate_command(command)
+
+        self.response_lines = []
 
         self.log(f"> {command}")
 
@@ -263,6 +272,7 @@ class ATSession:
                 continue
 
             self.log(line)
+            self.response_lines.append(line)
 
             upper = line.upper()
 
@@ -357,6 +367,9 @@ def execute_session(
 
     result = {
         "dial_number": number,
+        **policy_fields(
+            modem.get("error_control_policy", "auto")
+        ),
         "dial_attempted": False,
         "online_diagnostics": {
             "status": "skipped",
@@ -388,6 +401,14 @@ def execute_session(
         for command in commands:
             session.command(command)
 
+        result["error_control_applied"] = (
+            result["error_control_requested"] != "auto"
+        )
+
+        result["error_control_commands"] = (
+            physical_commands(modem)
+        )
+
         result["online_diagnostics"] = prepare_online(
             port,
             session,
@@ -407,6 +428,10 @@ def execute_session(
 
         result["connected"] = True
 
+        observe_lines(
+            result, session.response_lines
+        )
+
         # With &C1, DCD should track the carrier.
         result["carrier_observed"] = wait_carrier(
             port, True, 2
@@ -416,6 +441,8 @@ def execute_session(
             session.log(
                 "[WARNING] DCD was not observed"
             )
+
+        require_match(result)
 
         session.log(
             "\n===== BINARY ROUNDTRIP ====="
@@ -539,6 +566,11 @@ def run(args):
         raw_modem["online_diagnostics"] = True
 
     modem = resolve_modem(raw_modem)
+
+    modem["error_control_policy"] = select_policy(
+        config, args.error_control
+    )
+
     server = config["servers"][args.server]
 
     settings = config.get("testing", {})
@@ -736,6 +768,8 @@ def main():
     parser.add_argument(
         "--seed", type=int, default=2026
     )
+
+    add_option(parser)
 
     args = parser.parse_args()
 

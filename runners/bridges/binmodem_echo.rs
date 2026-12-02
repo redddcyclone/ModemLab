@@ -63,9 +63,44 @@ fn command(
 fn configure(
     modem: &mut Modem,
     mode: &str,
+    policy: &str,
+    answerer: bool,
 ) -> Result<(), String> {
     command(modem, "ATE0Q0V1")?;
     command(modem, &format!("AT+MS={mode}"))?;
+
+    let expected = match (policy, answerer) {
+        ("auto", _) => None,
+
+        // N0 is valid for the originating endpoint.
+        ("raw", false) => {
+            command(modem, r"AT\N0")?;
+            Some("+ES: 1,0,1")
+        }
+
+        // The answerer must retain V.42 detection.
+        // N0 disables detection and stalls the upstream
+        // answerer in the tested revision.
+        ("raw", true) => {
+            command(modem, "AT+ES=3,0,2")?;
+            Some("+ES: 3,0,2")
+        }
+
+        ("lapm", _) => {
+            command(modem, r"AT\N4")?;
+            Some("+ES: 3,3,5")
+        }
+
+        _ => return Err("Unsupported error-control policy".into()),
+    };
+
+    if let Some(expected) = expected {
+        let response = command(modem, "AT+ES?")?;
+
+        if !response.lines().any(|s| s.trim() == expected) {
+            return Err("Error-control readback mismatch".into());
+        }
+    }
 
     // This endpoint has no interactive terminal. Binary
     // payload must never trigger the Hayes escape detector.
@@ -92,11 +127,39 @@ fn configure(
         return Err("AT quiet-mode verification failed".into());
     }
 
+    // Apply the native override after the final AT command.
+    // This preserves detection while declining error control.
+    if policy == "raw" && answerer {
+        modem.set_error_control(false);
+
+        eprintln!("MODEMLAB_EC_METHOD raw-answerer-api");
+    } else if policy == "raw" {
+        eprintln!("MODEMLAB_EC_METHOD raw-originator-n0");
+    } else if policy == "lapm" {
+        eprintln!("MODEMLAB_EC_METHOD lapm-n4");
+    }
+
+    eprintln!("MODEMLAB_EC_POLICY {policy}");
+
     eprintln!(
         "[OK] Binary DTE configured: S2=255, E0, Q1"
     );
 
     Ok(())
+}
+
+fn protocol_matches(modem: &Modem, policy: &str) -> bool {
+    let actual = modem.error_control_detail();
+
+    match policy {
+        "auto" => true,
+        "raw" => actual == "off",
+        "lapm" => matches!(
+            actual,
+            "V.42, FCS-16" | "V.42, FCS-32"
+        ),
+        _ => false,
+    }
 }
 
 fn echo_data(
@@ -151,7 +214,10 @@ fn run(
 ) -> Result<bool, String> {
     let mut modem = Modem::new(FS);
 
-    configure(&mut modem, mode)?;
+    let policy = std::env::var("MODEMLAB_BINMODEM_EC")
+        .unwrap_or_else(|_| "auto".to_owned());
+
+    configure(&mut modem, mode, &policy, true)?;
 
     let accounts = sip::Account::load(accounts)
         .map_err(|e| format!("{e}"))?;
@@ -329,6 +395,31 @@ fn run(
                     recording.push(sent);
                 }
             }
+        }
+
+        if modem.state() == State::Data
+            && !protocol_matches(&modem, &policy)
+        {
+            let actual = modem.error_control_detail();
+
+            note(&format!(
+                "Error-control policy mismatch: {policy}, {actual}"
+            ));
+
+            failure = Some(
+                "Negotiated protocol violates policy".into()
+            );
+
+            termination = "echo_error";
+
+            modem.hang_up();
+            line.hang_up();
+
+            std::thread::sleep(
+                Duration::from_millis(300)
+            );
+
+            break;
         }
 
         if let Err(error) = echo_data(
@@ -536,12 +627,15 @@ fn run(
     Ok(success)
 }
 
-fn binary_pair(mode: &str) -> Result<(), String> {
+fn binary_pair(
+    mode: &str,
+    policy: &str,
+) -> Result<(), String> {
     let mut caller = Modem::new(FS);
     let mut host = Modem::new(FS);
 
-    configure(&mut caller, mode)?;
-    configure(&mut host, mode)?;
+    configure(&mut caller, mode, policy, false)?;
+    configure(&mut host, mode, policy, true)?;
 
     type_at(&mut host, "ATA");
     type_at(&mut caller, "ATD5551234");
@@ -579,6 +673,19 @@ fn binary_pair(mode: &str) -> Result<(), String> {
 
         if caller.state() == State::Data {
             received.extend(output);
+        }
+
+        if escape_sent_at.is_none()
+            && (
+                !received.is_empty()
+                || counters.rx != 0
+            )
+        {
+            return Err(format!(
+                "{mode}/{policy}: unsolicited DATA before payload;                  caller={}, host={}",
+                received.len(),
+                counters.rx
+            ));
         }
 
         if !expected.starts_with(&received) {
@@ -621,6 +728,20 @@ fn binary_pair(mode: &str) -> Result<(), String> {
             }
 
             if remaining_sent && received == expected {
+                for endpoint in [&caller, &host] {
+                    if !protocol_matches(endpoint, policy) {
+                        return Err(format!(
+                            "Protocol mismatch: {policy}, {}",
+                            endpoint.error_control_detail()
+                        ));
+                    }
+                }
+
+                eprintln!(
+                    "protocol: caller={}, host={}",
+                    caller.error_control_detail(),
+                    host.error_control_detail()
+                );
                 if counters.rx != expected.len() as u64
                     || counters.tx != expected.len() as u64
                 {
@@ -655,13 +776,40 @@ fn binary_pair(mode: &str) -> Result<(), String> {
 }
 
 fn selftest() -> Result<bool, String> {
-    binary_pair("V21")?;
-    println!("[PASS] v21_binary_echo");
+    let tests = [
+        ("v21_binary_echo", "V21", "auto"),
+        (
+            "v32_binary_echo",
+            "V32,0,9600,9600",
+            "auto"
+        ),
+        (
+            "v32_raw_echo",
+            "V32,0,9600,9600",
+            "raw"
+        ),
+        (
+            "v32_lapm_echo",
+            "V32,0,9600,9600",
+            "lapm"
+        ),
+        ("v34_raw_echo", "V34", "raw"),
+    ];
 
-    binary_pair("V32,0,9600,9600")?;
-    println!("[PASS] v32_binary_echo");
+    let mut passed = true;
 
-    Ok(true)
+    for (name, mode, policy) in tests {
+        match binary_pair(mode, policy) {
+            Ok(()) => println!("[PASS] {name}"),
+
+            Err(error) => {
+                eprintln!("[FAIL] {name}: {error}");
+                passed = false;
+            }
+        }
+    }
+
+    Ok(passed)
 }
 
 fn main_result() -> Result<bool, String> {

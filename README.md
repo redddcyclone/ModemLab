@@ -254,9 +254,9 @@ The original upstream modem-sip remains available.
 The existing software-to-software call self-test remains
 available independently.
 
-The error-control configuration is not yet enforced.
-Explicit RAW and LAPM selection requires a separate
-implementation and hardware validation.
+Explicit error-control selection is available from
+version 0.18.0-dev. RAW support in libv90modem remains
+pending. Physical validation is required.
 
 Run the orchestration process self-test:
 
@@ -322,13 +322,13 @@ Implemented BinModem integration:
 
 Remaining roadmap, in order:
 
-1. Explicit RAW and LAPM selection
+1. Complete libv90modem RAW protocol selection
 2. Physical hardware interoperability validation
 3. Final documentation and publication
 4. PPP
 
-Explicit RAW and LAPM selection is an outstanding
-cross-cutting requirement before physical validation.
+Explicit RAW and LAPM selection is implemented for
+supported backends. libv90modem RAW remains pending.
 
 Post-call diagnostics should preserve native modem
 responses, including ATI6 and ATI11 when supported,
@@ -507,8 +507,8 @@ References:
 - Agere Systems Controller-Based Modem AT Command Reference,
   August 2002, I11 command
 
-Explicit RAW/LAPM selection remains pending and must be
-implemented and validated before physical homologation.
+Explicit RAW/LAPM selection requires physical
+validation of the manufacturer-specific profiles.
 
 
 ## Agere online diagnostics
@@ -740,6 +740,149 @@ The smoke test does not establish a modem call.
 Actual SIP binary transfer and physical interoperability
 remain subject to the hardware validation stage.
 
-Explicit RAW and LAPM selection is still pending.
-The adapter does not force compression, Quick Connect,
-or error-control negotiation settings.
+The adapter supports explicit RAW and LAPM policies.
+Compression and Quick Connect remain independently
+controlled by the native implementation.
+
+
+## Explicit error-control selection
+
+Introduced in version 0.18.0-dev.
+
+Supported policies:
+
+- auto: preserve the existing backend negotiation behavior
+- raw: buffered asynchronous data without error correction
+- lapm: accept only confirmed LAPM connections
+
+Examples:
+
+    ./lab run agere v90modem --mode v90 --error-control raw
+    ./lab run courier binmodem --mode v90 --error-control lapm
+    ./lab run agere binmodem --mode v34 --error-control raw
+    ./lab run manual dmodem --mode v92 --error-control lapm
+
+The policy also applies to direct client and server
+commands. BinModem explicit policy requires --echo.
+
+Inspect physical initialization without opening a port:
+
+    ./lab profile agere --error-control lapm
+    ./lab profile courier --error-control raw
+
+The new testing configuration key is:
+
+    error_control_policy = "auto"
+
+The previous error_control key was never enforced.
+It is deliberately ignored to preserve the behavior
+of existing installations.
+
+An explicit CLI option overrides the configuration.
+
+v90modem and D-Modem use +ES selection and +ER reporting,
+with readback verification before answering.
+
+libv90modem supports required LAPM with asynchronous
+fallback and MNP disabled. Native EC status is recorded.
+
+RAW in libv90modem remains explicitly unsupported
+until coherent V.8 and Quick Connect protocol
+advertisement controls are available.
+
+Physical Agere uses N0 or N4 and +ER reporting.
+USR profiles use M0 or M5 and A3 reporting.
+
+USR M5 alone does not require LAPM exclusively.
+The server requires LAPM and the client rejects any
+other negotiated protocol before binary transfer.
+No unverified S-register modifications are introduced.
+
+Generic or custom profiles without explicit policy
+support are rejected rather than silently approximated.
+
+A bare CONNECT or ARQ indication is insufficient.
+Unknown, conflicting or mismatched protocol evidence
+cannot satisfy an explicit policy.
+
+Results distinguish requested policy, applied settings,
+observed protocol and verification status.
+
+The combined call result requires matching evidence
+from both participants, or from the digital server
+alone in manual mode.
+
+A startup smoke test confirms configuration only,
+not a negotiated error-control protocol.
+
+### BinModem RAW answerer limitation
+
+At upstream revision e7ece07b4585498f2a2a41adf29e12cc08b7166b,
+the N0 policy stalls the answerer during the tested
+V.32 handshake.
+
+The dedicated ModemLab answerer instead configures
+ES=3,0,2, preserves V.42 detection, and applies the
+public set_error_control(false) API after initialization.
+
+The originating test endpoint uses N0 normally.
+
+The alternative was verified using native in-memory
+V.32 and V.34 modem pairs with an explicitly RAW
+originator, without unsolicited bytes.
+
+An AUTO originator can establish RAW but receive
+unsolicited bytes during the protocol transition.
+This was reproduced in V.32 and V.34.
+
+No bytes are discarded to conceal this limitation.
+
+The automated orchestrator applies RAW at both
+participants and passes the caller requirement to
+the native echo runner.
+
+For a manual BinModem RAW call, configure the external
+caller for RAW before running:
+
+    ./lab run manual binmodem --mode v34 --error-control raw --peer-raw
+
+For direct server operation:
+
+    ./lab server binmodem v34 --echo --error-control raw --peer-raw
+
+The peer-raw option is an operator assertion.
+It does not configure or independently verify the
+external modem.
+
+A mismatched negotiated protocol stops the native
+echo session rather than transmitting application data.
+
+The API-based RAW configuration has not yet been
+homologated through SIP and physical modems.
+V.90 and V.92 remain unverified.
+
+BinModem LAPM uses N4 with ES readback and native
+protocol confirmation.
+
+The native tests cover:
+
+- V.21 automatic echo
+- V.32 automatic echo
+- V.32 explicit RAW echo
+- V.32 required LAPM echo
+- V.34 explicit RAW echo
+
+Each test checks binary integrity, counters, and
+absence of unsolicited DATA before the payload.
+Failures do not prevent subsequent native tests.
+
+Compression, modulation, Quick Connect, x2 and serial
+flow control remain independent of the EC policy.
+
+Run:
+
+    ./lab selftest error-control
+    ./lab selftest binmodem-echo
+
+All hardware-specific behavior remains provisional
+until physical interoperability validation.

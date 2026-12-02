@@ -21,6 +21,11 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+from error_control import (
+    add_option, select_policy, policy_fields,
+    configure_at, observe_lines, require_match,
+    validate_server_policy,
+)
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -80,6 +85,8 @@ def at_command(port, command, transcript, timeout=5):
 
     port.write(command.encode("ascii") + b"\r")
 
+    responses = []
+
     deadline = time.monotonic() + timeout
 
     while time.monotonic() < deadline:
@@ -92,8 +99,10 @@ def at_command(port, command, transcript, timeout=5):
         transcript.write(line + "\n")
         transcript.flush()
 
+        responses.append(line)
+
         if line == "OK":
-            return
+            return responses
 
         if line in (
             "ERROR", "NO CARRIER",
@@ -162,7 +171,10 @@ def stop_process(process):
         process.wait()
 
 
-def wait_connection(port, process, seconds, transcript):
+def wait_connection(
+    port, process, seconds, transcript, result=None
+):
+    responses = []
     deadline = time.monotonic() + seconds
 
     while time.monotonic() < deadline:
@@ -187,7 +199,15 @@ def wait_connection(port, process, seconds, transcript):
             transcript.flush()
             port.write(b"ATA\r")
 
+        elif line.startswith("+ER:"):
+            responses.append(line)
+
         elif line.startswith("CONNECT"):
+            if result is not None:
+                observe_lines(
+                    result, responses + [line]
+                )
+
             return line
 
         elif line in (
@@ -245,6 +265,13 @@ def run(args):
         )
 
     config = load_config()
+
+    args.error_control = validate_server_policy(
+        "dmodem",
+        select_policy(config, args.error_control),
+        args.mode,
+    )
+
     server = config["servers"]["dmodem"]
 
     repository = project_path(server["repository"])
@@ -300,6 +327,7 @@ def run(args):
 
     result = {
         "server": "dmodem",
+        **policy_fields(args.error_control),
         "revision": revision,
         "mode_requested": args.mode,
         "extension": server["extension"],
@@ -423,6 +451,14 @@ def run(args):
                         port, command, transcript
                     )
 
+                configure_at(
+                    lambda command: at_command(
+                        port, command, transcript
+                    ),
+                    args.error_control,
+                    result,
+                )
+
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 5
@@ -465,9 +501,11 @@ def run(args):
                         process,
                         args.seconds,
                         transcript,
+                        result,
                     )
 
                     result["connected"] = True
+                    require_match(result)
 
                     echo_data(
                         port, process,
@@ -567,6 +605,8 @@ def main():
     parser.add_argument(
         "--smoke", action="store_true"
     )
+
+    add_option(parser)
 
     args = parser.parse_args()
 

@@ -18,6 +18,11 @@ from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
+from error_control import (
+    add_option, add_peer_option,
+    select_policy, validate_server_policy,
+    validate_peer, verify_call_policy,
+)
 
 READY = {
     "v90modem": "[OK] SIP and both PTYs ready",
@@ -389,6 +394,20 @@ def positive(value):
 
 
 def build_plan(config, args):
+    policy = validate_server_policy(
+        args.server,
+        select_policy(
+            config, getattr(args, "error_control", None)
+        ),
+        args.mode,
+    )
+
+    if getattr(args, "peer_raw", False):
+        raise ValueError(
+            "--peer-raw is only required for manual calls; "
+            "automated calls configure the physical client"
+        )
+
     if args.server not in READY:
         raise ValueError("Unknown echo server")
 
@@ -424,6 +443,7 @@ def build_plan(config, args):
         raw_modem["online_diagnostics"] = True
 
     modem = resolve_modem(raw_modem)
+    modem["error_control_policy"] = policy
 
     if not modem.get("serial"):
         raise ValueError(
@@ -538,6 +558,12 @@ def build_plan(config, args):
         str(args.seed),
     ]
 
+    server_cmd.extend(["--error-control", policy])
+    client_cmd.extend(["--error-control", policy])
+
+    if args.server == "binmodem" and policy == "raw":
+        server_cmd.append("--peer-raw")
+
     if modem.get("online_diagnostics"):
         client_cmd.append("--online-diagnostics")
 
@@ -552,6 +578,7 @@ def build_plan(config, args):
         "size": size,
         "rate_bps": rate,
         "dial": dial,
+        "error_control_policy": policy,
         "error_control_enforced": False,
         "server_command": server_cmd,
         "client_command": client_cmd,
@@ -562,6 +589,20 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    policy = validate_server_policy(
+        args.server,
+        select_policy(
+            config, getattr(args, "error_control", None)
+        ),
+        args.mode,
+    )
+
+    peer_raw = getattr(args, "peer_raw", False)
+
+    validate_peer(
+        args.server, policy, peer_raw
+    )
+
     if getattr(args, "online_diagnostics", False):
         raise ValueError(
             "Online diagnostics require an automated "
@@ -654,8 +695,14 @@ def build_manual_plan(config, args):
     if args.server == "binmodem":
         command.append("--echo")
 
+    command.extend(["--error-control", policy])
+
+    if peer_raw:
+        command.append("--peer-raw")
+
     return {
         "kind": "manual",
+        "peer_raw_confirmed": peer_raw,
         "server_name": args.server,
         "server_mode": args.mode,
         "extension": str(server["extension"]),
@@ -669,6 +716,7 @@ def build_manual_plan(config, args):
         ),
         "server_command": command,
         "roundtrip_verified": False,
+        "error_control_policy": policy,
         "error_control_enforced": False,
     }
 
@@ -831,8 +879,8 @@ def execute_one(config, plan):
 
     else:
         print(
-            "[INFO] Error-control selection "
-            "is not enforced yet",
+            "[INFO] Error-control policy: "
+            + plan["error_control_policy"],
             flush=True,
         )
 
@@ -847,6 +895,8 @@ def execute_one(config, plan):
         )
 
         report["kind"] = "automatic"
+
+    verify_call_policy(report, plan)
 
     report["plan"] = plan
 
@@ -1054,6 +1104,9 @@ def main():
         type=int,
         default=2026,
     )
+
+    add_option(parser)
+    add_peer_option(parser)
 
     args = parser.parse_args()
 

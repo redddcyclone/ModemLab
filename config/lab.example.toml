@@ -71,7 +71,9 @@ data_timeout = 3600
 roundtrip_bytes = 65536
 roundtrip_rate_bps = 0
 verify_data = true
-error_control = "lapm"
+# Explicit policy. The legacy error_control key was
+# never enforced and is intentionally not activated.
+error_control_policy = "auto"
 compression = "auto"
 
 [capture]

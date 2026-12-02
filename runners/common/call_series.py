@@ -88,6 +88,18 @@ def attempt_summary(
         "elapsed_seconds": report.get(
             "elapsed_seconds"
         ),
+        "error_control_requested": report.get(
+            "error_control_requested", "auto"
+        ),
+        "error_control_verified": report.get(
+            "error_control_verified"
+        ),
+        "client_error_control": c.get(
+            "error_control_observed", "unknown"
+        ),
+        "server_error_control": s.get(
+            "error_control_observed", "unknown"
+        ),
         "client_connect": c.get("connect"),
         "server_connect": s.get("connect"),
         "connected": c.get("connected"),
