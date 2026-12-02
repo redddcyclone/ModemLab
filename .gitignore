@@ -1,0 +1,29 @@
+# Local configuration
+/config/*.local.toml
+/config/profiles/*.local.toml
+.env
+.env.*
+
+# Runtime files
+/artifacts/
+/logs/
+/runtime/
+/build/
+*.pid
+*.sock
+*.pcap
+*.pcapng
+*.tgz
+
+# Python
+.venv/
+__pycache__/
+*.pyc
+
+# Windows binaries and local settings
+/windows/*.local.json
+/windows/.venv/
+
+# Editors
+.vscode/
+.idea/

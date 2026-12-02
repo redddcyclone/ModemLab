@@ -1,0 +1,12 @@
+[submodule "v90modem"]
+	path = v90modem
+	url = https://github.com/cryan209/v90modem.git
+[submodule "libv90modem"]
+	path = libv90modem
+	url = https://github.com/georgica/libv90modem.git
+[submodule "D-Modem"]
+	path = D-Modem
+	url = https://github.com/D-Modem/D-Modem.git
+[submodule "BinModem"]
+	path = BinModem
+	url = https://github.com/CasualArclamp/BinModem.git

@@ -1,0 +1,107 @@
+#!/usr/bin/env bash
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
+JOBS="${MODEMLAB_JOBS:-$(nproc)}"
+STAMP="$(date +%Y%m%d-%H%M%S)"
+
+LOGDIR="$ROOT/logs/build/$STAMP"
+mkdir -p "$LOGDIR"
+
+build_one() {
+    local PROJECT="$1"
+    local RC
+
+    echo
+    echo "========================================"
+    echo " BUILD: $PROJECT"
+    echo "========================================"
+
+    case "$PROJECT" in
+        v90modem)
+            (
+                cd "$ROOT/v90modem" || return 1
+                make -j"$JOBS" sip_v90_modem
+            )
+            ;;
+
+        libv90modem)
+            (
+                cd "$ROOT/libv90modem" || return 1
+                make -j"$JOBS" lib
+            )
+            ;;
+
+        dmodem|D-Modem)
+            (
+                cd "$ROOT/D-Modem" || return 1
+                cmake -S . -B build &&
+                cmake --build build --parallel "$JOBS"
+            )
+            ;;
+
+        binmodem|BinModem)
+            (
+                cd "$ROOT/BinModem" || return 1
+                if [ -f "$HOME/.cargo/env" ]; then
+                    source "$HOME/.cargo/env"
+                fi
+                cargo build --release -p gui
+            )
+            ;;
+
+        *)
+            echo "[ERRO] Projeto desconhecido: $PROJECT"
+            return 2
+            ;;
+    esac
+
+    RC=$?
+
+    if [ "$RC" -eq 0 ]; then
+        echo "[OK] $PROJECT"
+    else
+        echo "[FALHA] $PROJECT (rc=$RC)"
+    fi
+
+    return "$RC"
+}
+
+main() {
+    local TARGET="${1:-all}"
+    local PROJECT RC
+    local FAILED=0
+
+    local PROJECTS=()
+
+    if [ "$TARGET" = "all" ]; then
+        PROJECTS=(v90modem libv90modem dmodem binmodem)
+    else
+        PROJECTS=("$TARGET")
+    fi
+
+    printf "project\tstatus\n" > "$LOGDIR/summary.tsv"
+
+    for PROJECT in "${PROJECTS[@]}"; do
+        build_one "$PROJECT" 2>&1 |
+            tee "$LOGDIR/$PROJECT.log"
+
+        RC="${PIPESTATUS[0]}"
+
+        printf "%s\t%s\n" "$PROJECT" "$RC" \
+            >> "$LOGDIR/summary.tsv"
+
+        if [ "$RC" -ne 0 ]; then
+            FAILED=1
+        fi
+    done
+
+    echo
+    echo "===== BUILD SUMMARY ====="
+    cat "$LOGDIR/summary.tsv"
+    echo
+    echo "Logs: $LOGDIR"
+
+    return "$FAILED"
+}
+
+main "$@"

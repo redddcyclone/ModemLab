@@ -1,0 +1,179 @@
+#!/usr/bin/env bash
+
+ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
+VERSION="0.1.0-dev"
+
+show_help() {
+    cat <<HELP
+ModemLab $VERSION
+
+Usage:
+  ./lab help
+  ./lab status
+  ./lab inventory
+  ./lab build all
+  ./lab build v90modem
+  ./lab build libv90modem
+  ./lab build dmodem
+  ./lab build binmodem
+
+Upcoming:
+  Automated calls
+  Serial hardware profiles
+  Configurable roundtrip tests
+  Compressed call bundles
+  PPP tests
+HELP
+}
+
+show_status() {
+    echo "===== MODEMLAB $VERSION ====="
+    echo "Root: $ROOT"
+    echo
+
+    printf "%-16s %-12s %-12s %s\n" \
+        "PROJECT" "REVISION" "SOURCE" "BUILD"
+
+    local PROJECT REV STATE BIN BUILT
+
+    for PROJECT in v90modem libv90modem D-Modem BinModem; do
+        if ! git -C "$ROOT/$PROJECT" rev-parse HEAD \
+                >/dev/null 2>&1; then
+            printf "%-16s %s\n" "$PROJECT" "MISSING"
+            continue
+        fi
+
+        REV="$(git -C "$ROOT/$PROJECT" rev-parse --short HEAD)"
+
+        STATE="CLEAN"
+
+        if [ -n "$(git -C "$ROOT/$PROJECT" status \
+                    --porcelain --untracked-files=no)" ]; then
+            STATE="MODIFIED"
+        fi
+
+        case "$PROJECT" in
+            v90modem)
+                BIN="sip_v90_modem"
+                ;;
+            libv90modem)
+                BIN="build/libv90modem.a"
+                ;;
+            D-Modem)
+                BIN="build/dmodemd/dmodemd"
+                ;;
+            BinModem)
+                BIN="target/release/binmodem"
+                ;;
+        esac
+
+        BUILT="MISSING"
+
+        if [ -s "$ROOT/$PROJECT/$BIN" ]; then
+            BUILT="AVAILABLE"
+        fi
+
+        printf "%-16s %-12s %-12s %s\n" \
+            "$PROJECT" "$REV" "$STATE" "$BUILT"
+    done
+
+    echo
+    echo "===== CONFIG ====="
+
+    if [ -f "$ROOT/config/lab.local.toml" ]; then
+        echo "Local configuration: AVAILABLE"
+    else
+        echo "Local configuration: MISSING"
+    fi
+}
+
+inventory() {
+    local OUT="$ROOT/artifacts/inventory-$(date +%Y%m%d-%H%M%S)"
+
+    mkdir -p "$OUT" || return 1
+
+    {
+        show_status
+
+        echo
+        echo "===== OS ====="
+        cat /etc/os-release
+        uname -r
+
+        echo
+        echo "===== CPU ====="
+        lscpu
+
+        echo
+        echo "===== MEMORY ====="
+        free -h
+
+        echo
+        echo "===== SERIAL DEVICES ====="
+        ls -l \
+            /dev/ttyUSB* \
+            /dev/ttyACM* \
+            /dev/ttyS* \
+            /dev/serial/by-id/* \
+            2>/dev/null
+
+        echo
+        echo "===== TOOLS ====="
+
+        for CMD in \
+            gcc g++ clang cmake make \
+            cargo rustc python3 python3.12 \
+            pkg-config tmux socat tcpdump \
+            asterisk pppd
+        do
+            printf "%-15s " "$CMD"
+            command -v "$CMD" || echo "MISSING"
+        done
+
+        echo
+        echo "===== UDP SOCKETS ====="
+        ss -lun
+
+        echo
+        echo "===== SUBMODULES ====="
+        git -C "$ROOT" submodule status
+
+        echo
+        echo "===== ASTERISK ====="
+
+        if command -v asterisk >/dev/null 2>&1; then
+            sudo asterisk -rx "dialplan show interno"
+        fi
+
+    } 2>&1 | tee "$OUT/inventory.txt"
+
+    tar -czf "$OUT.tgz" \
+        -C "$(dirname "$OUT")" \
+        "$(basename "$OUT")"
+
+    echo
+    echo "Bundle: $OUT.tgz"
+}
+
+case "${1:-help}" in
+    help|-h|--help)
+        show_help
+        ;;
+
+    status)
+        show_status
+        ;;
+
+    inventory)
+        inventory
+        ;;
+
+    build)
+        bash "$ROOT/runners/build" "${2:-all}"
+        ;;
+
+    *)
+        echo "Unknown command: $1"
+        show_help
+        ;;
+esac

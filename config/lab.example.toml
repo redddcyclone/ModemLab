@@ -1,0 +1,77 @@
+[lab]
+name = "ModemLab"
+artifact_dir = "artifacts"
+log_dir = "logs"
+
+[asterisk]
+host = "127.0.0.1"
+port = 5060
+context = "interno"
+
+[serial]
+read_timeout = 0.1
+write_timeout = 10
+
+[modems.courier]
+model = "USR Courier 3453C"
+profile = "usr-courier"
+serial = ""
+baudrate = 115200
+rtscts = true
+phone_line = ""
+
+[modems.sportster]
+model = "USR5686E"
+profile = "usr-sportster"
+serial = ""
+baudrate = 115200
+rtscts = true
+phone_line = ""
+
+[modems.agere]
+model = "Agere TFM-560X"
+profile = "agere"
+serial = ""
+baudrate = 115200
+rtscts = true
+phone_line = ""
+
+[servers.v90modem]
+repository = "v90modem"
+extension = "99"
+sip_port = 5072
+
+[servers.dmodem]
+repository = "D-Modem"
+extension = "299"
+sip_port = 5074
+
+[servers.binmodem]
+repository = "BinModem"
+extension = "399"
+sip_port = 5076
+
+[servers.libv90modem]
+repository = "libv90modem"
+extension = "499"
+sip_port = 5078
+
+[testing]
+handshake_timeout = 90
+data_timeout = 3600
+roundtrip_bytes = 65536
+roundtrip_rate_bps = 0
+verify_data = true
+error_control = "lapm"
+compression = "auto"
+
+[capture]
+enabled = true
+rtp = true
+audio = true
+serial = true
+compress = true
+archive_format = "tgz"
+
+[ppp]
+enabled = false
