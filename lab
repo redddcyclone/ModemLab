@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.1.0-dev"
+VERSION="0.1.1-dev"
 
 show_help() {
     cat <<HELP
@@ -63,7 +63,7 @@ show_status() {
                 BIN="build/dmodemd/dmodemd"
                 ;;
             BinModem)
-                BIN="target/release/binmodem"
+                BIN="target/release/modem-sip"
                 ;;
         esac
 
@@ -88,9 +88,12 @@ show_status() {
 }
 
 inventory() {
-    local OUT="$ROOT/artifacts/inventory-$(date +%Y%m%d-%H%M%S)"
+    local OUT
 
-    mkdir -p "$OUT" || return 1
+    mkdir -p "$ROOT/artifacts" || return 1
+
+    OUT="$(mktemp -d "$ROOT/artifacts/inventory-$(date +%Y%m%d-%H%M%S)-XXXXXX")" ||
+        return 1
 
     {
         show_status
@@ -145,14 +148,10 @@ inventory() {
             sudo asterisk -rx "dialplan show interno"
         fi
 
-    } 2>&1 | tee "$OUT/inventory.txt"
+    } 2>&1 | tee "$OUT/inventory.txt" || return 1
 
-    tar -czf "$OUT.tgz" \
-        -C "$(dirname "$OUT")" \
-        "$(basename "$OUT")"
-
-    echo
-    echo "Bundle: $OUT.tgz"
+    "$ROOT/runners/common/archive-bundle" "$OUT" ||
+        return 1
 }
 
 case "${1:-help}" in

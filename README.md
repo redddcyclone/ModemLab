@@ -41,3 +41,23 @@ bundles are excluded from version control.
 Initial infrastructure. Serial integration, automated calls,
 roundtrip testing and PPP are not yet implemented.
 
+## Headless BinModem
+
+ModemLab builds the upstream `modem-sip` executable:
+
+    cargo build --release -p modem --bin modem-sip
+
+No graphical session or physical audio device is required
+for SIP operation. The upstream build still requires the
+development libraries used by its audio-related dependencies.
+
+## Diagnostic archives
+
+All diagnostic bundles must use the shared archive utility:
+
+    runners/common/archive-bundle DIRECTORY
+
+The utility validates the compressed archive against its
+source files before removing the original directory.
+If archiving or validation fails, the source files are retained.
+Existing archives are never overwritten.

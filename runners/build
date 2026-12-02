@@ -45,7 +45,7 @@ build_one() {
                 if [ -f "$HOME/.cargo/env" ]; then
                     source "$HOME/.cargo/env"
                 fi
-                cargo build --release -p gui
+                cargo build --release -p modem --bin modem-sip
             )
             ;;
 

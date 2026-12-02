@@ -1,0 +1,79 @@
+#!/usr/bin/env bash
+
+archive_bundle() {
+    if [ "$#" -ne 1 ]; then
+        echo "Usage: archive-bundle DIRECTORY" >&2
+        return 2
+    fi
+
+    if [ ! -d "$1" ] || [ -L "$1" ]; then
+        echo "[ERROR] Invalid source directory: $1" >&2
+        return 1
+    fi
+
+    local SOURCE PARENT NAME ARCHIVE TMP
+
+    SOURCE="$(realpath -e -- "$1")" || return 1
+
+    if [ "$SOURCE" = "/" ] ||
+       [ "$SOURCE" = "$HOME" ]; then
+        echo "[ERROR] Unsafe source directory" >&2
+        return 1
+    fi
+
+    PARENT="$(dirname -- "$SOURCE")"
+    NAME="$(basename -- "$SOURCE")"
+    ARCHIVE="${SOURCE}.tgz"
+
+    if [ -e "$ARCHIVE" ] || [ -L "$ARCHIVE" ]; then
+        echo "[ERROR] Archive already exists: $ARCHIVE" >&2
+        return 1
+    fi
+
+    TMP="$(mktemp "${ARCHIVE}.partial.XXXXXX")" ||
+        return 1
+
+    echo
+    echo "===== COMPRESSING BUNDLE ====="
+
+    if ! tar -czf "$TMP" -C "$PARENT" -- "$NAME"; then
+        echo "[ERROR] Compression failed" >&2
+        rm -f -- "$TMP"
+        return 1
+    fi
+
+    if ! gzip -t -- "$TMP"; then
+        echo "[ERROR] Gzip validation failed" >&2
+        rm -f -- "$TMP"
+        return 1
+    fi
+
+    if ! tar -dzf "$TMP" -C "$PARENT"; then
+        echo "[ERROR] Archive comparison failed" >&2
+        rm -f -- "$TMP"
+        return 1
+    fi
+
+    # Publish without overwriting an existing archive.
+    if ! ln -- "$TMP" "$ARCHIVE"; then
+        echo "[ERROR] Cannot publish archive" >&2
+        rm -f -- "$TMP"
+        return 1
+    fi
+
+    rm -f -- "$TMP" || return 1
+
+    if ! rm -rf -- "$SOURCE"; then
+        echo "[WARNING] Archive created, cleanup failed" >&2
+        echo "Bundle: $ARCHIVE"
+        return 1
+    fi
+
+    echo "[OK] Archive verified"
+    echo "[OK] Source directory removed"
+    echo
+    ls -lh -- "$ARCHIVE"
+    echo "Bundle: $ARCHIVE"
+}
+
+archive_bundle "$@"
