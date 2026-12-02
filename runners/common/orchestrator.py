@@ -389,15 +389,8 @@ def positive(value):
 
 
 def build_plan(config, args):
-    if (
-        args.server == "binmodem"
-        or args.server not in READY
-    ):
-        raise ValueError(
-            "BinModem binary echo is not implemented yet"
-            if args.server == "binmodem"
-            else "Unknown echo server"
-        )
+    if args.server not in READY:
+        raise ValueError("Unknown echo server")
 
     sys.path.insert(
         0, str(ROOT / "runners/clients")
@@ -492,10 +485,33 @@ def build_plan(config, args):
         ),
         args.mode,
         "--seconds",
-        str(math.ceil(handshake + 120)),
+        str(math.ceil(
+            handshake + 120
+            + (
+                timeout + 120
+                if args.server == "binmodem"
+                else 0
+            )
+        )),
         "--hold",
-        str(math.ceil(timeout + 30)),
+        str(math.ceil(
+            timeout + (
+                120
+                if args.server == "binmodem"
+                else 30
+            )
+        )),
     ]
+
+    if args.server == "binmodem":
+        from binmodem_echo import binary_for
+        from configuration import project_path
+
+        binary_for(
+            project_path(server["repository"])
+        )
+
+        server_cmd.append("--echo")
 
     client_cmd = [
         sys.executable,
@@ -634,6 +650,9 @@ def build_manual_plan(config, args):
         "--seconds", str(math.ceil(wait)),
         "--hold", str(math.ceil(hold)),
     ]
+
+    if args.server == "binmodem":
+        command.append("--echo")
 
     return {
         "kind": "manual",
@@ -780,10 +799,7 @@ def supervise_manual(
                 "runtime_cleanup_error",
             )
         )
-        and (
-            plan["server_name"] == "binmodem"
-            or native.get("connected")
-        )
+        and native.get("connected")
     )
 
     report["success"] = bool(

@@ -124,6 +124,8 @@ def tests(directory):
     scenarios = (
         ("normal", "v90modem", True),
         ("normal", "libv90modem", True),
+        ("normal", "binmodem", True),
+        ("mismatch", "binmodem", False),
         ("controlled_stop", "dmodem", True),
         ("startup_failure", "v90modem", False),
         ("startup_timeout", "v90modem", False),

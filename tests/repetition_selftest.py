@@ -113,8 +113,7 @@ def fixture(server, scenario):
         },
     }
 
-    if server != "binmodem":
-        result["connected"] = True
+    result["connected"] = True
 
     data = json.dumps(result).encode()
 
@@ -450,6 +449,7 @@ def main():
         assert plan["kind"] == "manual"
         assert plan["extension"] == "999"
         assert "client_command" not in plan
+        assert "--echo" in plan["server_command"]
         assert not plan["roundtrip_verified"]
 
         args.repeat = 2

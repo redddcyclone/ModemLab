@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.16.0-dev"
+VERSION="0.17.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -89,6 +89,8 @@ Usage:
   ./lab serial map [MAP_FILE]
   ./lab serial kit DESTINATION
   ./lab selftest windows-map
+  ./lab selftest binmodem-echo
+  ./lab build binmodem-echo
   ./lab build all
   ./lab build PROJECT
 
@@ -253,6 +255,16 @@ main() {
 
         selftest)
             case "${2:-}" in
+                binmodem-echo)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/common/binmodem_echo.py" \
+                        selftest
+                    ;;
+
                 windows-map)
                     local PYTHON
 
@@ -349,7 +361,7 @@ main() {
                         "$ROOT/tests/profile_selftest.py"
                     ;;
                 *)
-                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics|windows-map}"
+                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics|windows-map|binmodem-echo}"
                     return 2
                     ;;
             esac
@@ -360,7 +372,24 @@ main() {
             ;;
 
         build)
-            bash "$ROOT/runners/build" "${2:-all}"
+            local TARGET="${2:-all}"
+
+            if [ "$TARGET" != "binmodem-echo" ]; then
+                bash "$ROOT/runners/build" "$TARGET" ||
+                    return $?
+            fi
+
+            case "$TARGET" in
+                all|binmodem|binmodem-echo)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/common/binmodem_echo.py" \
+                        build
+                    ;;
+            esac
             ;;
 
         serial)

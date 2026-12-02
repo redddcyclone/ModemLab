@@ -247,8 +247,9 @@ Byte counts must match the requested transfer size.
 Forced teardown is always a failure and preserves the
 source directory for investigation.
 
-BinModem is not yet supported by the unified binary
-roundtrip command because its echo interface is pending.
+BinModem is supported by the unified binary roundtrip
+command through an external native echo adapter.
+The original upstream modem-sip remains available.
 
 The existing software-to-software call self-test remains
 available independently.
@@ -310,13 +311,21 @@ Implemented Windows integration:
 - Portable Windows kit
 - Read-only Linux configuration comparison
 
+Implemented BinModem integration:
+
+- External Rust binary echo adapter
+- Original upstream modem-sip preserved
+- Unified automated and manual call support
+- Native echo counters and connection diagnostics
+- Binary transparency tests using real modem instances
+- Separate SIP startup validation
+
 Remaining roadmap, in order:
 
-1. BinModem binary echo
-2. Explicit RAW and LAPM selection
-3. Physical hardware interoperability validation
-4. Final documentation and publication
-5. PPP
+1. Explicit RAW and LAPM selection
+2. Physical hardware interoperability validation
+3. Final documentation and publication
+4. PPP
 
 Explicit RAW and LAPM selection is an outstanding
 cross-cutting requirement before physical validation.
@@ -410,8 +419,8 @@ An interrupted manual call is not reported as passed.
 
 Manual success describes native server completion.
 It does not imply an independently verified binary
-roundtrip, and BinModem does not yet provide the
-universal binary echo service.
+roundtrip. BinModem manual calls use the native
+ModemLab binary echo adapter.
 
 Automatic repetition is restricted to automated
 physical-client calls. Manual sessions are independent.
@@ -625,3 +634,112 @@ changed automatically.
 Windows driver behavior, modem control signals and
 physical serial integrity remain subject to hardware
 homologation.
+
+
+## BinModem binary echo
+
+Introduced in version 0.17.0-dev.
+
+The binary echo adapter is a separate Rust executable
+linked against the upstream modem, sip and line crates.
+
+No tracked upstream source files are modified.
+
+Build the adapter independently:
+
+    ./lab build binmodem-echo
+
+The ordinary BinModem and all-project build commands
+also build the adapter after their existing build steps.
+
+The generated Cargo project, lockfile, target directory
+and executable remain under build/binmodem-echo.
+
+The adapter build uses the upstream Cargo.lock as its
+starting point and operates offline with the dependencies
+already available to Cargo.
+
+The build identity includes the upstream Git revision,
+upstream lockfile hash, adapter source hash and binary hash.
+Stale or modified binaries are rejected.
+
+Run an automated physical-to-BinModem call:
+
+    ./lab run agere binmodem --mode v90 --size 64K
+
+Run a manual binary echo server:
+
+    ./lab run manual binmodem --mode v92
+
+The original upstream modem-sip remains available:
+
+    ./lab server binmodem v90
+
+Use the echo adapter directly:
+
+    ./lab server binmodem v90 --echo
+
+The adapter preserves the upstream headless SIP sample
+processing and exact network PCM level handling.
+
+Its ordinary waveform drive remains 0.1, as in upstream
+modem-sip. Exact PCM levels are not scaled.
+
+The adapter disables the local Hayes escape detector
+with S2=255, as documented by the upstream implementation.
+This setting applies only to the dedicated digital echo
+endpoint, not to physical modem profiles.
+
+E0 and Q1 separate binary payload from AT command echo
+and result codes. Native line notes, modem state,
+connection rates and error-control details remain logged.
+
+All bytes received in DATA are fed back into the modem
+without text conversion, newline insertion or filtering.
+
+The echo queue is bounded. Queue overflow invalidates
+the native session rather than silently dropping bytes.
+
+Native RX counters represent bytes received from the
+modem. Native TX counters represent bytes handed to
+its outbound DTE interface, not proof of delivery.
+
+The physical roundtrip client remains responsible for
+integrity verification, and the unified orchestrator
+requires matching byte counts and payload hashes.
+
+The result includes negotiated modulation, rates,
+error-control and compression details, frame counters
+and the native session termination status.
+
+Timeouts do not constitute successful automated calls.
+
+BinModem's seconds option bounds the whole session.
+The automated orchestrator therefore includes both
+handshake and DATA budgets in the native runtime limit.
+
+Manual calls still do not imply an independently
+verified binary roundtrip.
+
+Run native binary tests:
+
+    ./lab selftest binmodem-echo
+
+These tests connect two real instances of the BinModem
+library through simulated samples in memory.
+
+They verify every byte value, a guarded plus escape
+sequence, and payload containing apparent AT result codes.
+
+Run the local SIP startup smoke test:
+
+    ./lab server binmodem v90 --echo --smoke
+
+The smoke test does not establish a modem call.
+
+Actual SIP binary transfer and physical interoperability
+remain subject to the hardware validation stage.
+
+Explicit RAW and LAPM selection is still pending.
+The adapter does not force compression, Quick Connect,
+or error-control negotiation settings.

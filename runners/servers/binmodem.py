@@ -20,6 +20,7 @@ from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from live_log import live_log_enabled
+from binmodem_echo import binary_for, read_native
 
 
 MODES = {
@@ -97,7 +98,11 @@ def run(args):
     server = config["servers"]["binmodem"]
 
     repository = project_path(server["repository"])
-    binary = repository / "target/release/modem-sip"
+    binary = (
+        binary_for(repository)
+        if args.echo
+        else repository / "target/release/modem-sip"
+    )
 
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise RuntimeError(
@@ -134,6 +139,8 @@ def run(args):
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
+        "echo_enabled": args.echo,
+        "echo_ready_seen": False,
         "sip_socket_observed": False,
         "returncode": None,
         "success": False,
@@ -168,7 +175,26 @@ def run(args):
                 "--hold", str(args.hold),
             ]
 
-            if config.get("capture", {}).get("audio", True):
+            audio = config.get(
+                "capture", {}
+            ).get("audio", True)
+
+            if args.echo:
+                command = [
+                    str(binary),
+                    str(accounts),
+                    MODES[args.mode],
+                    str(duration),
+                    str(args.hold),
+                    str(directory / "native-echo.json"),
+                ]
+
+                if audio:
+                    command.append(
+                        str(directory / "call.wav")
+                    )
+
+            elif audio:
                 command.extend([
                     "--record",
                     str(directory / "call.wav"),
@@ -201,6 +227,9 @@ def run(args):
                     start_new_session=True,
                 )
 
+                ready_marker = b"MODEMLAB_ECHO_READY"
+                ready_tail = b""
+
                 with log_path.open("rb") as reader:
                     try:
                         while process.poll() is None:
@@ -210,8 +239,23 @@ def run(args):
                                 sys.stdout.buffer.write(data)
                                 sys.stdout.buffer.flush()
 
+                            if args.echo and data:
+                                ready_data = ready_tail + data
+
+                                if ready_marker in ready_data:
+                                    result["echo_ready_seen"] = True
+
+                                ready_tail = ready_data[
+                                    -len(ready_marker):
+                                ]
+
                             if not result["sip_socket_observed"]:
-                                if not udp_available(port):
+                                ready = (
+                                    not args.echo
+                                    or result["echo_ready_seen"]
+                                )
+
+                                if ready and not udp_available(port):
                                     result[
                                         "sip_socket_observed"
                                     ] = True
@@ -254,6 +298,22 @@ def run(args):
                 time.monotonic() - started, 3
             )
 
+            if args.echo:
+                native = read_native(
+                    directory / "native-echo.json"
+                )
+
+                result["native_echo"] = native
+
+                for key in (
+                    "connected",
+                    "connect",
+                    "rx_bytes",
+                    "tx_bytes",
+                    "termination",
+                ):
+                    result[key] = native.get(key)
+
             if args.smoke:
                 # Upstream returns 1 when no call reaches
                 # data mode, even after a normal timeout.
@@ -263,12 +323,31 @@ def run(args):
                     and result["elapsed_seconds"] >= 4.5
                     and not interrupted
                     and "error" not in result
+                    and (
+                        not args.echo
+                        or (
+                            result["echo_ready_seen"]
+                            and not native["connected"]
+                            and native["termination"]
+                            == "runtime_timeout"
+                            and native["rx_bytes"] == 0
+                            and native["tx_bytes"] == 0
+                        )
+                    )
                 )
             else:
                 result["success"] = (
                     process.returncode == 0
                     and not interrupted
                     and "error" not in result
+                    and (
+                        not args.echo
+                        or (
+                            result["sip_socket_observed"]
+                            and result["echo_ready_seen"]
+                            and native["success"]
+                        )
+                    )
                 )
 
     except Exception as exc:
@@ -319,6 +398,12 @@ def main():
 
     parser.add_argument(
         "--smoke", action="store_true"
+    )
+
+    parser.add_argument(
+        "--echo",
+        action="store_true",
+        help="Use the ModemLab binary echo adapter",
     )
 
     args = parser.parse_args()
