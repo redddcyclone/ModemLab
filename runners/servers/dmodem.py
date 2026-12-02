@@ -290,7 +290,7 @@ def run(args):
     port = None
     status = 1
 
-    capture = PacketCapture(
+    packet_capture = PacketCapture(
         config,
         directory,
         server="dmodem",
@@ -324,7 +324,7 @@ def run(args):
     live.start()
 
     try:
-        capture.start()
+        packet_capture.start()
 
         work = Path(tempfile.mkdtemp(
             prefix="modemlab-dmodem-"
@@ -526,7 +526,7 @@ def run(args):
             time.monotonic() - started, 3
         )
 
-        result["capture"] = capture.stop()
+        result["capture"] = packet_capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

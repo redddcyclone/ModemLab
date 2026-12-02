@@ -221,7 +221,7 @@ def run(args):
     control = None
     data = None
 
-    capture = PacketCapture(
+    packet_capture = PacketCapture(
         config,
         directory,
         server="v90modem",
@@ -257,7 +257,7 @@ def run(args):
     live.start()
 
     try:
-        capture.start()
+        packet_capture.start()
 
         bind_address = (
             "127.0.0.1"
@@ -291,10 +291,10 @@ def run(args):
                 env.pop(key, None)
 
         if config.get("capture", {}).get("audio", True):
-            capture = directory / "media"
-            capture.mkdir()
+            media_directory = directory / "media"
+            media_directory.mkdir()
 
-            env["VPCM_G711_TAP_DIR"] = str(capture)
+            env["VPCM_G711_TAP_DIR"] = str(media_directory)
 
         command = [
             str(binary),
@@ -466,7 +466,7 @@ def run(args):
             time.monotonic() - started, 3
         )
 
-        result["capture"] = capture.stop()
+        result["capture"] = packet_capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

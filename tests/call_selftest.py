@@ -271,7 +271,7 @@ def run(args):
         answerer_port, handshake,
     )
 
-    capture = PacketCapture(
+    packet_capture = PacketCapture(
         config,
         directory,
         loopback=True,
@@ -301,7 +301,7 @@ def run(args):
     started = time.monotonic()
 
     try:
-        capture.start()
+        packet_capture.start()
 
         server_env = os.environ.copy()
 
@@ -619,7 +619,7 @@ def run(args):
             time.monotonic() - started, 3
         )
 
-        result["capture"] = capture.stop()
+        result["capture"] = packet_capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

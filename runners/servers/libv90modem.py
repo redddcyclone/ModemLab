@@ -435,7 +435,7 @@ def run(args):
         config, f"libv90modem-{args.mode}"
     )
 
-    capture = PacketCapture(
+    packet_capture = PacketCapture(
         config,
         directory,
         server="libv90modem",
@@ -500,7 +500,7 @@ def run(args):
             stream.write(text + "\n")
 
     try:
-        capture.start()
+        packet_capture.start()
 
         result["revision"] = subprocess.check_output(
             [
@@ -1046,7 +1046,7 @@ def run(args):
             time.monotonic() - started, 3
         )
 
-        result["capture"] = capture.stop()
+        result["capture"] = packet_capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n"
