@@ -38,8 +38,14 @@ bundles are excluded from version control.
 
 ## Development status
 
-Initial infrastructure. Serial integration, automated calls,
-roundtrip testing and PPP are not yet implemented.
+ModemLab is under active development. The common
+infrastructure, four server runners, binary roundtrip
+engine, physical serial client and reusable AT profiles
+are implemented. Physical hardware validation is pending.
+
+The single-call physical-to-software orchestrator was
+introduced in version 0.13.0-dev. PPP remains a later
+development stage.
 
 ## Headless BinModem
 
@@ -199,3 +205,131 @@ actual modem firmware.
 Run the profile validation tests:
 
     ./lab selftest profiles
+
+
+## Unified call orchestration
+
+Run a complete physical-to-software modem call:
+
+    ./lab run courier v90modem --mode v90 --size 64K
+    ./lab run sportster dmodem --mode v90 --size 4M
+    ./lab run agere libv90modem --mode v92 --size 64K --rate 16K
+
+The modem and server names refer to the local configuration.
+
+The --mode option selects the server modulation.
+The --client-mode option selects the physical modem AT
+profile mode and defaults to auto.
+
+For example:
+
+    ./lab run agere v90modem --mode v90 --client-mode v90
+
+The orchestrator starts the server, waits for readiness,
+launches the physical client, supervises the transfer
+and collects both results.
+
+The server and client retain their existing independent
+runners and artifact formats.
+
+A consolidated call bundle contains both child bundles,
+the execution plan, console logs and combined result.
+
+Native server logs remain visible during normal calls.
+Packet capture status is independent of roundtrip success.
+
+D-Modem may require a controlled stop after the client
+has verified data and confirmed carrier loss. This is
+reported explicitly and does not rewrite its native
+runner result.
+
+Byte counts must match the requested transfer size.
+Forced teardown is always a failure and preserves the
+source directory for investigation.
+
+BinModem is not yet supported by the unified binary
+roundtrip command because its echo interface is pending.
+
+The existing software-to-software call self-test remains
+available independently.
+
+The error-control configuration is not yet enforced.
+Explicit RAW and LAPM selection requires a separate
+implementation and hardware validation.
+
+Run the orchestration process self-test:
+
+    ./lab selftest orchestrator
+
+No physical modem or SIP call is required for this test.
+
+## Development roadmap
+
+Implemented infrastructure:
+
+- Foundation, compilation and configuration
+- Four software modem server runners
+- Universal binary roundtrip engine
+- Initial software-to-software interoperability
+- Native live logs
+- PCAP capture
+- Verified diagnostic archives and automatic cleanup
+- RFC 2217 serial bridge
+- Universal physical modem client
+- Reusable AT hardware profiles
+
+Validation checkpoint:
+
+- Physical client and profile software self-tests
+- Manufacturer-specific AT profiles remain provisional
+  until tested on actual hardware and firmware
+
+Current development stage:
+
+- Unified call orchestration
+- Single physical-to-software call supervision
+- Consolidated diagnostic call bundle
+
+Remaining roadmap, in order:
+
+1. Manual call mode and automatic repetition
+2. Physical modem post-call diagnostics
+3. Windows configuration and serial port mapping
+4. BinModem binary echo
+5. Physical hardware interoperability validation
+6. Final documentation and publication
+7. PPP
+
+Explicit RAW and LAPM selection is an outstanding
+cross-cutting requirement before physical validation.
+
+Post-call diagnostics should preserve native modem
+responses, including ATI6 and ATI11 when supported,
+using appropriate manufacturer-specific commands.
+
+Do not force compression, Quick Connect or x2 using
+unverified manufacturer-specific AT commands or
+S-registers.
+
+USR hardware profiles do not yet provide explicit
+modulation selection. AT&M4 and AT\\N3 permit error
+control negotiation but do not enforce LAPM exclusively.
+
+## Project constraints
+
+- Preserve upstream implementations.
+- Keep project-specific adapters outside upstream trees.
+- Support v90modem, libv90modem, D-Modem and BinModem.
+- Keep courier-emu and modem-dsp-emu outside this scope.
+- Keep source code, documentation and CLI output in English.
+- Do not require WSL, PAP2T or fixed machine-specific paths.
+- Keep hardware, SIP addresses, extensions and serial
+  mappings configurable.
+- Support local serial devices and RFC 2217.
+- Preserve hardware flow control.
+- Do not require interactive serial terminals.
+- Keep native server diagnostics visible during normal runs.
+- Make roundtrip size and transfer rate configurable.
+- Verify compressed artifacts before deleting source files.
+- Do not modify local configuration during project updates.
+- Defer PPP until the laboratory infrastructure is complete.

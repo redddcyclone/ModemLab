@@ -39,6 +39,11 @@ def load_config():
 
 
 def artifact_dir(config):
+    override = os.environ.get("MODEMLAB_ARTIFACT_DIR")
+
+    if override:
+        return project_path(override)
+
     return project_path(
         config.get("lab", {}).get(
             "artifact_dir", "artifacts"
