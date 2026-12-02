@@ -284,21 +284,23 @@ Validation checkpoint:
 - Manufacturer-specific AT profiles remain provisional
   until tested on actual hardware and firmware
 
-Current development stage:
+Implemented orchestration:
 
 - Unified call orchestration
 - Single physical-to-software call supervision
 - Consolidated diagnostic call bundle
+- Manual server mode
+- Automatic repetition with independent call bundles
+- Safe repetition policy and consolidated series summary
 
 Remaining roadmap, in order:
 
-1. Manual call mode and automatic repetition
-2. Physical modem post-call diagnostics
-3. Windows configuration and serial port mapping
-4. BinModem binary echo
-5. Physical hardware interoperability validation
-6. Final documentation and publication
-7. PPP
+1. Physical modem post-call diagnostics
+2. Windows configuration and serial port mapping
+3. BinModem binary echo
+4. Physical hardware interoperability validation
+5. Final documentation and publication
+6. PPP
 
 Explicit RAW and LAPM selection is an outstanding
 cross-cutting requirement before physical validation.
@@ -333,3 +335,75 @@ control negotiation but do not enforce LAPM exclusively.
 - Verify compressed artifacts before deleting source files.
 - Do not modify local configuration during project updates.
 - Defer PPP until the laboratory infrastructure is complete.
+
+
+## Manual calls and automatic repetition
+
+Introduced in version 0.14.0-dev.
+
+Run independent automated calls in sequence:
+
+    ./lab run courier v90modem --mode v90 --size 4M --repeat 5 --delay 5
+
+Each attempt creates its own verified call archive.
+A separate call-series archive contains the execution
+plan, results and references to the individual archives.
+
+The transfer seed, size, rate and selected modem modes
+remain constant across attempts.
+
+Failed handshakes or corrupted data do not necessarily
+stop the series. Repetition requires safe physical
+teardown, an inactive DCD signal, successful process
+cleanup and available diagnostic bundles.
+
+If the client reached CONNECT, confirmed carrier loss
+is required in addition to the inactive final DCD state.
+
+Forced teardown, uncertain carrier state, missing
+child bundles, archive failures and supervisor errors
+stop the series.
+
+Ctrl+C cancels the current series. Previously completed
+call archives remain available.
+
+The series returns a successful exit status only when
+all requested attempts pass and the series archive is
+successfully created.
+
+Manual mode starts a digital server without opening
+or configuring any physical serial port:
+
+    ./lab run manual v90modem --mode v90
+    ./lab run manual dmodem --mode v90 --wait 300 --timeout 60
+    ./lab run manual libv90modem --mode v92
+    ./lab run manual binmodem --mode x2
+
+Dial the configured extension using an external modem.
+
+Manual --wait is passed to the native runner as its
+--seconds argument. BinModem interprets this as its
+overall runtime budget; the other runners use it as
+their connection-wait budget.
+
+Manual --timeout sets the native hold duration.
+
+D-Modem currently does not detect carrier loss during
+manual echo. Use a finite hold duration or Ctrl+C.
+An interrupted manual call is not reported as passed.
+
+Manual success describes native server completion.
+It does not imply an independently verified binary
+roundtrip, and BinModem does not yet provide the
+universal binary echo service.
+
+Automatic repetition is restricted to automated
+physical-client calls. Manual sessions are independent.
+
+Run the software-only orchestration tests:
+
+    ./lab selftest orchestrator
+    ./lab selftest repetition
+
+No physical modem, SIP call or Asterisk session is
+required for these process-level self-tests.

@@ -1,4 +1,4 @@
-"""Supervise a single physical-to-software modem call."""
+"""Supervise automated and manual modem calls."""
 
 import argparse
 import importlib
@@ -17,9 +17,11 @@ from lab_cli import new_bundle, archive_bundle
 from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
+from call_series import repeat_calls
 
 READY = {
     "v90modem": "[OK] SIP and both PTYs ready",
+    "binmodem": "[OK] SIP socket active",
     "dmodem": "[OK] PTY and SIP ready",
     "libv90modem": "Waiting on extension ",
 }
@@ -387,7 +389,10 @@ def positive(value):
 
 
 def build_plan(config, args):
-    if args.server not in READY:
+    if (
+        args.server == "binmodem"
+        or args.server not in READY
+    ):
         raise ValueError(
             "BinModem binary echo is not implemented yet"
             if args.server == "binmodem"
@@ -528,13 +533,442 @@ def build_plan(config, args):
     }
 
 
+
+def build_manual_plan(config, args):
+    if args.server not in READY:
+        raise ValueError("Unknown server")
+
+    if args.repeat != 1:
+        raise ValueError(
+            "Automatic repetition requires "
+            "an automated physical client"
+        )
+
+    if any(
+        getattr(args, key) is not None
+        for key in (
+            "dial", "size", "rate",
+            "handshake_timeout",
+        )
+    ):
+        raise ValueError(
+            "Physical client options are unavailable "
+            "in manual mode; use --wait and --timeout"
+        )
+
+    if args.client_mode != "auto":
+        raise ValueError(
+            "Manual mode does not configure "
+            "a physical modem"
+        )
+
+    if (
+        args.window != 4096
+        or args.seed != 2026
+        or args.idle_timeout != 30
+    ):
+        raise ValueError(
+            "Roundtrip options are unavailable "
+            "in manual mode"
+        )
+
+    sys.path.insert(
+        0, str(ROOT / "runners/servers")
+    )
+
+    modes = importlib.import_module(
+        args.server
+    ).MODES
+
+    if args.mode not in modes:
+        raise ValueError(
+            f"Unsupported {args.server} server mode: "
+            f"{args.mode}"
+        )
+
+    server = config["servers"][args.server]
+
+    wait_default = (
+        3700 if args.server == "binmodem"
+        else 120
+    )
+
+    wait = positive(
+        args.wait if args.wait is not None
+        else wait_default
+    )
+
+    hold = positive(
+        args.timeout if args.timeout is not None
+        else config.get("testing", {}).get(
+            "data_timeout", 3600
+        )
+    )
+
+    startup = positive(args.startup_timeout)
+
+    command = [
+        sys.executable,
+        str(
+            ROOT / "runners/servers"
+            / (args.server + ".py")
+        ),
+        args.mode,
+        "--seconds", str(math.ceil(wait)),
+        "--hold", str(math.ceil(hold)),
+    ]
+
+    return {
+        "kind": "manual",
+        "server_name": args.server,
+        "server_mode": args.mode,
+        "extension": str(server["extension"]),
+        "wait_seconds": wait,
+        "hold_seconds": hold,
+        "startup_timeout": startup,
+        "manual_timeout": (
+            math.ceil(wait)
+            + math.ceil(hold)
+            + 90
+        ),
+        "server_command": command,
+        "roundtrip_verified": False,
+        "error_control_enforced": False,
+    }
+
+
+def supervise_manual(
+    directory,
+    plan,
+    show=True,
+):
+    started = time.monotonic()
+
+    report = {
+        "kind": "manual",
+        "success": False,
+        "server_ready": False,
+        "roundtrip_verified": False,
+        "physical_client_opened": False,
+    }
+
+    server = None
+
+    try:
+        server = Child(
+            directory,
+            "server",
+            plan["server_command"],
+            show,
+        )
+
+        server.ready(
+            READY[plan["server_name"]],
+            plan["startup_timeout"],
+        )
+
+        report["server_ready"] = True
+
+        if show:
+            print(
+                "\n===== MANUAL CALL READY =====",
+                flush=True,
+            )
+
+            print(
+                "Dial extension "
+                + plan["extension"]
+                + " from an external modem.",
+                flush=True,
+            )
+
+            print(
+                "[INFO] No automated physical client "
+                "or verified roundtrip",
+                flush=True,
+            )
+
+            print(
+                "[INFO] Ctrl+C stops the server",
+                flush=True,
+            )
+
+            if plan["server_name"] == "dmodem":
+                print(
+                    "[INFO] D-Modem manual echo does "
+                    "not detect carrier loss; use "
+                    "the hold limit or Ctrl+C",
+                    flush=True,
+                )
+
+        deadline = (
+            time.monotonic()
+            + plan["manual_timeout"]
+        )
+
+        while server.process.poll() is None:
+            if time.monotonic() >= deadline:
+                raise RuntimeError(
+                    "Manual supervision timeout"
+                )
+
+            time.sleep(0.05)
+
+    except KeyboardInterrupt:
+        report["interrupted"] = True
+
+    except Exception as exc:
+        report["error"] = str(exc)
+
+    finally:
+        if server is not None:
+            try:
+                server.stop(
+                    "manual_interrupted"
+                    if report.get("interrupted")
+                    else "supervisor_cleanup"
+                )
+
+            except Exception as exc:
+                report["error"] = (
+                    "Cleanup: " + str(exc)
+                )
+
+            report["server"] = server.report()
+
+        report["elapsed_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+    child = report.get("server", {})
+    native = child.get("result", {})
+
+    report["connected"] = native.get("connected")
+
+    report["capture"] = native.get(
+        "capture", {"status": "unavailable"}
+    )
+
+    report["server_success"] = bool(
+        child.get("returncode") == 0
+        and native.get("success")
+        and not native.get("interrupted")
+        and not child.get("forced")
+        and not child.get("bundle_error")
+        and not any(
+            key in native
+            for key in (
+                "error",
+                "close_error",
+                "runtime_cleanup_error",
+            )
+        )
+        and (
+            plan["server_name"] == "binmodem"
+            or native.get("connected")
+        )
+    )
+
+    report["success"] = bool(
+        report["server_ready"]
+        and report["server_success"]
+        and not report.get("error")
+        and not report.get("interrupted")
+    )
+
+    return report
+
+
+def execute_one(config, plan):
+    manual = plan.get("kind") == "manual"
+
+    directory = new_bundle(
+        config,
+        "manual-call" if manual else "call",
+    )
+
+    (directory / "plan.json").write_text(
+        json.dumps(plan, indent=2) + "\n"
+    )
+
+    if manual:
+        report = supervise_manual(
+            directory, plan
+        )
+
+    else:
+        print(
+            "[INFO] Error-control selection "
+            "is not enforced yet",
+            flush=True,
+        )
+
+        report = supervise(
+            directory,
+            plan["server_name"],
+            plan["size"],
+            plan["server_command"],
+            plan["client_command"],
+            plan["startup_timeout"],
+            plan["client_timeout"],
+        )
+
+        report["kind"] = "automatic"
+
+    report["plan"] = plan
+
+    (directory / "result.json").write_text(
+        json.dumps(report, indent=2) + "\n"
+    )
+
+    print(
+        "\n===== CALL RESULT =====",
+        flush=True,
+    )
+
+    print(
+        json.dumps(report, indent=2),
+        flush=True,
+    )
+
+    if any(
+        report.get(role, {}).get("forced")
+        for role in ("client", "server")
+    ):
+        print(
+            "[ERROR] Forced teardown; "
+            f"sources retained: {directory}",
+            flush=True,
+        )
+
+        return report, False, directory
+
+    status = archive_bundle(directory)
+
+    archive = Path(str(directory) + ".tgz")
+
+    archived = bool(
+        status == 0 and archive.is_file()
+    )
+
+    if not archived:
+        print(
+            "[ERROR] Call archive unavailable",
+            flush=True,
+        )
+
+    location = (
+        archive if archive.is_file()
+        else directory
+    )
+
+    return report, archived, location
+
+
+def execute_series(config, plan, count, delay):
+    directory = new_bundle(
+        config, "call-series"
+    )
+
+    series_plan = {
+        "repeat": count,
+        "delay_seconds": delay,
+        "call": plan,
+    }
+
+    (directory / "plan.json").write_text(
+        json.dumps(series_plan, indent=2) + "\n"
+    )
+
+    def execute(index):
+        attempt_plan = dict(
+            plan,
+            series_id=directory.name,
+            series_attempt=index,
+            series_total=count,
+        )
+
+        return execute_one(
+            config, attempt_plan
+        )
+
+    summary = repeat_calls(
+        count,
+        delay,
+        execute,
+        notify=lambda message: print(
+            message, flush=True
+        ),
+    )
+
+    summary["plan"] = series_plan
+
+    (directory / "result.json").write_text(
+        json.dumps(summary, indent=2) + "\n"
+    )
+
+    print(
+        "\n===== CALL SERIES RESULT =====",
+        flush=True,
+    )
+
+    print(
+        json.dumps(summary, indent=2),
+        flush=True,
+    )
+
+    print(
+        f"Passed: {summary['passed']}/"
+        f"{summary['requested_attempts']}",
+        flush=True,
+    )
+
+    status = archive_bundle(directory)
+
+    archive = Path(str(directory) + ".tgz")
+
+    return (
+        0
+        if (
+            summary["success"]
+            and status == 0
+            and archive.is_file()
+        )
+        else 1
+    )
+
+
 def main():
     parser = argparse.ArgumentParser(
         description=__doc__
     )
 
-    parser.add_argument("modem")
+    parser.add_argument(
+        "modem",
+        help="Physical modem name or 'manual'",
+    )
+
     parser.add_argument("server")
+
+    parser.add_argument(
+        "--repeat",
+        type=int,
+        default=1,
+        help="Number of independent automated calls",
+    )
+
+    parser.add_argument(
+        "--delay",
+        type=float,
+        default=5,
+        help="Delay between automated calls in seconds",
+    )
+
+    parser.add_argument(
+        "--wait",
+        type=float,
+        help="Manual server wait/runtime in seconds",
+    )
 
     parser.add_argument(
         "--mode",
@@ -585,66 +1019,59 @@ def main():
     args = parser.parse_args()
 
     try:
-        config = load_config()
-        plan = build_plan(config, args)
-
-        directory = new_bundle(
-            config, "call"
-        )
-
-        (directory / "plan.json").write_text(
-            json.dumps(plan, indent=2) + "\n"
-        )
-
-        print(
-            "[INFO] Error-control selection "
-            "is not enforced yet",
-            flush=True,
-        )
-
-        report = supervise(
-            directory,
-            plan["server_name"],
-            plan["size"],
-            plan["server_command"],
-            plan["client_command"],
-            plan["startup_timeout"],
-            plan["client_timeout"],
-        )
-
-        report["plan"] = plan
-
-        (directory / "result.json").write_text(
-            json.dumps(report, indent=2) + "\n"
-        )
-
-        print(
-            "\n===== CALL RESULT =====",
-            flush=True,
-        )
-
-        print(
-            json.dumps(report, indent=2),
-            flush=True,
-        )
-
-        if any(
-            report.get(role, {}).get("forced")
-            for role in ("client", "server")
-        ):
-            print(
-                "[ERROR] Forced teardown; "
-                f"sources retained: {directory}"
+        if args.repeat < 1:
+            raise ValueError(
+                "Repeat count must be positive"
             )
-            return 1
 
-        archived = archive_bundle(directory)
+        if (
+            not math.isfinite(args.delay)
+            or args.delay < 0
+        ):
+            raise ValueError(
+                "Delay must be finite and non-negative"
+            )
+
+        config = load_config()
+
+        if args.modem == "manual":
+            plan = build_manual_plan(
+                config, args
+            )
+
+        else:
+            if args.wait is not None:
+                raise ValueError(
+                    "--wait is a manual-mode option"
+                )
+
+            plan = build_plan(config, args)
+
+        if args.repeat > 1:
+            return execute_series(
+                config,
+                plan,
+                args.repeat,
+                args.delay,
+            )
+
+        report, archived, location = execute_one(
+            config, plan
+        )
 
         return (
             0
-            if report["success"] and archived == 0
+            if report["success"] and archived
             else 1
         )
+
+    except KeyboardInterrupt:
+        print(
+            "\n[INFO] Interrupted",
+            flush=True,
+        )
+
+        return 1
 
     except Exception as exc:
         print(f"[ERROR] {exc}", flush=True)
