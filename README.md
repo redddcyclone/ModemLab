@@ -61,3 +61,20 @@ The utility validates the compressed archive against its
 source files before removing the original directory.
 If archiving or validation fails, the source files are retained.
 Existing archives are never overwritten.
+
+## Live modem logs
+
+Normal server runs display native modem diagnostics in real
+time while retaining the complete original logs in diagnostic
+bundles.
+
+To suppress live native logs:
+
+    MODEMLAB_LIVE_LOG=0 ./lab server v90modem v90
+
+To enable native logs explicitly during a smoke test:
+
+    MODEMLAB_LIVE_LOG=1 ./lab server dmodem v90 --smoke
+
+Software-to-software call self-tests suppress the answerer's
+native live logs by default to keep the test output readable.

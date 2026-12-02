@@ -22,6 +22,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from live_log import LiveLog, live_log_enabled
 
 
 MODES = {
@@ -306,6 +307,13 @@ def run(args):
 
     started = time.monotonic()
 
+    live = LiveLog(
+        directory / "server.log",
+        enabled=live_log_enabled(default=not args.smoke),
+    )
+
+    live.start()
+
     try:
         work = Path(tempfile.mkdtemp(
             prefix="modemlab-dmodem-"
@@ -473,7 +481,13 @@ def run(args):
             except Exception as exc:
                 result["close_error"] = str(exc)
 
-        stop_process(process)
+        try:
+            stop_process(process)
+        finally:
+            live.stop()
+
+        if live.error:
+            result["live_log_error"] = live.error
 
         if process is not None:
             result["returncode"] = process.returncode

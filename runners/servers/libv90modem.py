@@ -24,6 +24,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from live_log import LiveLog, live_log_enabled
 
 
 MODES = (
@@ -468,6 +469,13 @@ def run(args):
     tx_log = None
 
     started = time.monotonic()
+
+    live = LiveLog(
+        directory / "server.log",
+        enabled=live_log_enabled(default=not args.smoke),
+    )
+
+    live.start()
 
     def event(message):
         text = (
@@ -983,6 +991,11 @@ def run(args):
         for stream in (log, rx_log, tx_log):
             if stream is not None:
                 stream.close()
+
+        live.stop()
+
+        if live.error:
+            result["live_log_error"] = live.error
 
         for sock in (media, sip):
             if sock is not None:

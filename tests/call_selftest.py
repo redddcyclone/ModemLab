@@ -11,6 +11,7 @@ import subprocess
 import sys
 import tarfile
 import tempfile
+import termios
 import time
 from pathlib import Path
 
@@ -96,20 +97,33 @@ def at(port, command, transcript, timeout=5, connect=False):
 
 
 def hangup(port, transcript):
-    # Hayes escape sequence with guard times.
-    time.sleep(1.2)
+    """Hang up by closing the D-Modem PTY with HUPCL."""
 
-    print("> +++", flush=True)
-    transcript.write("> +++\n")
+    attributes = termios.tcgetattr(port.fileno())
+
+    attributes[2] |= termios.HUPCL
+
+    termios.tcsetattr(
+        port.fileno(),
+        termios.TCSANOW,
+        attributes,
+    )
+
+    current = termios.tcgetattr(port.fileno())
+
+    if not current[2] & termios.HUPCL:
+        raise RuntimeError(
+            "Unable to enable PTY HUPCL"
+        )
+
+    message = "> CLOSE PTY (HUPCL)"
+
+    print(message, flush=True)
+
+    transcript.write(message + "\\n")
     transcript.flush()
 
-    port.write(b"+++")
-
-    time.sleep(1.2)
-
-    read_reply(port, transcript, 4)
-
-    at(port, "ATH", transcript)
+    port.close()
 
 
 def wait_server(process, log, timeout=20):
@@ -285,6 +299,9 @@ def run(args):
         server_env["MODEMLAB_CONFIG"] = str(
             answerer_config
         )
+
+        # Keep the two DSP logs separate during self-tests.
+        server_env.setdefault("MODEMLAB_LIVE_LOG", "0")
 
         server_log_path = (
             directory / "answerer.log"
@@ -465,7 +482,16 @@ def run(args):
         if rt["status"] != "interrupted":
             try:
                 hangup(port, transcript)
-                result["hangup_confirmed"] = True
+                port = None
+
+                result["hangup_method"] = "pty_hupcl"
+                result["hangup_requested"] = True
+
+                # Wait for the answerer to observe the disconnect
+                # before stopping the caller process.
+                server.wait(timeout=15)
+
+                result["answerer_disconnected"] = True
             except Exception as exc:
                 result["hangup_error"] = str(exc)
                 print(f"[WARNING] Hangup: {exc}")
@@ -530,6 +556,26 @@ def run(args):
             )
 
             result["answerer_result"] = answer
+
+            caller_native_log = (
+                directory / "caller.log"
+            ).read_text(errors="replace")
+
+            result["hupcl_observed"] = (
+                "closed with HUPCL: hanging up"
+                in caller_native_log
+            )
+
+            result["hangup_confirmed"] = (
+                result.get("hangup_requested", False)
+                and result.get("answerer_disconnected", False)
+                and result["hupcl_observed"]
+                and answer.get("connected", False)
+                and answer.get("data_end_reason") in (
+                    "no_carrier", "server_exited",
+                )
+                and answer.get("returncode") == 0
+            )
 
             result["answerer_byte_match"] = (
                 answer.get("rx_bytes")

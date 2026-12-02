@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.8.0-dev"
+VERSION="0.8.1-dev"
 
 find_python() {
     local CANDIDATE
@@ -86,6 +86,7 @@ Projects:
 Environment:
   MODEMLAB_CONFIG  Custom configuration file
   MODEMLAB_JOBS    Parallel build jobs
+  MODEMLAB_LIVE_LOG  Set to 0 to hide native live logs
 HELP
 }
 

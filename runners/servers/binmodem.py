@@ -18,6 +18,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from live_log import live_log_enabled
 
 
 MODES = {
@@ -131,6 +132,7 @@ def run(args):
 
     process = None
     interrupted = False
+    show_native_log = live_log_enabled(default=True)
 
     try:
         with tempfile.TemporaryDirectory(
@@ -193,7 +195,7 @@ def run(args):
                         while process.poll() is None:
                             data = reader.read()
 
-                            if data:
+                            if data and show_native_log:
                                 sys.stdout.buffer.write(data)
                                 sys.stdout.buffer.flush()
 
@@ -232,7 +234,7 @@ def run(args):
                                 process.wait()
 
                         data = reader.read()
-                        if data:
+                        if data and show_native_log:
                             sys.stdout.buffer.write(data)
                             sys.stdout.buffer.flush()
 
