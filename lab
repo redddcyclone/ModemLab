@@ -1,7 +1,60 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.1.1-dev"
+VERSION="0.2.1-dev"
+
+find_python() {
+    local CANDIDATE
+
+    if [ -x "$ROOT/.venv/bin/python" ]; then
+        if "$ROOT/.venv/bin/python" -c             'import sys; assert sys.version_info >= (3, 9)'             2>/dev/null
+        then
+            printf '%s\n' "$ROOT/.venv/bin/python"
+            return 0
+        fi
+    fi
+
+    for CANDIDATE in         python3.14 python3.13 python3.12 python3.11         python3.10 python3.9 python3
+    do
+        if command -v "$CANDIDATE" >/dev/null 2>&1 &&
+           "$CANDIDATE" -c                'import sys; assert sys.version_info >= (3, 9)'                2>/dev/null
+        then
+            command -v "$CANDIDATE"
+            return 0
+        fi
+    done
+
+    echo "[ERROR] Python 3.9 or newer required" >&2
+    return 1
+}
+
+setup() {
+    local PYTHON
+
+    PYTHON="$(find_python)" || return 1
+
+    if [ ! -x "$ROOT/.venv/bin/python" ]; then
+        "$PYTHON" -m venv "$ROOT/.venv" ||
+            return 1
+    fi
+
+    "$ROOT/.venv/bin/python" -m pip install \
+        --disable-pip-version-check \
+        -r "$ROOT/requirements.txt" ||
+        return 1
+
+    echo "[OK] Python environment ready"
+}
+
+python_cli() {
+    local PYTHON
+
+    PYTHON="$(find_python)" || return 1
+
+    "$PYTHON" \
+        "$ROOT/runners/common/lab_cli.py" \
+        "$@"
+}
 
 show_help() {
     cat <<HELP
@@ -9,20 +62,24 @@ ModemLab $VERSION
 
 Usage:
   ./lab help
+  ./lab setup
   ./lab status
+  ./lab config check
   ./lab inventory
+  ./lab serial list
+  ./lab serial probe MODEM
   ./lab build all
-  ./lab build v90modem
-  ./lab build libv90modem
-  ./lab build dmodem
-  ./lab build binmodem
+  ./lab build PROJECT
 
-Upcoming:
-  Automated calls
-  Serial hardware profiles
-  Configurable roundtrip tests
-  Compressed call bundles
-  PPP tests
+Projects:
+  v90modem
+  libv90modem
+  dmodem
+  binmodem
+
+Environment:
+  MODEMLAB_CONFIG  Custom configuration file
+  MODEMLAB_JOBS    Parallel build jobs
 HELP
 }
 
@@ -36,19 +93,22 @@ show_status() {
 
     local PROJECT REV STATE BIN BUILT
 
-    for PROJECT in v90modem libv90modem D-Modem BinModem; do
-        if ! git -C "$ROOT/$PROJECT" rev-parse HEAD \
-                >/dev/null 2>&1; then
+    for PROJECT in \
+        v90modem libv90modem D-Modem BinModem
+    do
+        if [ ! -e "$ROOT/$PROJECT/.git" ]; then
             printf "%-16s %s\n" "$PROJECT" "MISSING"
             continue
         fi
 
-        REV="$(git -C "$ROOT/$PROJECT" rev-parse --short HEAD)"
+        REV="$(git -C "$ROOT/$PROJECT" \
+            rev-parse --short HEAD)"
 
         STATE="CLEAN"
 
         if [ -n "$(git -C "$ROOT/$PROJECT" status \
-                    --porcelain --untracked-files=no)" ]; then
+            --porcelain --untracked-files=no)" ]
+        then
             STATE="MODIFIED"
         fi
 
@@ -80,99 +140,75 @@ show_status() {
     echo
     echo "===== CONFIG ====="
 
-    if [ -f "$ROOT/config/lab.local.toml" ]; then
-        echo "Local configuration: AVAILABLE"
+    python_cli check
+
+    echo
+    echo "===== PYTHON ====="
+
+    if [ -x "$ROOT/.venv/bin/python" ]; then
+        "$ROOT/.venv/bin/python" -c \
+            'import serial; print("pySerial:", serial.VERSION)'
     else
-        echo "Local configuration: MISSING"
+        echo "Run ./lab setup"
     fi
 }
 
-inventory() {
-    local OUT
+main() {
+    case "${1:-help}" in
+        help|-h|--help)
+            show_help
+            ;;
 
-    mkdir -p "$ROOT/artifacts" || return 1
+        setup)
+            setup
+            ;;
 
-    OUT="$(mktemp -d "$ROOT/artifacts/inventory-$(date +%Y%m%d-%H%M%S)-XXXXXX")" ||
-        return 1
+        status)
+            show_status
+            ;;
 
-    {
-        show_status
+        config)
+            if [ "${2:-}" = "check" ]; then
+                python_cli check
+            else
+                echo "Usage: ./lab config check"
+                return 2
+            fi
+            ;;
 
-        echo
-        echo "===== OS ====="
-        cat /etc/os-release
-        uname -r
+        inventory)
+            python_cli inventory
+            ;;
 
-        echo
-        echo "===== CPU ====="
-        lscpu
+        build)
+            bash "$ROOT/runners/build" "${2:-all}"
+            ;;
 
-        echo
-        echo "===== MEMORY ====="
-        free -h
+        serial)
+            case "${2:-}" in
+                list)
+                    python_cli serial-list
+                    ;;
+                probe)
+                    if [ -z "${3:-}" ]; then
+                        echo "Usage: ./lab serial probe MODEM"
+                        return 2
+                    fi
+                    python_cli serial-probe "$3"
+                    ;;
+                *)
+                    echo "Usage: ./lab serial list|probe MODEM"
+                    return 2
+                    ;;
+            esac
+            ;;
 
-        echo
-        echo "===== SERIAL DEVICES ====="
-        ls -l \
-            /dev/ttyUSB* \
-            /dev/ttyACM* \
-            /dev/ttyS* \
-            /dev/serial/by-id/* \
-            2>/dev/null
-
-        echo
-        echo "===== TOOLS ====="
-
-        for CMD in \
-            gcc g++ clang cmake make \
-            cargo rustc python3 python3.12 \
-            pkg-config tmux socat tcpdump \
-            asterisk pppd
-        do
-            printf "%-15s " "$CMD"
-            command -v "$CMD" || echo "MISSING"
-        done
-
-        echo
-        echo "===== UDP SOCKETS ====="
-        ss -lun
-
-        echo
-        echo "===== SUBMODULES ====="
-        git -C "$ROOT" submodule status
-
-        echo
-        echo "===== ASTERISK ====="
-
-        if command -v asterisk >/dev/null 2>&1; then
-            sudo asterisk -rx "dialplan show interno"
-        fi
-
-    } 2>&1 | tee "$OUT/inventory.txt" || return 1
-
-    "$ROOT/runners/common/archive-bundle" "$OUT" ||
-        return 1
+        *)
+            echo "Unknown command: $1"
+            show_help
+            return 2
+            ;;
+    esac
 }
 
-case "${1:-help}" in
-    help|-h|--help)
-        show_help
-        ;;
-
-    status)
-        show_status
-        ;;
-
-    inventory)
-        inventory
-        ;;
-
-    build)
-        bash "$ROOT/runners/build" "${2:-all}"
-        ;;
-
-    *)
-        echo "Unknown command: $1"
-        show_help
-        ;;
-esac
+main "$@"
