@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.5.0-dev"
+VERSION="0.6.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -69,6 +69,7 @@ Usage:
   ./lab server binmodem [MODE] [OPTIONS]
   ./lab server dmodem [MODE] [OPTIONS]
   ./lab server v90modem [MODE] [OPTIONS]
+  ./lab server libv90modem [MODE] [OPTIONS]
   ./lab serial list
   ./lab serial probe MODEM
   ./lab build all
@@ -182,7 +183,7 @@ main() {
         server)
             local SERVER="${2:-}"
             case "$SERVER" in
-                binmodem|dmodem|v90modem)
+                binmodem|dmodem|v90modem|libv90modem)
                     shift 2
                     local PYTHON
                     PYTHON="$(find_python)" || return 1
@@ -192,7 +193,7 @@ main() {
                         "$@"
                     ;;
                 *)
-                    echo "Usage: ./lab server {binmodem|dmodem|v90modem} [MODE]"
+                    echo "Usage: ./lab server {binmodem|dmodem|v90modem|libv90modem} [MODE]"
                     return 2
                     ;;
             esac
