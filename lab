@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.18.1-dev"
+VERSION="0.18.2-dev"
 
 find_python() {
     local CANDIDATE
@@ -88,6 +88,7 @@ Usage:
   ./lab server libv90modem [MODE] [OPTIONS]
   ./lab serial list
   ./lab serial probe MODEM
+  ./lab serial lease-test
   ./lab serial map [MAP_FILE]
   ./lab serial kit DESTINATION
   ./lab selftest windows-map
@@ -211,6 +212,8 @@ main() {
             PYTHON="$(find_python)" || return 1
 
             "$PYTHON" \
+                "$ROOT/runners/common/serial_lease.py" \
+                "${1:-}" -- "$PYTHON" \
                 "$ROOT/runners/common/orchestrator.py" \
                 "$@"
             ;;
@@ -233,6 +236,8 @@ main() {
             PYTHON="$(find_python)" || return 1
 
             "$PYTHON" \
+                "$ROOT/runners/common/serial_lease.py" \
+                "${1:-}" -- "$PYTHON" \
                 "$ROOT/runners/clients/serial_modem.py" \
                 "$@"
             ;;
@@ -417,6 +422,16 @@ main() {
 
         serial)
             case "${2:-}" in
+                lease-test)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/common/serial_lease.py" \
+                        --selftest
+                    ;;
+
                 map)
                     local PYTHON
 
@@ -452,10 +467,18 @@ main() {
                         echo "Usage: ./lab serial probe MODEM"
                         return 2
                     fi
-                    python_cli serial-probe "$3"
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/common/serial_lease.py" \
+                        "$3" -- "$PYTHON" \
+                        "$ROOT/runners/common/lab_cli.py" \
+                        serial-probe "$3"
                     ;;
                 *)
-                    echo "Usage: ./lab serial {list|probe MODEM|map [MAP_FILE]|kit DESTINATION}"
+                    echo "Usage: ./lab serial {list|probe MODEM|map [MAP_FILE]|kit DESTINATION|lease-test}"
                     return 2
                     ;;
             esac

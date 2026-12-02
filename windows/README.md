@@ -195,3 +195,64 @@ reachability or physical modem test.
 
 Physical serial and modem control signal validation
 will be performed during hardware homologation.
+
+
+## On-demand bridges from WSL
+
+Introduced in version 0.18.2-dev.
+
+For WSL mirrored networking, the Linux CLI can start
+the required native Windows RFC2217 bridge automatically.
+
+The private windows/bridge.local.json file contains:
+
+    {"kit": "/mnt/c/path/to/the/exported/serial-kit"}
+
+The kit must contain its Windows Python virtual
+environment and windows/serial.local.json mapping.
+
+Stop previously launched foreground bridges before
+enabling managed operation.
+
+With matching loopback mappings, these commands
+automatically manage a single bridge:
+
+    ./lab serial probe courier
+    ./lab run courier v90modem --mode v90
+    ./lab client courier v90modem
+
+The bridge stays available for an entire repeated
+call series and stops afterwards.
+
+Native Windows Python is invoked directly through
+WSL interoperability without a PowerShell launcher.
+
+A heartbeat lease limits the lifetime of the bridge
+if its Linux supervisor disappears.
+
+The bridge closes the serial session and lowers DTR
+on normal supervisor shutdown or lease expiration.
+A blocked serial driver may prevent timely shutdown
+and requires operator review.
+
+No automatic reuse of existing listeners is attempted.
+
+Native Linux serial ports, external RFC2217 listeners
+and manual call mode retain their existing behavior.
+
+Managed calls and probes produce one outer archive
+including bridge logs and nested runner bundles.
+
+The readiness stream is stored in ready.log.
+Native diagnostic output is stored in bridge.log.
+
+The streams must remain separate because WSL
+interoperability can interleave merged output.
+
+Test the lifecycle without physical serial hardware:
+
+    ./lab serial lease-test
+
+This exercises native Windows Python, a simulated
+serial port, RFC2217 binary transfer, EOF shutdown
+and heartbeat expiration.

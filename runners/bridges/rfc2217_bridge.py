@@ -3,6 +3,7 @@
 import argparse
 import ipaddress
 import logging
+import os
 import select
 import socket
 import sys
@@ -26,6 +27,50 @@ class Connection:
     def write(self, data):
         with self.lock:
             self.sock.sendall(data)
+
+
+class Lease:
+    """Stop serving on EOF or heartbeat expiration."""
+
+    def __init__(self, timeout):
+        self.timeout = timeout
+        self.updated = time.monotonic()
+        self.closed = threading.Event()
+
+        threading.Thread(
+            target=self.read,
+            daemon=True,
+            name="lease-reader",
+        ).start()
+
+    def read(self):
+        try:
+            while True:
+                data = os.read(0, 4096)
+
+                if not data:
+                    break
+
+                self.updated = time.monotonic()
+
+        except OSError:
+            pass
+
+        finally:
+            self.closed.set()
+
+    def expired(self):
+        return (
+            self.closed.is_set()
+            or time.monotonic() - self.updated
+                >= self.timeout
+        )
+
+
+def stopping(args):
+    lease = getattr(args, "lease", None)
+
+    return lease is not None and lease.expired()
 
 
 def open_serial(args):
@@ -97,6 +142,9 @@ def session(listener, sock, peer, args):
     LOG.info("Client connected: %s", peer)
 
     try:
+        if stopping(args):
+            return
+
         sock.settimeout(2)
 
         sock.setsockopt(
@@ -125,7 +173,7 @@ def session(listener, sock, peer, args):
 
         next_status = time.monotonic()
 
-        while True:
+        while not stopping(args):
             readable, _, _ = select.select(
                 [sock, listener], [], [], 0.01
             )
@@ -279,7 +327,7 @@ def serve(args):
             flush=True,
         )
 
-        while True:
+        while not stopping(args):
             readable, _, _ = select.select(
                 [listener], [], [], 0.2
             )
@@ -321,6 +369,8 @@ def main():
     parser.add_argument("--baudrate", type=int, default=115200)
     parser.add_argument("--allow", action="append")
     parser.add_argument("--verbose", action="store_true")
+    parser.add_argument("--lease-stdin", action="store_true")
+    parser.add_argument("--lease-timeout", type=float, default=8.0)
 
     args = parser.parse_args()
 
@@ -344,8 +394,19 @@ def main():
         format="%(asctime)s %(levelname)s %(message)s",
     )
 
+    args.lease = None
+
+    if args.lease_stdin:
+        if not 2 <= args.lease_timeout <= 60:
+            parser.error("Invalid lease timeout")
+
+        args.lease = Lease(args.lease_timeout)
+
     try:
         serve(args)
+
+        if args.lease is not None:
+            LOG.info("Supervisor lease ended")
 
     except KeyboardInterrupt:
         LOG.info("Bridge stopped")
