@@ -293,14 +293,21 @@ Implemented orchestration:
 - Automatic repetition with independent call bundles
 - Safe repetition policy and consolidated series summary
 
+Implemented physical client diagnostics:
+
+- Profile-specific post-call AT queries
+- Native diagnostic responses in client artifacts
+- Automatic ATI11 pagination
+- Independent diagnostic collection status
+- Carrier-aware command-mode confirmation
+
 Remaining roadmap, in order:
 
-1. Physical modem post-call diagnostics
-2. Windows configuration and serial port mapping
-3. BinModem binary echo
-4. Physical hardware interoperability validation
-5. Final documentation and publication
-6. PPP
+1. Windows configuration and serial port mapping
+2. BinModem binary echo
+3. Physical hardware interoperability validation
+4. Final documentation and publication
+5. PPP
 
 Explicit RAW and LAPM selection is an outstanding
 cross-cutting requirement before physical validation.
@@ -407,3 +414,80 @@ Run the software-only orchestration tests:
 
 No physical modem, SIP call or Asterisk session is
 required for these process-level self-tests.
+
+
+## Physical modem post-call diagnostics
+
+Introduced in version 0.15.0-dev.
+
+The physical client collects native modem diagnostic
+responses after DTR hangup and before closing the
+serial connection.
+
+Default queries:
+
+- USR Courier: ATI6, ATI11
+- USR Sportster: ATI6, ATI11
+- Agere: ATI11
+- Generic: disabled
+
+The exact supported queries depend on modem firmware.
+All manufacturer-specific profiles remain provisional
+until physical hardware validation.
+
+The client requires inactive carrier and confirms
+command mode using AT before issuing diagnostic queries.
+
+DTR is temporarily asserted during queries and lowered
+again before closing the serial connection.
+
+Known ATI11 pagination prompts are handled automatically.
+The collector supports one continuation page.
+
+Explicit ERROR responses are preserved and do not prevent
+subsequent queries. Timeouts and ambiguous responses stop
+the sequence to avoid misattributing subsequent results.
+
+No initialization, reset or dialing commands are issued
+by the diagnostic collector.
+
+Native responses are preserved in serial.log and in
+the diagnostics section of the physical client result.json.
+The unified call bundle already incorporates both.
+
+Diagnostic completion is not proof that every reported
+statistic belongs to the current attempt. Some firmware
+retains statistics from previous calls, particularly
+after unsuccessful connection attempts.
+
+Diagnostic collection is independent of verified data
+transfer success. Unsafe teardown or user interruption
+still invalidates the call.
+
+Local modem settings may override the diagnostic list:
+
+    diagnostic_commands = ["ATI6", "ATI11"]
+
+An empty list disables diagnostics:
+
+    diagnostic_commands = []
+
+The profile inspection command displays the resolved
+diagnostic list without opening a serial connection:
+
+    ./lab profile courier
+    ./lab profile sportster
+    ./lab profile agere
+
+Run the simulated diagnostics self-test:
+
+    ./lab selftest diagnostics
+
+References:
+
+- USRobotics I-modem Command Reference, Querying chapter
+- Agere Systems Controller-Based Modem AT Command Reference,
+  August 2002, I11 command
+
+Explicit RAW/LAPM selection remains pending and must be
+implemented and validated before physical homologation.

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.14.0-dev"
+VERSION="0.15.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -68,6 +68,7 @@ Usage:
   ./lab inventory
   ./lab profile MODEM [--mode MODE]
   ./lab selftest profiles
+  ./lab selftest diagnostics
   ./lab client MODEM SERVER [OPTIONS]
   ./lab run MODEM SERVER [OPTIONS]
   ./lab run manual SERVER [OPTIONS]
@@ -248,6 +249,15 @@ main() {
 
         selftest)
             case "${2:-}" in
+                diagnostics)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/diagnostics_selftest.py"
+                    ;;
+
                 repetition)
                     local PYTHON
 
@@ -317,7 +327,7 @@ main() {
                         "$ROOT/tests/profile_selftest.py"
                     ;;
                 *)
-                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition}"
+                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics}"
                     return 2
                     ;;
             esac

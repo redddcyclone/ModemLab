@@ -6,4 +6,6 @@ requires_rtscts = false
 
 init_commands = []
 
+diagnostic_commands = []
+
 [mode_commands]

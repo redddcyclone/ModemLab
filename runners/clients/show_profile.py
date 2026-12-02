@@ -59,6 +59,14 @@ def main():
         for command in commands:
             print(command)
 
+        print("\n===== POST-CALL DIAGNOSTICS =====")
+
+        if modem["diagnostic_commands"]:
+            for command in modem["diagnostic_commands"]:
+                print(command)
+        else:
+            print("Disabled")
+
         print(
             "\n[OK] Profile valid; no serial device opened"
         )

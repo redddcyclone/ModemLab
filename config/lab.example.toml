@@ -125,3 +125,18 @@ enabled = false
 #
 # Hardware profile files must not include serial device paths
 # or other machine-specific connection settings.
+
+
+# Optional post-call diagnostic overrides.
+#
+# Each [modems.NAME] section may contain:
+#
+# diagnostic_commands = ["ATI6", "ATI11"]
+#
+# An empty array disables post-call queries:
+#
+# diagnostic_commands = []
+#
+# Local diagnostic_commands replaces the profile list.
+# Only validated diagnostic query forms are accepted.
+# Do not use initialization, reset or dialing commands.

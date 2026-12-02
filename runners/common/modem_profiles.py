@@ -4,6 +4,7 @@ import re
 from pathlib import Path
 
 from configuration import ROOT, tomllib
+from post_call_diagnostics import validate_diagnostic_commands
 
 
 PROFILE_DIR = ROOT / "config/profiles"
@@ -13,6 +14,7 @@ ALLOWED_KEYS = {
     "requires_rtscts",
     "init_commands",
     "mode_commands",
+    "diagnostic_commands",
 }
 
 
@@ -126,6 +128,9 @@ def load_profile(name, directory=None):
         "mode_commands": validate_modes(
             profile.get("mode_commands", {})
         ),
+        "diagnostic_commands": validate_diagnostic_commands(
+            profile.get("diagnostic_commands", [])
+        ),
     }
 
 
@@ -184,5 +189,14 @@ def resolve_modem(modem, directory=None):
     )
 
     result["mode_commands"] = modes
+
+    result["diagnostic_commands"] = (
+        validate_diagnostic_commands(
+            modem.get(
+                "diagnostic_commands",
+                profile["diagnostic_commands"],
+            )
+        )
+    )
 
     return result

@@ -18,4 +18,6 @@ init_commands = [
 
 # Do not assume x2 support from the product name or ATI7.
 
+diagnostic_commands = ["ATI6", "ATI11"]
+
 [mode_commands]

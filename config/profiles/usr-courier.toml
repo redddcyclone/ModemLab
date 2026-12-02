@@ -19,4 +19,6 @@ init_commands = [
 # Modulation selection is deliberately left to the operator
 # and the answering modem until hardware validation.
 
+diagnostic_commands = ["ATI6", "ATI11"]
+
 [mode_commands]

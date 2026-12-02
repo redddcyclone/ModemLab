@@ -19,6 +19,7 @@ sys.path.insert(
 
 from configuration import load_config
 from modem_profiles import resolve_modem
+from post_call_diagnostics import collect
 from lab_cli import new_bundle, archive_bundle
 from roundtrip import transfer, parse_size, parse_rate
 
@@ -354,6 +355,7 @@ def execute_session(
 
     result = {
         "dial_number": number,
+        "dial_attempted": False,
         "mode_requested": mode,
         "connected": False,
         "carrier_observed": False,
@@ -380,6 +382,8 @@ def execute_session(
             session.command(command)
 
         session.log("\n===== DIALING =====")
+
+        result["dial_attempted"] = True
 
         result["connect"] = session.command(
             "ATD" + number,
@@ -438,6 +442,32 @@ def execute_session(
 
     finally:
         drop_dtr(port, session, result)
+
+        try:
+            result["diagnostics"] = collect(
+                port,
+                session,
+                modem,
+                result,
+                carrier_state,
+            )
+
+        except KeyboardInterrupt:
+            result["interrupted"] = True
+
+            result["diagnostics"] = {
+                "status": "interrupted",
+            }
+
+        except Exception as exc:
+            result["diagnostics"] = {
+                "status": "failed",
+                "reason": str(exc),
+            }
+
+            session.log(
+                "[WARNING] Diagnostics: " + str(exc)
+            )
 
         result["success"] = (
             result["data_success"]

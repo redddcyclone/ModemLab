@@ -9,6 +9,8 @@ init_commands = [
     "ATX3",
 ]
 
+diagnostic_commands = ["ATI11"]
+
 [mode_commands]
 v90 = ["AT+MS=V90,0"]
 v92 = ["AT+MS=V92,0"]
