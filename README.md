@@ -132,3 +132,29 @@ Run the virtual serial integration tests with:
     ./lab selftest serial
 
 These tests do not require physical modems.
+
+## Physical modem client
+
+Start a compatible echo server, then run the physical
+modem client in another terminal.
+
+    ./lab client MODEM SERVER --size 64K
+
+The modem and server names refer to the local configuration.
+The server extension supplies the default dial number.
+
+The client supports native serial devices and RFC 2217 URLs.
+
+Optional initialization commands belong to each modem's
+init_commands array. Modulation-specific AT commands belong
+to that modem's mode_commands table.
+
+The default mode is auto, preserving the modem's existing
+modulation configuration unless initialization changes it.
+
+The client verifies binary roundtrip data, drops DTR to
+request hangup, and checks DCD for carrier loss.
+
+Run client integration tests without physical hardware:
+
+    ./lab selftest client

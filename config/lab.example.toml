@@ -93,3 +93,21 @@ archive_format = "tgz"
 
 [ppp]
 enabled = false
+
+# Physical modem AT profiles
+#
+# Each [modems.NAME] section may contain:
+#
+# init_commands = ["ATX3"]
+#
+# Optional model-specific commands for each requested mode:
+#
+# [modems.NAME.mode_commands]
+# v90 = ["AT..."]
+# v92 = ["AT..."]
+#
+# Use commands supported by the actual modem firmware.
+# The client does not assume all modems support AT+MS.
+# Mode "auto" requires no mode-specific command sequence.
+#
+# These are configuration examples, not active settings.

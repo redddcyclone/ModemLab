@@ -1,0 +1,674 @@
+"""Universal serial modem client for ModemLab."""
+
+import argparse
+import json
+import math
+import os
+import re
+import sys
+import time
+from pathlib import Path
+
+import serial
+
+ROOT = Path(__file__).resolve().parents[2]
+
+sys.path.insert(
+    0, str(ROOT / "runners/common")
+)
+
+from configuration import load_config
+from lab_cli import new_bundle, archive_bundle
+from roundtrip import transfer, parse_size, parse_rate
+
+
+FAILURE_CODES = (
+    "ERROR",
+    "BUSY",
+    "NO ANSWER",
+    "NO CARRIER",
+    "NO DIALTONE",
+    "NO DIAL TONE",
+    "+CME ERROR",
+)
+
+
+class ModemError(RuntimeError):
+    pass
+
+
+def validate_command(command):
+    if not isinstance(command, str):
+        raise ValueError("AT command must be a string")
+
+    if not command.upper().startswith("AT"):
+        raise ValueError(
+            f"Invalid AT command: {command!r}"
+        )
+
+    if any(
+        ord(char) < 32 or ord(char) > 126
+        for char in command
+    ):
+        raise ValueError(
+            "AT commands must contain printable ASCII only"
+        )
+
+    return command
+
+
+def command_list(commands):
+    if not isinstance(commands, list):
+        raise ValueError(
+            "AT command sequence must be an array"
+        )
+
+    return [
+        validate_command(command)
+        for command in commands
+    ]
+
+
+def build_initialization(modem, mode):
+    commands = ["ATQ0V1E0", "AT"]
+
+    commands.extend(
+        command_list(
+            modem.get("init_commands", [])
+        )
+    )
+
+    if mode != "auto":
+        profiles = modem.get("mode_commands", {})
+
+        if mode not in profiles:
+            raise ValueError(
+                f"No AT profile configured for mode {mode!r}"
+            )
+
+        selected = command_list(profiles[mode])
+
+        if not selected:
+            raise ValueError(
+                f"Empty AT profile for mode {mode!r}"
+            )
+
+        commands.extend(selected)
+
+    # Set the required serial control behavior after
+    # user-configured initialization and mode commands.
+    commands.extend([
+        "ATE0Q0V1",
+        "AT&C1",
+        "AT&D2",
+        "ATS0=0",
+    ])
+
+    return commands
+
+
+def validate_dial(number):
+    number = str(number)
+
+    if not re.fullmatch(
+        r"[0-9*#]+", number
+    ):
+        raise ValueError(
+            "Dial string must contain digits, * or # only"
+        )
+
+    return number
+
+
+def open_serial(config, modem):
+    device = modem.get("serial")
+
+    if not device:
+        raise ValueError(
+            "No serial device configured for this modem"
+        )
+
+    settings = config.get("serial", {})
+
+    read_timeout = float(
+        settings.get("read_timeout", 0.1)
+    )
+
+    write_timeout = float(
+        settings.get("write_timeout", 10)
+    )
+
+    if (
+        not math.isfinite(read_timeout)
+        or read_timeout <= 0
+        or not math.isfinite(write_timeout)
+        or write_timeout <= 0
+    ):
+        raise ValueError("Invalid serial timeouts")
+
+    remote = str(device).lower().startswith(
+        "rfc2217://"
+    )
+
+    options = {
+        "baudrate": int(
+            modem.get("baudrate", 115200)
+        ),
+        "bytesize": serial.EIGHTBITS,
+        "parity": serial.PARITY_NONE,
+        "stopbits": serial.STOPBITS_ONE,
+        "timeout": read_timeout,
+        "write_timeout": (
+            None if remote else write_timeout
+        ),
+        "rtscts": bool(
+            modem.get("rtscts", True)
+        ),
+        "xonxoff": False,
+        "dsrdtr": False,
+    }
+
+    if os.name == "posix" and "://" not in str(device):
+        options["exclusive"] = True
+
+    port = serial.serial_for_url(
+        str(device),
+        do_not_open=True,
+        **options,
+    )
+
+    try:
+        port.dtr = True
+
+        if not options["rtscts"]:
+            port.rts = True
+
+        port.open()
+
+        return port
+
+    except Exception:
+        if port.is_open:
+            port.close()
+
+        raise
+
+
+class ATSession:
+    """Read AT responses without consuming subsequent DATA."""
+
+    def __init__(self, port, transcript):
+        self.port = port
+        self.transcript = transcript
+
+    def log(self, message):
+        print(message, flush=True)
+
+        self.transcript.write(message + "\n")
+        self.transcript.flush()
+
+    def command(
+        self,
+        command,
+        timeout=5,
+        connect=False,
+    ):
+        validate_command(command)
+
+        self.log(f"> {command}")
+
+        wire = command.encode("ascii") + b"\r"
+
+        written = self.port.write(wire)
+
+        if written != len(wire):
+            raise ModemError(
+                "Incomplete AT command write"
+            )
+
+        deadline = time.monotonic() + timeout
+        buffer = bytearray()
+
+        while time.monotonic() < deadline:
+            byte = self.port.read(1)
+
+            if not byte:
+                continue
+
+            buffer.extend(byte)
+
+            if len(buffer) > 16384:
+                raise ModemError(
+                    "AT response exceeded maximum length"
+                )
+
+            # A conventional verbose modem response
+            # ends with CR/LF. Consume that delimiter,
+            # but never read beyond CONNECT.
+            if byte != b"\n":
+                continue
+
+            line = buffer.decode(
+                "ascii",
+                errors="replace",
+            ).strip()
+
+            buffer.clear()
+
+            if not line:
+                continue
+
+            self.log(line)
+
+            upper = line.upper()
+
+            if connect and re.match(
+                r"^CONNECT(?:\s|/|$)", upper
+            ):
+                return line
+
+            if not connect and upper == "OK":
+                return line
+
+            if any(
+                upper == code
+                or upper.startswith(code + " ")
+                or upper.startswith(code + ":")
+                for code in FAILURE_CODES
+            ):
+                raise ModemError(line)
+
+        raise ModemError(
+            f"AT response timeout: {command}"
+        )
+
+
+def carrier_state(port):
+    try:
+        return bool(port.cd)
+    except (OSError, serial.SerialException):
+        return None
+
+
+def wait_carrier(port, expected, timeout):
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+        state = carrier_state(port)
+
+        if state is expected:
+            return True
+
+        if state is None:
+            return False
+
+        time.sleep(0.05)
+
+    return False
+
+
+def drop_dtr(port, session, result):
+    result["hangup_method"] = "dtr"
+
+    session.log("> DTR OFF")
+
+    try:
+        port.dtr = False
+        result["hangup_requested"] = True
+
+    except Exception as exc:
+        result["hangup_error"] = str(exc)
+        return
+
+    if result.get("carrier_observed"):
+        result["hangup_confirmed"] = wait_carrier(
+            port, False, 10
+        )
+    else:
+        result["hangup_confirmed"] = False
+
+    result["carrier_after_hangup"] = (
+        carrier_state(port)
+    )
+
+    # Leave DTR low until the serial session closes.
+    time.sleep(0.5)
+
+
+def execute_session(
+    port,
+    modem,
+    number,
+    mode,
+    transcript,
+    size,
+    rate,
+    timeout,
+    handshake,
+    window,
+    idle_timeout,
+    seed,
+):
+    session = ATSession(port, transcript)
+
+    result = {
+        "dial_number": number,
+        "mode_requested": mode,
+        "connected": False,
+        "carrier_observed": False,
+        "data_success": False,
+        "hangup_requested": False,
+        "hangup_confirmed": False,
+        "success": False,
+    }
+
+    started = time.monotonic()
+
+    try:
+        commands = build_initialization(
+            modem, mode
+        )
+
+        number = validate_dial(number)
+
+        # Clear stale responses before initialization.
+        # Never purge the receive buffer after CONNECT.
+        port.reset_input_buffer()
+
+        for command in commands:
+            session.command(command)
+
+        session.log("\n===== DIALING =====")
+
+        result["connect"] = session.command(
+            "ATD" + number,
+            timeout=handshake,
+            connect=True,
+        )
+
+        result["connected"] = True
+
+        # With &C1, DCD should track the carrier.
+        result["carrier_observed"] = wait_carrier(
+            port, True, 2
+        )
+
+        if not result["carrier_observed"]:
+            session.log(
+                "[WARNING] DCD was not observed"
+            )
+
+        session.log(
+            "\n===== BINARY ROUNDTRIP ====="
+        )
+
+        def progress(state):
+            session.log(
+                f"TX={state['sent_bytes']} "
+                f"RX={state['received_bytes']} "
+                f"verified={state['verified_bytes']}"
+                f"/{size}"
+            )
+
+        result["roundtrip"] = transfer(
+            port,
+            size,
+            rate_bps=rate,
+            window=window,
+            idle_timeout=idle_timeout,
+            timeout=timeout,
+            seed=seed,
+            progress=progress,
+        )
+
+        result["data_success"] = (
+            result["roundtrip"]["success"]
+        )
+
+    except KeyboardInterrupt:
+        result["interrupted"] = True
+
+        session.log("\n[INFO] Interrupted")
+
+    except Exception as exc:
+        result["error"] = str(exc)
+
+        session.log(f"[ERROR] {exc}")
+
+    finally:
+        drop_dtr(port, session, result)
+
+        result["success"] = (
+            result["data_success"]
+            and result["hangup_confirmed"]
+            and not result.get("interrupted", False)
+            and "error" not in result
+            and "hangup_error" not in result
+        )
+
+        result["elapsed_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+    return result
+
+
+def run(args):
+    config = load_config()
+
+    if args.modem not in config.get("modems", {}):
+        raise ValueError(
+            f"Unknown modem: {args.modem}"
+        )
+
+    if args.server not in config.get("servers", {}):
+        raise ValueError(
+            f"Unknown server: {args.server}"
+        )
+
+    if not re.fullmatch(
+        r"[A-Za-z0-9_.-]+", args.modem
+    ):
+        raise ValueError("Invalid modem identifier")
+
+    modem = config["modems"][args.modem]
+    server = config["servers"][args.server]
+
+    settings = config.get("testing", {})
+
+    number = validate_dial(
+        args.dial or server["extension"]
+    )
+
+    size = parse_size(
+        args.size
+        if args.size is not None
+        else settings.get(
+            "roundtrip_bytes", 65536
+        )
+    )
+
+    rate = parse_rate(
+        args.rate
+        if args.rate is not None
+        else settings.get(
+            "roundtrip_rate_bps", 0
+        )
+    )
+
+    handshake = float(
+        args.handshake_timeout
+        if args.handshake_timeout is not None
+        else settings.get(
+            "handshake_timeout", 90
+        )
+    )
+
+    timeout = float(
+        args.timeout
+        if args.timeout is not None
+        else settings.get(
+            "data_timeout", 3600
+        )
+    )
+
+    for value in (
+        handshake, timeout, args.idle_timeout,
+    ):
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Invalid timeout")
+
+    if args.window <= 0:
+        raise ValueError("Invalid transfer window")
+
+    # Validate everything before opening a physical modem.
+    build_initialization(modem, args.mode)
+
+    if not modem.get("serial"):
+        raise ValueError(
+            f"No serial device configured for {args.modem}"
+        )
+
+    directory = new_bundle(
+        config,
+        f"serial-client-{args.modem}",
+    )
+
+    result = {
+        "client": args.modem,
+        "model": modem.get(
+            "model", args.modem
+        ),
+        "server": args.server,
+        "baudrate": modem.get(
+            "baudrate", 115200
+        ),
+        "rtscts": modem.get(
+            "rtscts", True
+        ),
+        "mode_requested": args.mode,
+        "requested_bytes": size,
+        "requested_rate_bps": rate,
+        "success": False,
+    }
+
+    port = None
+
+    try:
+        print(
+            f"Modem: {result['model']}",
+            flush=True,
+        )
+
+        print(
+            f"Server: {args.server}",
+            flush=True,
+        )
+
+        print(
+            f"Dial: {number}",
+            flush=True,
+        )
+
+        port = open_serial(config, modem)
+
+        with (directory / "serial.log").open(
+            "w", encoding="utf-8"
+        ) as transcript:
+            result.update(
+                execute_session(
+                    port,
+                    modem,
+                    number,
+                    args.mode,
+                    transcript,
+                    size,
+                    rate,
+                    timeout,
+                    handshake,
+                    args.window,
+                    args.idle_timeout,
+                    args.seed,
+                )
+            )
+
+    except KeyboardInterrupt:
+        result["interrupted"] = True
+
+    except Exception as exc:
+        result["error"] = str(exc)
+
+        print(
+            f"[ERROR] {exc}",
+            flush=True,
+        )
+
+    finally:
+        if port is not None:
+            try:
+                if port.is_open:
+                    port.dtr = False
+                    port.close()
+
+            except Exception as exc:
+                result["close_error"] = str(exc)
+                result["success"] = False
+
+        (directory / "result.json").write_text(
+            json.dumps(result, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    print("\n===== CLIENT RESULT =====")
+    print(json.dumps(result, indent=2))
+
+    archived = archive_bundle(directory)
+
+    return (
+        0 if result["success"] and archived == 0
+        else 1
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="ModemLab physical serial modem client"
+    )
+
+    parser.add_argument("modem")
+    parser.add_argument("server")
+
+    parser.add_argument("--mode", default="auto")
+    parser.add_argument("--dial")
+    parser.add_argument("--size", type=parse_size)
+    parser.add_argument("--rate", type=parse_rate)
+    parser.add_argument("--timeout", type=float)
+
+    parser.add_argument(
+        "--handshake-timeout", type=float
+    )
+
+    parser.add_argument(
+        "--idle-timeout", type=float, default=30
+    )
+
+    parser.add_argument(
+        "--window", type=int, default=4096
+    )
+
+    parser.add_argument(
+        "--seed", type=int, default=2026
+    )
+
+    args = parser.parse_args()
+
+    try:
+        return run(args)
+
+    except Exception as exc:
+        print(f"[ERROR] {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
