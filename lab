@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.6.0-dev"
+VERSION="0.7.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -66,6 +66,7 @@ Usage:
   ./lab status
   ./lab config check
   ./lab inventory
+  ./lab selftest roundtrip
   ./lab server binmodem [MODE] [OPTIONS]
   ./lab server dmodem [MODE] [OPTIONS]
   ./lab server v90modem [MODE] [OPTIONS]
@@ -194,6 +195,23 @@ main() {
                     ;;
                 *)
                     echo "Usage: ./lab server {binmodem|dmodem|v90modem|libv90modem} [MODE]"
+                    return 2
+                    ;;
+            esac
+            ;;
+
+        selftest)
+            case "${2:-}" in
+                roundtrip)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/roundtrip_selftest.py"
+                    ;;
+                *)
+                    echo "Usage: ./lab selftest roundtrip"
                     return 2
                     ;;
             esac
