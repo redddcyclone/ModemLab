@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.15.1-dev"
+VERSION="0.16.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -86,6 +86,9 @@ Usage:
   ./lab server libv90modem [MODE] [OPTIONS]
   ./lab serial list
   ./lab serial probe MODEM
+  ./lab serial map [MAP_FILE]
+  ./lab serial kit DESTINATION
+  ./lab selftest windows-map
   ./lab build all
   ./lab build PROJECT
 
@@ -250,6 +253,15 @@ main() {
 
         selftest)
             case "${2:-}" in
+                windows-map)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/windows_map_selftest.py"
+                    ;;
+
                 online-diagnostics)
                     local PYTHON
 
@@ -337,7 +349,7 @@ main() {
                         "$ROOT/tests/profile_selftest.py"
                     ;;
                 *)
-                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics}"
+                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics|windows-map}"
                     return 2
                     ;;
             esac
@@ -353,6 +365,33 @@ main() {
 
         serial)
             case "${2:-}" in
+                map)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    if [ -n "${3:-}" ]; then
+                        "$PYTHON" \
+                            "$ROOT/windows/serial_map.py" \
+                            --map "$3" compare
+                    else
+                        "$PYTHON" \
+                            "$ROOT/windows/serial_map.py" \
+                            compare
+                    fi
+                    ;;
+
+                kit)
+                    shift 2
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/windows/serial_map.py" \
+                        kit "$@"
+                    ;;
+
                 list)
                     python_cli serial-list
                     ;;
@@ -364,7 +403,7 @@ main() {
                     python_cli serial-probe "$3"
                     ;;
                 *)
-                    echo "Usage: ./lab serial list|probe MODEM"
+                    echo "Usage: ./lab serial {list|probe MODEM|map [MAP_FILE]|kit DESTINATION}"
                     return 2
                     ;;
             esac

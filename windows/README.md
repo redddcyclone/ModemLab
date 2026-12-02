@@ -38,3 +38,160 @@ a bridge. Configure their Linux serial device names instead.
 
 The Linux configuration accepts RFC 2217 URLs and native
 serial device paths through the same modem serial setting.
+
+## Unified Windows serial mapping
+
+Introduced in version 0.16.0-dev.
+
+This launcher is the recommended way to manage multiple
+Windows-hosted serial modems. The direct bridge
+commands documented above remain available.
+
+Windows-hosted modems use RFC 2217 independently of
+the underlying serial hardware.
+
+Supported hardware includes PCIe serial ports and
+USB-to-RS-232 adapters with the required modem
+control signals.
+
+USB/IP and artificial Linux TTY devices are not
+required for Windows-hosted serial ports.
+
+Native Linux serial access remains supported.
+
+### Minimal Windows kit
+
+From the Linux project:
+
+    ./lab serial kit DESTINATION
+
+The destination must not already exist.
+
+The kit contains only the Windows launcher, example
+map, existing RFC 2217 bridge and Python requirements.
+
+It excludes upstream modem implementations, private
+configuration, credentials, diagnostic archives and
+runtime files.
+
+### Windows Python environment
+
+Run the following in PowerShell from the kit root:
+
+    py -3 -m venv windows\.venv
+    $Python = ".\windows\.venv\Scripts\python.exe"
+    & $Python -m pip install -r requirements.txt
+
+Python 3.9 or newer is required.
+
+### Enumerate Windows serial ports
+
+    & $Python windows\serial_map.py list
+
+PCIe and USB adapters are discovered using the same
+pySerial enumeration interface.
+
+The operator must identify which physical modem is
+connected to each COM port. Device names are never
+assigned automatically based only on their order.
+
+### Local map
+
+The private map is stored at windows/serial.local.json.
+
+For example, with WSL mirrored networking:
+
+    & $Python windows\serial_map.py init --port courier=COM3:7000 --port sportster=COM4:7001 --port agere=COM5:7002
+
+These COM numbers are examples only. Replace them
+with the actual mappings discovered on the machine.
+
+The init command refuses to overwrite an existing map.
+
+An alternative map path can be supplied using --map
+before the subcommand.
+
+Each modem must have a unique COM device and TCP port.
+
+For a non-loopback configuration, specify the Windows
+interface address with --bind and one or more restricted
+IPv4 client networks with --allow.
+
+RFC 2217 is unencrypted and unauthenticated.
+
+Never expose these bridges to the public Internet.
+Use loopback where possible, or restrict access using
+both the bridge allowlist and Windows Firewall.
+
+No firewall rules or WSL networking settings are
+modified automatically.
+
+### Inspect configuration
+
+    & $Python windows\serial_map.py check
+    & $Python windows\serial_map.py urls
+
+These commands do not open serial devices.
+
+### Start all bridges
+
+    & $Python windows\serial_map.py start
+
+The launcher starts a separate process for each
+configured serial port.
+
+It checks that the configured COM ports are present
+and waits for all RFC 2217 listeners to become ready.
+
+The bridge opens the physical serial port only when
+an authorized client establishes a session.
+
+Each serial port supports one client at a time.
+
+The launcher remains active in the foreground.
+Ctrl+C requests coordinated bridge shutdown.
+
+A failed child stops the group and leaves native
+bridge logs in runtime/windows-bridge.
+
+If forced shutdown is necessary, physical carrier
+state must be checked before another call.
+
+Unattended Windows service or scheduled-task
+installation is not included in this version.
+
+### Linux configuration
+
+Copy the displayed RFC 2217 URL to the serial setting
+of the corresponding modem in the local Linux TOML.
+
+For example:
+
+    [modems.courier]
+    serial = "rfc2217://127.0.0.1:7000?timeout=3"
+
+Retain the other modem settings already present in
+the local configuration.
+
+With WSL mirrored networking, IPv4 loopback can be
+used between the Windows host and WSL.
+
+With WSL NAT networking, use the Windows host address
+reachable from WSL instead. Restrict the bridge to
+the intended client address or network.
+
+Linux can compare the Windows map with its existing
+local configuration without modifying either file:
+
+    ./lab serial map PATH_TO_WINDOWS_MAP
+
+If the map is stored in windows/serial.local.json
+inside the project, the path may be omitted:
+
+    ./lab serial map
+
+This is a configuration comparison, not a network
+reachability or physical modem test.
+
+Physical serial and modem control signal validation
+will be performed during hardware homologation.

@@ -1,0 +1,18 @@
+{
+  "bind": "127.0.0.1",
+  "allow": ["127.0.0.1/32"],
+  "ports": {
+    "courier": {
+      "device": "COM3",
+      "port": 7000
+    },
+    "sportster": {
+      "device": "COM4",
+      "port": 7001
+    },
+    "agere": {
+      "device": "COM5",
+      "port": 7002
+    }
+  }
+}

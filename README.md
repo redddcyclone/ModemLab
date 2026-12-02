@@ -301,10 +301,19 @@ Implemented physical client diagnostics:
 - Independent diagnostic collection status
 - Carrier-aware command-mode confirmation
 
+Implemented Windows integration:
+
+- Unified RFC 2217 access for PCIe and USB serial ports
+- Windows serial port discovery
+- Private modem-to-COM-to-TCP mapping
+- Independent bridge processes with coordinated supervision
+- Portable Windows kit
+- Read-only Linux configuration comparison
+
 Remaining roadmap, in order:
 
-1. Windows configuration and serial port mapping
-2. BinModem binary echo
+1. BinModem binary echo
+2. Explicit RAW and LAPM selection
 3. Physical hardware interoperability validation
 4. Final documentation and publication
 5. PPP
@@ -577,3 +586,42 @@ Validation:
 The remaining development roadmap is unchanged.
 Online diagnostic behavior requires physical validation,
 alongside the existing post-call diagnostic profiles.
+
+
+## Windows serial mapping
+
+Introduced in version 0.16.0-dev.
+
+All Windows-hosted modems can use the existing
+RFC 2217 transport, including PCIe serial ports
+and USB-to-RS-232 adapters.
+
+USB/IP is not required.
+
+Native Linux serial devices remain supported.
+
+Export the minimal Windows kit:
+
+    ./lab serial kit DESTINATION
+
+Compare the Windows mapping with the existing Linux
+configuration without changing either file:
+
+    ./lab serial map PATH_TO_WINDOWS_MAP
+
+Run the software-only mapping and process tests:
+
+    ./lab selftest windows-map
+
+See windows/README.md for Windows installation,
+port discovery, mapping, security and launcher usage.
+
+Actual COM assignments and network addresses are
+machine-specific and must remain outside version control.
+
+No Windows networking or firewall settings are
+changed automatically.
+
+Windows driver behavior, modem control signals and
+physical serial integrity remain subject to hardware
+homologation.
