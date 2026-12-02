@@ -1,0 +1,557 @@
+"""D-Modem SIP server with a binary echo service."""
+
+import argparse
+import json
+import os
+import pwd
+import random
+import shutil
+import signal
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+import serial
+
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[1] / "common"),
+)
+
+from configuration import ROOT, load_config, project_path
+from lab_cli import new_bundle, archive_bundle
+
+
+MODES = {
+    "v90": "90",
+    "v92": "92",
+    "v34": "34",
+    "v32bis": "132",
+    "x2": "X2",
+    "k56": "56",
+}
+
+
+def allocate_device():
+    for _ in range(100):
+        number = random.randint(1000, 9999)
+        device = Path(f"/dev/ttyDM{number}")
+
+        if not os.path.lexists(device):
+            return f"modemlab{number}", device
+
+    raise RuntimeError("No free D-Modem PTY name")
+
+
+def read_line(port, deadline):
+    buffer = bytearray()
+
+    while time.monotonic() < deadline:
+        data = port.read(1)
+
+        if not data:
+            continue
+
+        if data in (b"\r", b"\n"):
+            if buffer:
+                return buffer.decode(
+                    "ascii", errors="replace"
+                ).strip()
+
+        else:
+            buffer.extend(data)
+
+    if buffer:
+        raise RuntimeError(
+            f"Incomplete AT response: {buffer!r}"
+        )
+
+    return None
+
+
+def at_command(port, command, transcript, timeout=5):
+    print(f"> {command}", flush=True)
+    transcript.write(f"> {command}\n")
+    transcript.flush()
+
+    port.write(command.encode("ascii") + b"\r")
+
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+        line = read_line(port, deadline)
+
+        if line is None:
+            break
+
+        print(line, flush=True)
+        transcript.write(line + "\n")
+        transcript.flush()
+
+        if line == "OK":
+            return
+
+        if line in (
+            "ERROR", "NO CARRIER",
+            "BUSY", "NO ANSWER",
+        ):
+            raise RuntimeError(
+                f"{command}: {line}"
+            )
+
+    raise RuntimeError(f"{command}: timeout")
+
+
+def wait_device(process, device, timeout=15):
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                "D-Modem stopped before creating PTY"
+            )
+
+        if device.exists():
+            return
+
+        time.sleep(0.1)
+
+    raise RuntimeError("PTY startup timeout")
+
+
+def udp_available(port):
+    import socket
+
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as sock:
+        try:
+            sock.bind(("0.0.0.0", port))
+            return True
+        except OSError:
+            return False
+
+
+def free_udp_port():
+    import socket
+
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def stop_process(process):
+    if process is None:
+        return
+
+    if process.poll() is not None:
+        return
+
+    process.send_signal(signal.SIGTERM)
+
+    try:
+        process.wait(timeout=8)
+    except subprocess.TimeoutExpired:
+        os.killpg(process.pid, signal.SIGKILL)
+        process.wait()
+
+
+def wait_connection(port, process, seconds, transcript):
+    deadline = time.monotonic() + seconds
+
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError("D-Modem stopped")
+
+        line = read_line(
+            port,
+            min(deadline, time.monotonic() + 1),
+        )
+
+        if not line:
+            continue
+
+        print(line, flush=True)
+        transcript.write(line + "\n")
+        transcript.flush()
+
+        if line == "RING":
+            print("> ATA", flush=True)
+            transcript.write("> ATA\n")
+            transcript.flush()
+            port.write(b"ATA\r")
+
+        elif line.startswith("CONNECT"):
+            return line
+
+        elif line in (
+            "NO CARRIER", "NO ANSWER",
+            "BUSY", "ERROR",
+        ):
+            raise RuntimeError(line)
+
+    raise RuntimeError("Call timeout")
+
+
+def echo_data(port, process, hold, result):
+    started = time.monotonic()
+    last_report = started
+
+    print("\n[OK] Binary echo active", flush=True)
+
+    while time.monotonic() - started < hold:
+        if process.poll() is not None:
+            raise RuntimeError("D-Modem stopped")
+
+        data = port.read(
+            min(port.in_waiting or 1, 4096)
+        )
+
+        if data:
+            result["rx_bytes"] += len(data)
+
+            written = port.write(data)
+            result["tx_bytes"] += written
+
+            if written != len(data):
+                raise RuntimeError("Incomplete echo write")
+
+        now = time.monotonic()
+
+        if now - last_report >= 5:
+            print(
+                f"RX={result['rx_bytes']} bytes "
+                f"TX={result['tx_bytes']} bytes",
+                flush=True,
+            )
+            last_report = now
+
+    result["data_seconds"] = round(
+        time.monotonic() - started, 3
+    )
+
+
+def run(args):
+    if os.geteuid() != 0:
+        raise RuntimeError(
+            "This D-Modem runner requires root to "
+            "create its PTY. Run it with sudo."
+        )
+
+    config = load_config()
+    server = config["servers"]["dmodem"]
+
+    repository = project_path(server["repository"])
+    binary = repository / "build/dmodemd/dmodemd"
+
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError(
+            "D-Modem binary unavailable; "
+            "run ./lab build dmodem"
+        )
+
+    port_number = (
+        free_udp_port()
+        if args.smoke
+        else int(server["sip_port"])
+    )
+
+    if not udp_available(port_number):
+        raise RuntimeError(
+            f"SIP UDP port occupied: {port_number}"
+        )
+
+    revision = subprocess.check_output(
+        [
+            "git", "-C", str(repository),
+            "rev-parse", "HEAD",
+        ],
+        text=True,
+    ).strip()
+
+    name, device = allocate_device()
+
+    # dmodemd drops privileges after startup.
+    # Its writable runtime must be accessible to nobody.
+    nobody = pwd.getpwnam("nobody")
+
+    directory = new_bundle(
+        config, f"dmodem-{args.mode}"
+    )
+
+    work = None
+    process = None
+    port = None
+    status = 1
+
+    result = {
+        "server": "dmodem",
+        "revision": revision,
+        "mode_requested": args.mode,
+        "extension": server["extension"],
+        "sip_port": port_number,
+        "pty": str(device),
+        "smoke_test": args.smoke,
+        "sip_socket_observed": False,
+        "at_ready": False,
+        "rx_bytes": 0,
+        "tx_bytes": 0,
+        "success": False,
+        "interrupted": False,
+    }
+
+    started = time.monotonic()
+
+    try:
+        work = Path(tempfile.mkdtemp(
+            prefix="modemlab-dmodem-"
+        ))
+
+        os.chown(
+            work, nobody.pw_uid, nobody.pw_gid
+        )
+
+        env = os.environ.copy()
+
+        env.update({
+            "SIP_LOGIN": "anonymous",
+            "SIP_PORT": str(port_number),
+            "SIP_TCP": "no",
+            "SIP_RED": "no",
+            "SIP_T38": "no",
+            "SIP_LOG_LEVEL": "4",
+            "SIP_ACCEPT_FROM": (
+                "127.0.0.1"
+                if args.smoke
+                else str(
+                    server.get(
+                        "accept_from",
+                        config["asterisk"]["host"],
+                    )
+                )
+            ),
+            "DMODEM_NVRAM": "none",
+        })
+
+        env.pop("DMODEM_REC", None)
+        env.pop("SIP_LISTEN_ADDR", None)
+
+        bind_address = (
+            "127.0.0.1"
+            if args.smoke
+            else server.get("listen_address")
+        )
+
+        if bind_address:
+            env["SIP_LISTEN_ADDR"] = str(bind_address)
+
+        if config.get("capture", {}).get("audio", True):
+            env["DMODEM_REC"] = str(work / "audio")
+
+        command = [
+            str(binary),
+            "-L",
+            "-d9",
+            "--nvram", "none",
+            "--perm", "0600",
+            name,
+        ]
+
+        print(f"D-Modem: {args.mode}")
+        print(f"Revision: {revision[:12]}")
+        print(f"SIP UDP: {port_number}")
+        print(f"PTY: {device}", flush=True)
+
+        with (directory / "server.log").open("wb") as log:
+            with (directory / "serial.log").open(
+                "w", encoding="utf-8"
+            ) as transcript:
+
+                process = subprocess.Popen(
+                    command,
+                    env=env,
+                    cwd=str(work),
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+
+                wait_device(process, device)
+
+                port = serial.Serial(
+                    str(device),
+                    baudrate=115200,
+                    timeout=0.1,
+                    write_timeout=10,
+                    rtscts=False,
+                    xonxoff=False,
+                )
+
+                port.reset_input_buffer()
+
+                for command in (
+                    "AT",
+                    "ATE0Q0V1",
+                    "ATX3",
+                    f"AT+MS={MODES[args.mode]}",
+                    "ATS0=0",
+                ):
+                    at_command(
+                        port, command, transcript
+                    )
+
+                result["at_ready"] = True
+
+                deadline = time.monotonic() + 5
+
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        raise RuntimeError(
+                            "D-Modem exited during startup"
+                        )
+
+                    if not udp_available(port_number):
+                        result["sip_socket_observed"] = True
+                        break
+
+                    time.sleep(0.1)
+
+                if not result["sip_socket_observed"]:
+                    raise RuntimeError(
+                        "SIP socket not observed"
+                    )
+
+                print(
+                    "\n[OK] PTY and SIP ready",
+                    flush=True,
+                )
+
+                if args.smoke:
+                    result["success"] = True
+                    status = 0
+
+                else:
+                    print(
+                        "Waiting for a call on extension "
+                        f"{server['extension']}...",
+                        flush=True,
+                    )
+
+                    result["connect"] = wait_connection(
+                        port,
+                        process,
+                        args.seconds,
+                        transcript,
+                    )
+
+                    result["connected"] = True
+
+                    echo_data(
+                        port, process,
+                        args.hold, result,
+                    )
+
+                    result["success"] = True
+                    status = 0
+
+    except KeyboardInterrupt:
+        result["interrupted"] = True
+        print("\n[INFO] Interrupted", flush=True)
+
+    except Exception as exc:
+        result["error"] = str(exc)
+        print(f"[ERROR] {exc}", flush=True)
+
+    finally:
+        if port is not None:
+            try:
+                port.close()
+            except Exception as exc:
+                result["close_error"] = str(exc)
+
+        stop_process(process)
+
+        if process is not None:
+            result["returncode"] = process.returncode
+
+        if work is not None:
+            try:
+                for item in work.iterdir():
+                    if (
+                        item.is_file()
+                        and not item.is_symlink()
+                    ):
+                        shutil.copy2(
+                            item, directory / item.name
+                        )
+
+                shutil.rmtree(work)
+
+            except Exception as exc:
+                result["runtime_cleanup_error"] = str(exc)
+                result["runtime_directory"] = str(work)
+                result["success"] = False
+                status = 1
+
+        result["elapsed_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+        (directory / "result.json").write_text(
+            json.dumps(result, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    print("\n===== RESULT =====")
+    print(json.dumps(result, indent=2))
+
+    archived = archive_bundle(directory)
+
+    if archived != 0:
+        return 1
+
+    return status
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="D-Modem SIP runner"
+    )
+
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="v90",
+        choices=MODES,
+    )
+
+    parser.add_argument(
+        "--seconds", type=int, default=120
+    )
+
+    parser.add_argument(
+        "--hold", type=int, default=3600
+    )
+
+    parser.add_argument(
+        "--smoke", action="store_true"
+    )
+
+    args = parser.parse_args()
+
+    if args.seconds <= 0 or args.hold <= 0:
+        parser.error("Durations must be positive")
+
+    try:
+        return run(args)
+    except Exception as exc:
+        print(f"[ERROR] {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
