@@ -1,0 +1,503 @@
+"""v90modem SIP runner using separate control and data PTYs."""
+
+import argparse
+import json
+import os
+import subprocess
+import sys
+import time
+from pathlib import Path
+
+import serial
+
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[1] / "common"),
+)
+
+from configuration import ROOT, load_config, project_path
+from lab_cli import new_bundle, archive_bundle
+from dmodem import (
+    at_command,
+    wait_device,
+    wait_connection,
+    udp_available,
+    free_udp_port,
+    stop_process,
+)
+
+
+MODES = (
+    "v21",
+    "b103",
+    "b212",
+    "v23c",
+    "v22",
+    "v22-1200",
+    "v32",
+    "v32bis",
+    "v34",
+    "v90",
+    "v91",
+    "v92",
+    "x2",
+    "x2-symm",
+    "k56",
+)
+
+
+def open_pty(path):
+    return serial.Serial(
+        str(path),
+        baudrate=115200,
+        timeout=0.1,
+        write_timeout=10,
+        rtscts=False,
+        xonxoff=False,
+    )
+
+
+def control_events(port, buffer, transcript):
+    events = []
+
+    if port.in_waiting:
+        buffer.extend(
+            port.read(port.in_waiting)
+        )
+
+    while True:
+        boundaries = [
+            i for i in (
+                buffer.find(b"\r"),
+                buffer.find(b"\n"),
+            )
+            if i >= 0
+        ]
+
+        if not boundaries:
+            break
+
+        end = min(boundaries)
+
+        line = bytes(buffer[:end]).decode(
+            "ascii", errors="replace"
+        ).strip()
+
+        del buffer[:end + 1]
+
+        if not line:
+            continue
+
+        print(line, flush=True)
+        transcript.write(line + "\n")
+        transcript.flush()
+
+        events.append(line)
+
+    return events
+
+
+def binary_echo(
+    control, data, process, hold,
+    transcript, result,
+):
+    started = time.monotonic()
+    last_report = started
+    control_buffer = bytearray()
+
+    print("\n[OK] Binary echo active", flush=True)
+
+    result["data_end_reason"] = "hold_timeout"
+
+    try:
+        while time.monotonic() - started < hold:
+            if process.poll() is not None:
+                result["data_end_reason"] = (
+                    "server_exited"
+                )
+                break
+
+            events = control_events(
+                control,
+                control_buffer,
+                transcript,
+            )
+
+            if any(
+                line.startswith("NO CARRIER")
+                for line in events
+            ):
+                result["data_end_reason"] = (
+                    "no_carrier"
+                )
+                break
+
+            payload = data.read(
+                min(data.in_waiting or 1, 4096)
+            )
+
+            if payload:
+                result["rx_bytes"] += len(payload)
+
+                written = data.write(payload)
+
+                result["tx_bytes"] += written
+
+                if written != len(payload):
+                    raise RuntimeError(
+                        "Incomplete echo write"
+                    )
+
+            now = time.monotonic()
+
+            if now - last_report >= 5:
+                print(
+                    f"RX={result['rx_bytes']} bytes "
+                    f"TX={result['tx_bytes']} bytes",
+                    flush=True,
+                )
+                last_report = now
+
+    except serial.SerialException:
+        if process.poll() is not None:
+            result["data_end_reason"] = "server_exited"
+        else:
+            raise
+
+    finally:
+        result["data_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+
+def run(args):
+    config = load_config()
+    server = config["servers"]["v90modem"]
+
+    repository = project_path(
+        server["repository"]
+    )
+
+    binary = repository / "sip_v90_modem"
+
+    if (
+        not binary.is_file()
+        or not os.access(binary, os.X_OK)
+    ):
+        raise RuntimeError(
+            "v90modem binary unavailable; "
+            "run ./lab build v90modem"
+        )
+
+    sip_port = (
+        free_udp_port()
+        if args.smoke
+        else int(server["sip_port"])
+    )
+
+    if not udp_available(sip_port):
+        raise RuntimeError(
+            f"SIP UDP port occupied: {sip_port}"
+        )
+
+    revision = subprocess.check_output(
+        [
+            "git", "-C", str(repository),
+            "rev-parse", "HEAD",
+        ],
+        text=True,
+    ).strip()
+
+    directory = new_bundle(
+        config, f"v90modem-{args.mode}"
+    )
+
+    control_path = directory / "control.pty"
+    data_path = directory / "data.pty"
+
+    process = None
+    control = None
+    data = None
+
+    result = {
+        "server": "v90modem",
+        "revision": revision,
+        "mode_requested": args.mode,
+        "extension": server["extension"],
+        "sip_port": sip_port,
+        "smoke_test": args.smoke,
+        "sip_socket_observed": False,
+        "control_pty_ready": False,
+        "data_pty_ready": False,
+        "at_ready": False,
+        "connected": False,
+        "rx_bytes": 0,
+        "tx_bytes": 0,
+        "interrupted": False,
+        "success": False,
+    }
+
+    started = time.monotonic()
+
+    try:
+        bind_address = (
+            "127.0.0.1"
+            if args.smoke
+            else server.get(
+                "listen_address",
+                "127.0.0.1",
+            )
+        )
+
+        connect_timeout = int(
+            config.get("testing", {}).get(
+                "handshake_timeout", 90
+            )
+        )
+
+        if not 1 <= connect_timeout <= 255:
+            raise ValueError(
+                "v90modem handshake timeout "
+                "must be between 1 and 255 seconds"
+            )
+
+        env = os.environ.copy()
+
+        # Prevent inherited experimental settings
+        # from changing the upstream modem behavior.
+        for key in list(env):
+            if key.startswith((
+                "ME_", "VPCM_", "V90_", "V92_",
+            )):
+                env.pop(key, None)
+
+        if config.get("capture", {}).get("audio", True):
+            capture = directory / "media"
+            capture.mkdir()
+
+            env["VPCM_G711_TAP_DIR"] = str(capture)
+
+        command = [
+            str(binary),
+            "--username", "v90modem",
+            "--bind-addr", str(bind_address),
+            "--local-port", str(sip_port),
+            "--rtp-port", str(
+                0 if args.smoke
+                else server.get("rtp_port", 0)
+            ),
+            "--control-link", str(control_path),
+            "--data-link", str(data_path),
+            "--mode", args.mode,
+            "--auto-answer", "0",
+            "--connect-timeout", str(connect_timeout),
+            "--exit-after-call",
+            "--verbose",
+        ]
+
+        print(f"v90modem: {args.mode}")
+        print(f"Revision: {revision[:12]}")
+        print(f"SIP UDP: {sip_port}")
+        print(f"Bind address: {bind_address}")
+        print("Separate control and data PTYs")
+        print("Ctrl+C to stop\n", flush=True)
+
+        (directory / "command.json").write_text(
+            json.dumps(command, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        with (directory / "server.log").open("wb") as log:
+            with (directory / "serial.log").open(
+                "w", encoding="utf-8"
+            ) as transcript:
+
+                process = subprocess.Popen(
+                    command,
+                    cwd=str(directory),
+                    env=env,
+                    stdout=log,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+
+                wait_device(process, control_path)
+                wait_device(process, data_path)
+
+                control = open_pty(control_path)
+                result["control_pty_ready"] = True
+
+                data = open_pty(data_path)
+                result["data_pty_ready"] = True
+
+                control.reset_input_buffer()
+                data.reset_input_buffer()
+
+                for command in (
+                    "AT",
+                    "ATE0Q0V1",
+                    "ATS0=0",
+                    "AT+MS?",
+                ):
+                    at_command(
+                        control,
+                        command,
+                        transcript,
+                    )
+
+                result["at_ready"] = True
+
+                deadline = time.monotonic() + 10
+
+                while time.monotonic() < deadline:
+                    if process.poll() is not None:
+                        raise RuntimeError(
+                            "v90modem exited during startup"
+                        )
+
+                    if not udp_available(sip_port):
+                        result["sip_socket_observed"] = True
+                        break
+
+                    time.sleep(0.1)
+
+                if not result["sip_socket_observed"]:
+                    raise RuntimeError(
+                        "SIP socket not observed"
+                    )
+
+                print(
+                    "\n[OK] SIP and both PTYs ready",
+                    flush=True,
+                )
+
+                if args.smoke:
+                    result["success"] = True
+
+                else:
+                    print(
+                        "Waiting for a call on extension "
+                        f"{server['extension']}...",
+                        flush=True,
+                    )
+
+                    result["connect"] = wait_connection(
+                        control,
+                        process,
+                        args.seconds,
+                        transcript,
+                    )
+
+                    result["connected"] = True
+
+                    binary_echo(
+                        control,
+                        data,
+                        process,
+                        args.hold,
+                        transcript,
+                        result,
+                    )
+
+                    result["success"] = (
+                        result["rx_bytes"]
+                        == result["tx_bytes"]
+                        and process.poll() in (None, 0)
+                    )
+
+    except KeyboardInterrupt:
+        result["interrupted"] = True
+        result["success"] = False
+
+        print("\n[INFO] Interrupted", flush=True)
+
+    except Exception as exc:
+        result["error"] = str(exc)
+        result["success"] = False
+
+        print(f"[ERROR] {exc}", flush=True)
+
+    finally:
+        # Close the modem process before archiving
+        # recordings and log files.
+        stop_process(process)
+
+        if process is not None:
+            result["returncode"] = process.returncode
+
+        for port in (control, data):
+            if port is not None:
+                try:
+                    port.close()
+                except Exception as exc:
+                    result["close_error"] = str(exc)
+                    result["success"] = False
+
+        for path in (control_path, data_path):
+            if path.is_symlink():
+                path.unlink()
+
+        result["elapsed_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+        (directory / "result.json").write_text(
+            json.dumps(result, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    print("\n===== RESULT =====")
+    print(json.dumps(result, indent=2))
+
+    archived = archive_bundle(directory)
+
+    return (
+        0 if result["success"] and archived == 0
+        else 1
+    )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="v90modem SIP runner"
+    )
+
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="v90",
+        choices=MODES,
+    )
+
+    parser.add_argument(
+        "--seconds",
+        type=int,
+        default=120,
+    )
+
+    parser.add_argument(
+        "--hold",
+        type=int,
+        default=3600,
+    )
+
+    parser.add_argument(
+        "--smoke",
+        action="store_true",
+    )
+
+    args = parser.parse_args()
+
+    if args.seconds <= 0 or args.hold <= 0:
+        parser.error("Durations must be positive")
+
+    try:
+        return run(args)
+
+    except Exception as exc:
+        print(f"[ERROR] {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())
