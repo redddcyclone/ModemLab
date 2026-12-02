@@ -1,0 +1,322 @@
+"""Headless BinModem SIP runner."""
+
+import argparse
+import errno
+import json
+import os
+import socket
+import subprocess
+import sys
+import tempfile
+import time
+from pathlib import Path
+
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[1] / "common"),
+)
+
+from configuration import ROOT, load_config, project_path
+from lab_cli import new_bundle, archive_bundle
+
+
+MODES = {
+    "v90": "V90",
+    "v92": "V92",
+    "x2": "X2",
+    "k56": "K56",
+    "v34": "V34",
+    "v32": "V32",
+    "v22bis": "V22B",
+    "v21": "V21",
+    "hst": "HST",
+}
+
+
+def udp_available(port):
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as sock:
+        try:
+            sock.bind(("0.0.0.0", port))
+            return True
+        except OSError as exc:
+            if exc.errno == errno.EADDRINUSE:
+                return False
+            raise
+
+
+def free_udp_port():
+    with socket.socket(
+        socket.AF_INET, socket.SOCK_DGRAM
+    ) as sock:
+        sock.bind(("127.0.0.1", 0))
+        return sock.getsockname()[1]
+
+
+def account_text(config, server, port):
+    pbx = config["asterisk"]
+    host = str(pbx["host"])
+
+    if any(c in host for c in "\r\n#"):
+        raise ValueError("Invalid SIP host")
+
+    if ":" in host and not host.startswith("["):
+        host = f"[{host}]"
+
+    registrar = f"{host}:{int(pbx['port'])}"
+
+    return "\n".join([
+        "[modemlab]",
+        f"registrar = {registrar}",
+        "username = binmodem",
+        "password = unused",
+        "register = no",
+        "laws = mu",
+        "linear = no",
+        f"local_port = {port}",
+        "rtp_port = 0",
+        "ptime_ms = 20",
+        "transport = udp",
+        "t38 = no",
+        "",
+    ])
+
+
+def revision(repository):
+    return subprocess.check_output(
+        ["git", "-C", str(repository), "rev-parse", "HEAD"],
+        text=True,
+    ).strip()
+
+
+def run(args):
+    config = load_config()
+    server = config["servers"]["binmodem"]
+
+    repository = project_path(server["repository"])
+    binary = repository / "target/release/modem-sip"
+
+    if not binary.is_file() or not os.access(binary, os.X_OK):
+        raise RuntimeError(
+            "BinModem binary unavailable; "
+            "run ./lab build binmodem"
+        )
+
+    port = (
+        free_udp_port()
+        if args.smoke
+        else int(server["sip_port"])
+    )
+
+    if not udp_available(port):
+        raise RuntimeError(f"UDP port already occupied: {port}")
+
+    duration = 5 if args.smoke else args.seconds
+    directory = new_bundle(
+        config, f"binmodem-{args.mode}"
+    )
+
+    result = {
+        "server": "binmodem",
+        "revision": revision(repository),
+        "mode_requested": args.mode,
+        "sip_port": port,
+        "extension": server["extension"],
+        "smoke_test": args.smoke,
+        "sip_socket_observed": False,
+        "returncode": None,
+        "success": False,
+    }
+
+    process = None
+    interrupted = False
+
+    try:
+        with tempfile.TemporaryDirectory(
+            prefix="modemlab-sip-"
+        ) as temp:
+
+            accounts = Path(temp) / "sip.txt"
+
+            accounts.write_text(
+                account_text(config, server, port),
+                encoding="utf-8",
+            )
+            accounts.chmod(0o600)
+
+            command = [
+                str(binary),
+                "--accounts", str(accounts),
+                "--account", "modemlab",
+                "--type", f"AT+MS={MODES[args.mode]}",
+                "--answer",
+                "--seconds", str(duration),
+                "--hold", str(args.hold),
+            ]
+
+            if config.get("capture", {}).get("audio", True):
+                command.extend([
+                    "--record",
+                    str(directory / "call.wav"),
+                ])
+
+            print(f"BinModem: {args.mode}")
+            print(f"SIP UDP: {port}")
+            print(f"Revision: {result['revision'][:12]}")
+
+            if args.smoke:
+                print("Running local SIP startup test")
+            else:
+                print(
+                    f"Waiting for a call on extension "
+                    f"{server['extension']}"
+                )
+
+            print(f"Maximum runtime: {duration}s")
+            print("Ctrl+C to stop\n", flush=True)
+
+            log_path = directory / "server.log"
+            started = time.monotonic()
+
+            with log_path.open("wb") as writer:
+                process = subprocess.Popen(
+                    command,
+                    cwd=str(directory),
+                    stdout=writer,
+                    stderr=subprocess.STDOUT,
+                    start_new_session=True,
+                )
+
+                with log_path.open("rb") as reader:
+                    try:
+                        while process.poll() is None:
+                            data = reader.read()
+
+                            if data:
+                                sys.stdout.buffer.write(data)
+                                sys.stdout.buffer.flush()
+
+                            if not result["sip_socket_observed"]:
+                                if not udp_available(port):
+                                    result[
+                                        "sip_socket_observed"
+                                    ] = True
+                                    print(
+                                        "\n[OK] SIP socket active",
+                                        flush=True,
+                                    )
+
+                            if (
+                                time.monotonic() - started
+                                > duration + 15
+                            ):
+                                result["error"] = (
+                                    "Server runtime exceeded"
+                                )
+                                break
+
+                            time.sleep(0.1)
+
+                    except KeyboardInterrupt:
+                        interrupted = True
+                        print("\n[INFO] Interrupted")
+
+                    finally:
+                        if process.poll() is None:
+                            process.terminate()
+                            try:
+                                process.wait(timeout=5)
+                            except subprocess.TimeoutExpired:
+                                process.kill()
+                                process.wait()
+
+                        data = reader.read()
+                        if data:
+                            sys.stdout.buffer.write(data)
+                            sys.stdout.buffer.flush()
+
+            result["returncode"] = process.returncode
+            result["elapsed_seconds"] = round(
+                time.monotonic() - started, 3
+            )
+
+            if args.smoke:
+                # Upstream returns 1 when no call reaches
+                # data mode, even after a normal timeout.
+                result["success"] = (
+                    result["sip_socket_observed"]
+                    and process.returncode == 1
+                    and result["elapsed_seconds"] >= 4.5
+                    and not interrupted
+                    and "error" not in result
+                )
+            else:
+                result["success"] = (
+                    process.returncode == 0
+                    and not interrupted
+                    and "error" not in result
+                )
+
+    except Exception as exc:
+        result["error"] = str(exc)
+        print(f"[ERROR] {exc}")
+
+    finally:
+        if process is not None and process.poll() is None:
+            process.kill()
+            process.wait()
+
+        result["interrupted"] = interrupted
+
+        (directory / "result.json").write_text(
+            json.dumps(result, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+    print("\n===== RESULT =====")
+    print(json.dumps(result, indent=2))
+
+    archived = archive_bundle(directory)
+
+    return 0 if result["success"] and archived == 0 else 1
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="BinModem headless SIP runner"
+    )
+
+    parser.add_argument(
+        "mode",
+        nargs="?",
+        default="v90",
+        choices=MODES,
+    )
+
+    parser.add_argument(
+        "--seconds", type=int, default=3700
+    )
+
+    parser.add_argument(
+        "--hold", type=int, default=3600
+    )
+
+    parser.add_argument(
+        "--smoke", action="store_true"
+    )
+
+    args = parser.parse_args()
+
+    if args.seconds <= 0 or args.hold <= 0:
+        parser.error("Durations must be positive")
+
+    try:
+        return run(args)
+    except Exception as exc:
+        print(f"[ERROR] {exc}")
+        return 1
+
+
+if __name__ == "__main__":
+    sys.exit(main())

@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.2.1-dev"
+VERSION="0.3.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -66,6 +66,7 @@ Usage:
   ./lab status
   ./lab config check
   ./lab inventory
+  ./lab server binmodem [MODE] [OPTIONS]
   ./lab serial list
   ./lab serial probe MODEM
   ./lab build all
@@ -174,6 +175,24 @@ main() {
                 echo "Usage: ./lab config check"
                 return 2
             fi
+            ;;
+
+        server)
+            case "${2:-}" in
+                binmodem)
+                    shift 2
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/servers/binmodem.py" \
+                        "$@"
+                    ;;
+                *)
+                    echo "Usage: ./lab server binmodem [MODE]"
+                    return 2
+                    ;;
+            esac
             ;;
 
         inventory)
