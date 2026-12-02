@@ -1,0 +1,362 @@
+"""Restricted RFC 2217 bridge for local modem laboratories."""
+
+import argparse
+import ipaddress
+import logging
+import select
+import socket
+import sys
+import threading
+import time
+
+import serial
+from serial.rfc2217 import PortManager
+
+
+LOG = logging.getLogger("modemlab.rfc2217")
+
+
+class Connection:
+    """Thread-safe unescaped network writes for PortManager."""
+
+    def __init__(self, sock):
+        self.sock = sock
+        self.lock = threading.Lock()
+
+    def write(self, data):
+        with self.lock:
+            self.sock.sendall(data)
+
+
+def open_serial(args):
+    options = {
+        "baudrate": args.baudrate,
+        "bytesize": serial.EIGHTBITS,
+        "parity": serial.PARITY_NONE,
+        "stopbits": serial.STOPBITS_ONE,
+        "timeout": 0,
+        "write_timeout": 2,
+        "rtscts": False,
+        "xonxoff": False,
+        "dsrdtr": False,
+    }
+
+    if args.simulate:
+        port = serial.serial_for_url(
+            "loop://",
+            do_not_open=True,
+            **options,
+        )
+    else:
+        port = serial.Serial(
+            port=None,
+            **options,
+        )
+
+        port.port = args.device
+
+    port.dtr = False
+    port.rts = False
+
+    port.open()
+
+    return port
+
+
+def allowed(peer, networks):
+    address = ipaddress.ip_address(peer[0])
+
+    return any(
+        address in network
+        for network in networks
+    )
+
+
+def reject_waiting_clients(listener):
+    try:
+        client, peer = listener.accept()
+
+        with client:
+            LOG.warning(
+                "Rejected concurrent client: %s",
+                peer,
+            )
+
+    except BlockingIOError:
+        pass
+
+
+def session(listener, sock, peer, args):
+    port = None
+
+    counts = {
+        "network_to_serial": 0,
+        "serial_to_network": 0,
+    }
+
+    LOG.info("Client connected: %s", peer)
+
+    try:
+        sock.settimeout(2)
+
+        sock.setsockopt(
+            socket.IPPROTO_TCP,
+            socket.TCP_NODELAY,
+            1,
+        )
+
+        port = open_serial(args)
+
+        LOG.info(
+            "Serial opened: %s",
+            port.port,
+        )
+
+        connection = Connection(sock)
+
+        # The third argument is the protocol logger.
+        # Pass it positionally for compatibility with
+        # pySerial releases using different parameter names.
+        manager = PortManager(
+            port,
+            connection,
+            LOG.getChild("protocol"),
+        )
+
+        next_status = time.monotonic()
+
+        while True:
+            readable, _, _ = select.select(
+                [sock, listener], [], [], 0.01
+            )
+
+            if listener in readable:
+                reject_waiting_clients(listener)
+
+            if sock in readable:
+                incoming = sock.recv(1024)
+
+                if not incoming:
+                    break
+
+                # PortManager consumes Telnet control messages
+                # and returns only the actual serial payload.
+                payload = b"".join(
+                    manager.filter(incoming)
+                )
+
+                if payload:
+                    written = port.write(payload)
+
+                    counts["network_to_serial"] += written
+
+                    if written != len(payload):
+                        raise RuntimeError(
+                            "Incomplete serial write"
+                        )
+
+            waiting = port.in_waiting
+
+            if waiting:
+                data = port.read(
+                    min(waiting, 4096)
+                )
+
+                if data:
+                    connection.write(
+                        b"".join(
+                            manager.escape(data)
+                        )
+                    )
+
+                    counts["serial_to_network"] += len(data)
+
+            now = time.monotonic()
+
+            if now >= next_status:
+                manager.check_modem_lines()
+                next_status = now + 0.1
+
+    except (
+        OSError,
+        serial.SerialException,
+        RuntimeError,
+    ) as exc:
+        LOG.warning(
+            "Session ended: %s",
+            exc,
+        )
+
+    finally:
+        if port is not None:
+            try:
+                # Drop DTR on disconnect so a modem configured
+                # with &D2 does not leave the call active.
+                port.dtr = False
+            except Exception as exc:
+                LOG.warning("DTR cleanup: %s", exc)
+
+            try:
+                port.close()
+            except Exception as exc:
+                LOG.warning("Serial cleanup: %s", exc)
+
+        LOG.info(
+            "Session closed: tx=%d rx=%d",
+            counts["network_to_serial"],
+            counts["serial_to_network"],
+        )
+
+
+def serve(args):
+    bind = ipaddress.ip_address(args.bind)
+
+    if bind.version != 4:
+        raise ValueError(
+            "Only IPv4 is supported"
+        )
+
+    if bind.is_unspecified:
+        raise ValueError(
+            "Use a specific interface address, "
+            "not 0.0.0.0"
+        )
+
+    if args.allow:
+        networks = [
+            ipaddress.ip_network(
+                value, strict=False
+            )
+            for value in args.allow
+        ]
+    elif bind.is_loopback:
+        networks = [
+            ipaddress.ip_network("127.0.0.1/32")
+        ]
+    else:
+        raise ValueError(
+            "--allow is required for non-loopback listeners"
+        )
+
+    if any(
+        network.version != 4
+        or network.prefixlen == 0
+        for network in networks
+    ):
+        raise ValueError(
+            "Use restricted IPv4 client networks"
+        )
+
+    with socket.socket(
+        socket.AF_INET,
+        socket.SOCK_STREAM,
+    ) as listener:
+
+        if sys.platform == "win32":
+            listener.setsockopt(
+                socket.SOL_SOCKET,
+                socket.SO_EXCLUSIVEADDRUSE,
+                1,
+            )
+
+        listener.bind((
+            str(bind),
+            args.listen_port,
+        ))
+
+        listener.listen(4)
+        listener.setblocking(False)
+
+        actual_port = listener.getsockname()[1]
+
+        LOG.info(
+            "Allowed clients: %s",
+            ", ".join(map(str, networks)),
+        )
+
+        print(
+            f"READY {bind}:{actual_port}",
+            flush=True,
+        )
+
+        while True:
+            readable, _, _ = select.select(
+                [listener], [], [], 0.2
+            )
+
+            if not readable:
+                continue
+
+            try:
+                client, peer = listener.accept()
+            except BlockingIOError:
+                continue
+
+            with client:
+                if not allowed(peer, networks):
+                    LOG.warning(
+                        "Rejected unauthorized client: %s",
+                        peer,
+                    )
+                    continue
+
+                session(
+                    listener, client, peer, args
+                )
+
+
+def main():
+    parser = argparse.ArgumentParser(
+        description="ModemLab RFC 2217 serial bridge",
+        epilog=(
+            "RFC 2217 is unencrypted and unauthenticated. "
+            "Use only on trusted laboratory networks."
+        ),
+    )
+
+    parser.add_argument("--device")
+    parser.add_argument("--simulate", action="store_true")
+    parser.add_argument("--bind", default="127.0.0.1")
+    parser.add_argument("--listen-port", type=int, default=7000)
+    parser.add_argument("--baudrate", type=int, default=115200)
+    parser.add_argument("--allow", action="append")
+    parser.add_argument("--verbose", action="store_true")
+
+    args = parser.parse_args()
+
+    if bool(args.device) == bool(args.simulate):
+        parser.error(
+            "Specify either --device or --simulate"
+        )
+
+    if not 0 <= args.listen_port <= 65535:
+        parser.error("Invalid TCP port")
+
+    if args.baudrate <= 0:
+        parser.error("Invalid baud rate")
+
+    logging.basicConfig(
+        level=(
+            logging.DEBUG
+            if args.verbose
+            else logging.INFO
+        ),
+        format="%(asctime)s %(levelname)s %(message)s",
+    )
+
+    try:
+        serve(args)
+
+    except KeyboardInterrupt:
+        LOG.info("Bridge stopped")
+        return 0
+
+    except Exception:
+        LOG.exception("Bridge failure")
+        return 1
+
+    return 0
+
+
+if __name__ == "__main__":
+    sys.exit(main())

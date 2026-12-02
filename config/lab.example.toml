@@ -8,6 +8,15 @@ host = "127.0.0.1"
 port = 5060
 context = "interno"
 
+# RFC 2217 and native serial devices
+#
+# The modem serial setting accepts either a local device
+# name or an RFC 2217 URL.
+#
+# Examples:
+# serial = "/dev/ttyUSB0"
+# serial = "rfc2217://192.0.2.10:7000?timeout=3"
+#
 [serial]
 read_timeout = 0.1
 write_timeout = 10

@@ -116,3 +116,19 @@ and packet-buffered output to the capture file.
 
 The self-test produces a diagnostic archive even if
 packet capture fails.
+
+## Physical serial transports
+
+Hardware modems may use native serial devices or RFC 2217
+serial bridges.
+
+The RFC 2217 bridge supports Windows and Linux and uses
+the PySerial protocol implementation.
+
+See [Windows serial access](windows/README.md).
+
+Run the virtual serial integration tests with:
+
+    ./lab selftest serial
+
+These tests do not require physical modems.
