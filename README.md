@@ -322,10 +322,13 @@ Implemented BinModem integration:
 
 Remaining roadmap, in order:
 
-1. Complete libv90modem RAW protocol selection
-2. Physical hardware interoperability validation
-3. Final documentation and publication
-4. PPP
+1. Physical hardware interoperability validation
+2. Final documentation and publication
+3. PPP
+
+Known upstream limitation: explicit RAW selection in
+libv90modem remains unavailable pending public API
+support for coherent protocol negotiation.
 
 Explicit RAW and LAPM selection is implemented for
 supported backends. libv90modem RAW remains pending.
@@ -886,3 +889,44 @@ Run:
 
 All hardware-specific behavior remains provisional
 until physical interoperability validation.
+
+
+## Consolidated validation bundles
+
+Introduced in version 0.18.1-dev.
+
+Run the software-only regression checkpoint:
+
+    ./lab batch --name checkpoint --suite
+
+All child bundles and console logs are collected
+inside a single verified outer archive.
+
+Independent tests continue after ordinary failures.
+The final result records every command and its status.
+
+Run a noninteractive command or installer:
+
+    ./lab batch --name experiment -- COMMAND [ARGS]
+
+Standard output and standard error are streamed live
+and saved to console.log.
+
+The child receives a private MODEMLAB_ARTIFACT_DIR.
+Existing artifacts outside the batch are not modified.
+
+Failure and interruption results are archived as well.
+
+The software checkpoint includes unit tests, virtual
+serial tests, packet capture, native BinModem echo
+tests and SIP startup smoke tests.
+
+It does not open physical serial ports or establish
+physical modem calls.
+
+The direct software-to-software modem call test
+remains separately available.
+
+Explicit RAW remains unavailable in libv90modem.
+The project does not substitute AUTO for RAW or
+modify the upstream implementation to conceal this.

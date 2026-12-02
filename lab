@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.18.0-dev"
+VERSION="0.18.1-dev"
 
 find_python() {
     local CANDIDATE
@@ -62,6 +62,8 @@ ModemLab $VERSION
 
 Usage:
   ./lab help
+  ./lab batch --suite
+  ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup
   ./lab status
   ./lab config check
@@ -252,6 +254,17 @@ main() {
                     return 2
                     ;;
             esac
+            ;;
+
+        batch)
+            shift
+            local PYTHON
+
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" \
+                "$ROOT/runners/common/batch.py" \
+                "$@"
             ;;
 
         selftest)
