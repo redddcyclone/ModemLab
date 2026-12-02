@@ -66,6 +66,15 @@ error_control = "lapm"
 compression = "auto"
 
 [capture]
+# Automatic interface selection:
+# lo for a loopback SIP peer, any otherwise.
+# pcap_interface = "eth0"
+
+# Override the SIP/RTP capture peer if needed.
+# Defaults to the configured Asterisk host.
+# pcap_peer = "192.0.2.10"
+
+pcap_smoke = false
 enabled = true
 rtp = true
 audio = true

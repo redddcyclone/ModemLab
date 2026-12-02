@@ -18,6 +18,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from packet_capture import PacketCapture
 from live_log import live_log_enabled
 
 
@@ -118,6 +119,14 @@ def run(args):
         config, f"binmodem-{args.mode}"
     )
 
+    capture = PacketCapture(
+        config,
+        directory,
+        server="binmodem",
+        smoke=args.smoke,
+        loopback=args.smoke,
+    )
+
     result = {
         "server": "binmodem",
         "revision": revision(repository),
@@ -135,6 +144,8 @@ def run(args):
     show_native_log = live_log_enabled(default=True)
 
     try:
+        capture.start()
+
         with tempfile.TemporaryDirectory(
             prefix="modemlab-sip-"
         ) as temp:
@@ -270,6 +281,8 @@ def run(args):
             process.wait()
 
         result["interrupted"] = interrupted
+
+        result["capture"] = capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

@@ -22,6 +22,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
 
 
@@ -289,6 +290,14 @@ def run(args):
     port = None
     status = 1
 
+    capture = PacketCapture(
+        config,
+        directory,
+        server="dmodem",
+        smoke=args.smoke,
+        loopback=args.smoke,
+    )
+
     result = {
         "server": "dmodem",
         "revision": revision,
@@ -315,6 +324,8 @@ def run(args):
     live.start()
 
     try:
+        capture.start()
+
         work = Path(tempfile.mkdtemp(
             prefix="modemlab-dmodem-"
         ))
@@ -514,6 +525,8 @@ def run(args):
         result["elapsed_seconds"] = round(
             time.monotonic() - started, 3
         )
+
+        result["capture"] = capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

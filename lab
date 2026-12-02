@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.8.1-dev"
+VERSION="0.9.1-dev"
 
 find_python() {
     local CANDIDATE
@@ -67,6 +67,7 @@ Usage:
   ./lab config check
   ./lab inventory
   ./lab selftest roundtrip
+  ./lab selftest pcap
   ./lab selftest call [OPTIONS]
   ./lab server binmodem [MODE] [OPTIONS]
   ./lab server dmodem [MODE] [OPTIONS]
@@ -86,6 +87,7 @@ Projects:
 Environment:
   MODEMLAB_CONFIG  Custom configuration file
   MODEMLAB_JOBS    Parallel build jobs
+  MODEMLAB_PCAP      Set to 0 to disable packet capture
   MODEMLAB_LIVE_LOG  Set to 0 to hide native live logs
 HELP
 }
@@ -222,8 +224,16 @@ main() {
                         "$ROOT/tests/call_selftest.py" \
                         "$@"
                     ;;
+                pcap)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/pcap_selftest.py"
+                    ;;
                 *)
-                    echo "Usage: ./lab selftest {roundtrip|call}"
+                    echo "Usage: ./lab selftest {roundtrip|call|pcap}"
                     return 2
                     ;;
             esac

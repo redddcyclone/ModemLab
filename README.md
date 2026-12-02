@@ -78,3 +78,41 @@ To enable native logs explicitly during a smoke test:
 
 Software-to-software call self-tests suppress the answerer's
 native live logs by default to keep the test output readable.
+
+## Packet captures
+
+Normal calls include a classic PCAP file captured by tcpdump,
+when packet capture is enabled and the required privileges
+are available.
+
+The capture starts before the modem process and stops before
+the diagnostic bundle is archived.
+
+By default, the filter includes UDP traffic involving the
+configured SIP peer. The capture interface is selected
+automatically, or can be overridden in the local configuration.
+
+Direct SIP self-tests use one shared loopback capture.
+
+To disable network capture for a single run:
+
+    MODEMLAB_PCAP=0 ./lab server v90modem v90
+
+Native modem logs remain independent of packet capture.
+
+Capture failures are reported separately from modem and
+roundtrip results. Captures may contain unrelated UDP traffic
+involving the configured peer, so review them before sharing.
+
+### Packet capture self-test
+
+    ./lab selftest pcap
+
+This test verifies that generated UDP packets reach the
+capture file before tcpdump is stopped.
+
+Packet capture uses both immediate delivery from libpcap
+and packet-buffered output to the capture file.
+
+The self-test produces a diagnostic archive even if
+packet capture fails.

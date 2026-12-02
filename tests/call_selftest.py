@@ -24,6 +24,7 @@ sys.path.insert(0, str(ROOT / "runners/servers"))
 
 from configuration import load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
 from dmodem import (
     allocate_device,
@@ -270,6 +271,12 @@ def run(args):
         answerer_port, handshake,
     )
 
+    capture = PacketCapture(
+        config,
+        directory,
+        loopback=True,
+    )
+
     result = {
         "caller": "dmodem",
         "answerer": "v90modem",
@@ -294,7 +301,12 @@ def run(args):
     started = time.monotonic()
 
     try:
+        capture.start()
+
         server_env = os.environ.copy()
+
+        # The parent owns the capture for both modems.
+        server_env["MODEMLAB_PCAP"] = "0"
 
         server_env["MODEMLAB_CONFIG"] = str(
             answerer_config
@@ -606,6 +618,8 @@ def run(args):
         result["elapsed_seconds"] = round(
             time.monotonic() - started, 3
         )
+
+        result["capture"] = capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",

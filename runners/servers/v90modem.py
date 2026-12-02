@@ -17,6 +17,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
 from dmodem import (
     at_command,
@@ -220,6 +221,14 @@ def run(args):
     control = None
     data = None
 
+    capture = PacketCapture(
+        config,
+        directory,
+        server="v90modem",
+        smoke=args.smoke,
+        loopback=args.smoke,
+    )
+
     result = {
         "server": "v90modem",
         "revision": revision,
@@ -248,6 +257,8 @@ def run(args):
     live.start()
 
     try:
+        capture.start()
+
         bind_address = (
             "127.0.0.1"
             if args.smoke
@@ -454,6 +465,8 @@ def run(args):
         result["elapsed_seconds"] = round(
             time.monotonic() - started, 3
         )
+
+        result["capture"] = capture.stop()
 
         (directory / "result.json").write_text(
             json.dumps(result, indent=2) + "\n",
