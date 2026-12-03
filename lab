@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.18.3-dev"
+VERSION="0.18.4-dev"
 
 find_python() {
     local CANDIDATE
@@ -29,7 +29,16 @@ find_python() {
 }
 
 setup() {
-    local PYTHON
+    local PYTHON ACTION
+
+    ACTION="${1:-}"
+
+    if [ "$#" -gt 1 ] ||
+       { [ -n "$ACTION" ] && [ "$ACTION" != "--capture" ]; }
+    then
+        echo "Usage: ./lab setup [--capture]"
+        return 2
+    fi
 
     PYTHON="$(find_python)" || return 1
 
@@ -44,6 +53,18 @@ setup() {
         return 1
 
     echo "[OK] Python environment ready"
+
+    "$ROOT/.venv/bin/python" \
+        "$ROOT/runners/common/host_setup.py" init ||
+        return 1
+
+    if [ "$ACTION" = "--capture" ]; then
+        "$ROOT/.venv/bin/python" \
+            "$ROOT/runners/common/host_setup.py" capture ||
+            return 1
+    fi
+
+    echo "[OK] ModemLab setup complete"
 }
 
 python_cli() {
@@ -64,7 +85,8 @@ Usage:
   ./lab help
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
-  ./lab setup
+  ./lab setup [--capture]
+  ./lab doctor
   ./lab status
   ./lab config check
   ./lab inventory
@@ -80,6 +102,7 @@ Usage:
   ./lab selftest client
   ./lab selftest roundtrip
   ./lab selftest pcap
+  ./lab selftest host
   ./lab selftest serial
   ./lab selftest call [OPTIONS]
   ./lab server binmodem [MODE] [OPTIONS]
@@ -189,7 +212,19 @@ main() {
             ;;
 
         setup)
-            setup
+            shift
+            setup "$@"
+            ;;
+
+        doctor)
+            local PYTHON
+
+            PYTHON="$(find_python)" || return 1
+
+            python_cli check || return 1
+
+            "$PYTHON" \
+                "$ROOT/runners/common/host_setup.py" doctor
             ;;
 
         status)
@@ -274,6 +309,15 @@ main() {
 
         selftest)
             case "${2:-}" in
+                host)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/host_setup_selftest.py"
+                    ;;
+
                 error-control)
                     local PYTHON
 

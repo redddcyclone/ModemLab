@@ -27,8 +27,8 @@ remains subject to its own upstream license.
 ## Getting started
 
     git clone --recurse-submodules REPOSITORY_URL
-    cd modemlab
-    cp config/lab.example.toml config/lab.local.toml
+    cd ModemLab
+    ./lab setup
     ./lab status
     ./lab inventory
     ./lab build all
@@ -969,3 +969,70 @@ the factory reset sequence.
 
 Factory baseline behavior remains subject to
 physical validation on the supported modems.
+
+
+## Portable host preparation
+
+Run after cloning or updating ModemLab:
+
+    ./lab setup
+
+Setup creates the Python virtual environment, installs
+Python requirements and creates the local configuration
+from its example when the configuration does not exist.
+
+Existing local configuration is never overwritten.
+
+For packet capture preparation:
+
+    ./lab setup --capture
+
+Capture preparation first checks whether the existing
+tcpdump privileges are sufficient.
+
+If they are sufficient, no privileged configuration
+changes are performed.
+
+If required, the explicit --capture option can install
+tcpdump and capability utilities using DNF, YUM or APT.
+
+On supported Linux systems, ordinary-user capture
+can be configured with CAP_NET_RAW and a dedicated
+modemlab-capture group.
+
+This opt-in policy changes the packaged tcpdump
+executable to root:modemlab-capture with mode 0750.
+It restricts executable access to root and members
+of the capture group.
+
+Existing incompatible administrator policies are not
+automatically overwritten.
+
+Membership in the capture group permits network
+packet capture beyond ModemLab. Only trusted users
+should be granted membership.
+
+A new login session may be needed to activate group
+membership. Package upgrades may replace executable
+permissions or capabilities; rerunning setup --capture
+will detect and repair the managed configuration.
+
+The normal call runners never invoke sudo.
+
+Run the environment checks with:
+
+    ./lab doctor
+
+This checks the local configuration and performs the
+live loopback PCAP self-test, including packet delivery
+and capture integrity.
+
+No physical modem, SIP server or ATA is needed for
+this capture self-test.
+
+Running these checks as root does not establish that
+ordinary-user capture permissions are sufficient.
+
+Automatic upstream build dependency installation,
+Asterisk provisioning and Windows bridge installation
+remain separate preparation stages.

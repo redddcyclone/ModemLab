@@ -12,6 +12,18 @@ import time
 from pathlib import Path
 
 
+def find_tcpdump():
+    # Some Linux distributions place tcpdump in sbin,
+    # which may be absent from an ordinary user's PATH.
+    path = (
+        os.environ.get("PATH", "")
+        + os.pathsep
+        + "/usr/sbin:/usr/bin:/sbin:/bin"
+    )
+
+    return shutil.which("tcpdump", path=path)
+
+
 def inspect_pcap(path):
     """Validate a classic PCAP file without loading it into memory."""
 
@@ -164,10 +176,13 @@ class PacketCapture:
             return
 
         try:
-            binary = shutil.which("tcpdump")
+            binary = find_tcpdump()
 
             if not binary:
-                raise RuntimeError("tcpdump unavailable")
+                raise RuntimeError(
+                    "tcpdump unavailable or not executable; "
+                    "run ./lab setup --capture"
+                )
 
             interface, peer = self.capture_settings()
 
@@ -238,6 +253,12 @@ class PacketCapture:
 
             print(
                 f"[PCAP WARNING] {exc}",
+                flush=True,
+            )
+
+            print(
+                "[PCAP INFO] Validate host capture "
+                "with ./lab doctor",
                 flush=True,
             )
 
