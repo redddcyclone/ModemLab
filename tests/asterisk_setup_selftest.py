@@ -16,6 +16,9 @@ sys.path.insert(
 from configuration import tomllib
 from asterisk_setup import render, render_dedicated, save
 from asterisk_setup import ROUTE_CONTEXT, DENY_CONTEXT
+from asterisk_container import inspect_config, container_name, managed
+from unittest.mock import patch
+import subprocess
 
 
 class AsteriskSetupTests(unittest.TestCase):
@@ -380,6 +383,94 @@ class AsteriskSetupTests(unittest.TestCase):
                     path.stat().st_mode & 0o777,
                     0o600,
                 )
+
+
+    def test_container_private_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "pbx"
+
+            save(destination, render_dedicated(self.config))
+
+            path, manifest = inspect_config(destination)
+
+            self.assertEqual(path, destination.resolve())
+            self.assertTrue(manifest["dedicated"])
+
+            (destination / "pjsip.conf").chmod(0o644)
+
+            with self.assertRaises(ValueError):
+                inspect_config(destination)
+
+    def test_container_lan_opt_in(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "pbx"
+
+            save(
+                destination,
+                render_dedicated(
+                    self.config, bind="0.0.0.0"
+                ),
+            )
+
+            with self.assertRaisesRegex(
+                ValueError, "requires --allow-lan"
+            ):
+                inspect_config(destination)
+
+            inspect_config(destination, allow_lan=True)
+
+    def test_container_binding_mismatch(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "pbx"
+
+            save(destination, render_dedicated(self.config))
+
+            path = destination / "pjsip.conf"
+
+            path.write_text(
+                path.read_text().replace(
+                    "127.0.0.1:5060",
+                    "0.0.0.0:5060",
+                )
+            )
+
+            with self.assertRaises(ValueError):
+                inspect_config(destination, allow_lan=True)
+
+    def test_container_missing_configuration(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "pbx"
+
+            save(destination, render_dedicated(self.config))
+
+            (destination / "rtp.conf").unlink()
+
+            with self.assertRaises(ValueError):
+                inspect_config(destination)
+
+    def test_container_unrelated_instance_protected(self):
+        result = subprocess.CompletedProcess(
+            [], 0, stdout="unrelated\n", stderr=""
+        )
+
+        with patch(
+            "asterisk_container.docker",
+            return_value=result,
+        ):
+            with self.assertRaisesRegex(
+                RuntimeError, "unrelated container"
+            ):
+                managed("existing-pbx")
+
+    def test_container_name_validation(self):
+        self.assertEqual(
+            container_name("modemlab-test"),
+            "modemlab-test",
+        )
+
+        for value in ("", "-bad", "bad name", "bad/name"):
+            with self.assertRaises(ValueError):
+                container_name(value)
 
 
 if __name__ == "__main__":

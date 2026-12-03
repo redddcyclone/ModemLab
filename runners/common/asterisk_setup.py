@@ -540,6 +540,10 @@ def save(destination, files):
 
 
 def main():
+    if sys.argv[1:2] == ["container"]:
+        from asterisk_container import main as container_main
+        return container_main(sys.argv[2:])
+
     parser = argparse.ArgumentParser(description=__doc__)
     commands = parser.add_subparsers(
         dest="action", required=True

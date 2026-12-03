@@ -1207,3 +1207,50 @@ start, reload or replace any system Asterisk instance.
 
 Integration with an existing PBX remains available
 through the asterisk render command.
+
+
+### Optional containerized Asterisk
+
+On a Linux host with a local Docker engine:
+
+    ./lab asterisk container build
+    ./lab asterisk dedicated ./runtime/pbx
+    ./lab asterisk container start ./runtime/pbx
+    ./lab asterisk container status
+    ./lab asterisk container stop
+
+Create the runtime parent directory before generation.
+
+The image uses Ubuntu 26.04 and verifies the installed
+Asterisk major version is 22. Package versions follow
+the distribution repository at image build time.
+
+The image contains no user credentials. Configuration
+is mounted read-only and copied into the container
+with permissions suitable for the unprivileged
+Asterisk process.
+
+The container uses Linux host networking, not a
+separate Docker SIP NAT layer. SIP and RTP port
+conflicts must be avoided.
+
+The default dedicated configuration binds SIP to
+loopback. Non-loopback binding requires the explicit
+--allow-lan option on container start.
+
+This option does not configure a firewall. Restrict
+SIP and RTP to trusted peers before using an ATA.
+
+Docker Desktop and WSL external network reachability
+may require additional configuration.
+
+An existing native or remote Asterisk remains
+supported. Docker is never required for the normal
+software checkpoint.
+
+The container is removed when stopped. Generated
+configuration remains on the host. Runtime container
+logs and registration state are not persistent.
+
+The stop command only manages containers carrying
+the ModemLab Asterisk role label.
