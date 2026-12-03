@@ -18,6 +18,7 @@ def checkpoint():
     commands = [
         [lab, "selftest", "host"],
         [lab, "selftest", "deps"],
+        [lab, "selftest", "asterisk"],
         [lab, "deps", "check", "all"],
     ]
 
@@ -72,6 +73,7 @@ def requires_bundle(command):
     console_only = (
         [lab, "selftest", "host"],
         [lab, "selftest", "deps"],
+        [lab, "selftest", "asterisk"],
         [lab, "deps", "check", "all"],
     )
 

@@ -1130,3 +1130,43 @@ actual build validation.
 Run the dependency management tests without privileges:
 
     ./lab selftest deps
+
+
+## Optional Asterisk integration
+
+Asterisk is not required for the software checkpoint or
+direct software-to-software interoperability tests.
+
+Generate configuration fragments for an existing PBX:
+
+    ./lab asterisk render ./generated-pbx --transport transport-udp
+
+The specified transport must already exist in Asterisk
+and use UDP. The output directory must not exist.
+
+For a remote PBX, supply the reachable IPv4 address
+of the machine running ModemLab:
+
+    ./lab asterisk render ./generated-pbx --transport transport-udp --modem-host 192.0.2.20
+
+The generator uses configured server extensions and
+SIP ports instead of hardcoded dial numbers.
+
+Generated endpoints use static contacts, PCMU,
+disabled direct media, disabled session timers
+and no fax or T.38 negotiation.
+
+The generated dialplan is isolated from existing
+contexts. Review all object names and extension
+collisions before including its routes.
+
+Only authorized ATA contexts should include the
+generated modem routing context.
+
+The generator does not create ATA accounts, modify
+system configuration or reload Asterisk.
+
+Review the generated INSTALL.txt for integration steps.
+
+Physical calls and live Asterisk parsing remain separate
+validation stages.

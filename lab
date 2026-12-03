@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.19.1-dev"
+VERSION="0.20.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -87,6 +87,8 @@ Usage:
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]
   ./lab doctor
+  ./lab asterisk render DIRECTORY --transport NAME [--modem-host IPv4]
+  ./lab selftest asterisk
   ./lab status
   ./lab config check
   ./lab inventory
@@ -219,6 +221,15 @@ main() {
             setup "$@"
             ;;
 
+        asterisk)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" \
+                "$ROOT/runners/common/asterisk_setup.py" "$@"
+            ;;
+
         doctor)
             local PYTHON
 
@@ -312,6 +323,14 @@ main() {
 
         selftest)
             case "${2:-}" in
+                asterisk)
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/asterisk_setup_selftest.py"
+                    ;;
+
                 deps)
                     local PYTHON
 
