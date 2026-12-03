@@ -4,6 +4,12 @@
 description = "USRobotics Courier 3453C"
 requires_rtscts = true
 
+# Load the factory hardware-flow-control template.
+reset_commands = [
+    "AT&F1",
+    "ATQ0V1E0",
+]
+
 init_commands = [
     "AT&B1",
     "AT&H1",

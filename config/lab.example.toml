@@ -119,7 +119,9 @@ enabled = false
 # profile selects a TOML file under config/profiles.
 # Custom profiles may be added to that directory.
 #
-# Local init_commands replace profile defaults.
+# Local reset_commands replace the factory baseline.
+# An empty reset_commands array disables the baseline.
+# Local init_commands replace profile initialization defaults.
 # Local mode_commands override individual modes.
 #
 # Use the profile inspection command before running a modem:

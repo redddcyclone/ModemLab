@@ -3,6 +3,13 @@
 description = "Agere/Lucent controller-based modem"
 requires_rtscts = true
 
+# Restore active factory settings and silence the speaker.
+reset_commands = [
+    "AT&F",
+    "ATQ0V1E0",
+    "ATM0",
+]
+
 init_commands = [
     "AT&K3",
     'AT\N3',

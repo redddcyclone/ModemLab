@@ -12,6 +12,7 @@ PROFILE_DIR = ROOT / "config/profiles"
 ALLOWED_KEYS = {
     "description",
     "requires_rtscts",
+    "reset_commands",
     "init_commands",
     "mode_commands",
     "diagnostic_commands",
@@ -122,6 +123,9 @@ def load_profile(name, directory=None):
     return {
         "description": description,
         "requires_rtscts": requires_rtscts,
+        "reset_commands": validate_commands(
+            profile.get("reset_commands", [])
+        ),
         "init_commands": validate_commands(
             profile.get("init_commands", [])
         ),
@@ -138,7 +142,9 @@ def resolve_modem(modem, directory=None):
     """
     Resolve a hardware profile and local overrides.
 
-    Local init_commands replace the entire default sequence.
+    Local reset_commands replace the factory baseline.
+    Local init_commands replace the default initialization,
+    independently of the factory baseline.
     Local mode_commands override individual modulation entries.
     Connection settings always remain in the local configuration.
     """
@@ -186,6 +192,13 @@ def resolve_modem(modem, directory=None):
         )
 
     result["rtscts"] = rtscts
+
+    result["reset_commands"] = validate_commands(
+        modem.get(
+            "reset_commands",
+            profile["reset_commands"],
+        )
+    )
 
     result["init_commands"] = validate_commands(
         modem.get(

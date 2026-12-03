@@ -930,3 +930,42 @@ remains separately available.
 Explicit RAW remains unavailable in libv90modem.
 The project does not substitute AUTO for RAW or
 modify the upstream implementation to conceal this.
+
+
+## Deterministic physical modem initialization
+
+Introduced in version 0.18.3-dev.
+
+Built-in physical hardware profiles establish a known
+active configuration before each automated call.
+
+USRobotics Courier and Sportster load the factory
+hardware-flow-control template using AT&F1.
+
+The Agere profile loads AT&F and explicitly disables
+the speaker using ATM0.
+
+The reset_commands sequence runs after initial AT
+synchronization and before init_commands, modulation
+selection, and explicit error-control selection.
+
+Local init_commands overrides do not remove the
+factory baseline.
+
+A local reset_commands override replaces the baseline.
+An empty array disables it.
+
+Generic and custom profiles do not implicitly reset
+the modem unless their profile requests a baseline.
+
+Factory templates do not replace firmware and no
+automatic NVRAM write is performed.
+
+Hardware DIP switches must allow AT commands and
+compatible DTR/DCD behavior.
+
+Serial probes and profile inspection do not execute
+the factory reset sequence.
+
+Factory baseline behavior remains subject to
+physical validation on the supported modems.

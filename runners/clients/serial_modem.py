@@ -80,6 +80,14 @@ def command_list(commands):
 def build_initialization(modem, mode):
     commands = ["ATQ0V1E0", "AT"]
 
+    # Establish a known active configuration before applying
+    # the hardware profile and explicit negotiation policy.
+    commands.extend(
+        command_list(
+            modem.get("reset_commands", [])
+        )
+    )
+
     commands.extend(
         command_list(
             modem.get("init_commands", [])

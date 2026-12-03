@@ -271,7 +271,116 @@ def run():
 
         return resolved
 
+    def factory_baseline():
+        expected = {
+            "usr-courier": [
+                "AT&F1",
+                "ATQ0V1E0",
+            ],
+            "usr-sportster": [
+                "AT&F1",
+                "ATQ0V1E0",
+            ],
+            "agere": [
+                "AT&F",
+                "ATQ0V1E0",
+                "ATM0",
+            ],
+        }
+
+        output = {}
+
+        for profile, reset in expected.items():
+            for policy in ("auto", "raw", "lapm"):
+                modem = resolve_modem({
+                    "profile": profile,
+                    "error_control_policy": policy,
+                })
+
+                commands = build_initialization(
+                    modem, "auto"
+                )
+
+                assert commands[:2] == [
+                    "ATQ0V1E0", "AT"
+                ]
+
+                assert commands[2:2 + len(reset)] == reset
+
+                assert commands[-4:] == [
+                    "ATE0Q0V1",
+                    "AT&C1",
+                    "AT&D2",
+                    "ATS0=0",
+                ]
+
+                assert not any(
+                    command.startswith("AT&W")
+                    or command.startswith("ATZ")
+                    for command in commands
+                )
+
+                output[f"{profile}/{policy}"] = commands
+
+        return output
+
+    def factory_local_overrides():
+        modem = resolve_modem({
+            "profile": "usr-sportster",
+            "init_commands": ["ATM0", "ATX3"],
+        })
+
+        commands = build_initialization(modem, "auto")
+
+        assert commands[:6] == [
+            "ATQ0V1E0",
+            "AT",
+            "AT&F1",
+            "ATQ0V1E0",
+            "ATM0",
+            "ATX3",
+        ]
+
+        modem = resolve_modem({
+            "profile": "agere",
+            "init_commands": ["ATX3"],
+        })
+
+        commands = build_initialization(
+            modem, "v90"
+        )
+
+        assert commands.index("AT&F") < (
+            commands.index("ATM0")
+        )
+
+        assert commands.index("ATM0") < (
+            commands.index("AT+MS=V90,0")
+        )
+
+        modem = resolve_modem({
+            "profile": "usr-courier",
+            "reset_commands": [],
+        })
+
+        commands = build_initialization(modem, "auto")
+
+        assert "AT&F1" not in commands
+
+        modem = resolve_modem({})
+
+        assert modem["reset_commands"] == []
+
+        rejects(
+            lambda: resolve_modem({
+                "profile": "generic",
+                "reset_commands": ["AT&F\rATD99"],
+            })
+        )
+
     tests = [
+        ("factory_baseline", factory_baseline),
+        ("factory_local_overrides", factory_local_overrides),
         ("courier_profile", courier),
         ("sportster_profile", sportster),
         ("agere_profile", agere),
