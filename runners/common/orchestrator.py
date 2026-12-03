@@ -244,6 +244,7 @@ def evaluate(report, server_name, size):
 
     controlled = (
         server_name == "dmodem"
+        and s.get("expected_bytes") is None
         and server.get("stop_reason") == "client_completed"
         and server.get("returncode") == 1
         and s.get("interrupted")
@@ -272,6 +273,17 @@ def evaluate(report, server_name, size):
             )
         )
     )
+
+    if (
+        server_name == "dmodem"
+        and s.get("expected_bytes") is not None
+    ):
+        report["server_success"] = bool(
+            report["server_success"]
+            and s["expected_bytes"] == size
+            and s.get("hangup_observed") is True
+            and s.get("returncode") == 0
+        )
 
     report["capture"] = s.get(
         "capture",
@@ -383,7 +395,13 @@ def supervise(
                 server.stop("client_failed")
 
         elif server_name == "dmodem":
-            if not server.wait(1):
+            grace = (
+                FAILURE_CLEANUP_GRACE
+                if "--expected-bytes" in server_cmd
+                else 1
+            )
+
+            if not server.wait(grace):
                 server.stop("client_completed")
 
         elif not server.wait(60):
@@ -569,6 +587,11 @@ def build_plan(config, args):
         )
 
         server_cmd.append("--echo")
+
+    if args.server == "dmodem":
+        server_cmd.extend([
+            "--expected-bytes", str(size),
+        ])
 
     client_cmd = [
         sys.executable,

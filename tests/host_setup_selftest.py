@@ -691,5 +691,169 @@ class DModemResponseFramingTests(unittest.TestCase):
         )
 
 
+class DModemBoundedEchoTests(unittest.TestCase):
+
+    def setUp(self):
+        sys.path.insert(
+            0, str(ROOT / "runners/servers")
+        )
+
+        import dmodem
+
+        self.runner = dmodem
+
+    def fixture(self, wire):
+        import io
+
+        source = io.BytesIO(wire)
+        echoed = bytearray()
+
+        port = Mock()
+        port.in_waiting = 4096
+        port.read.side_effect = source.read
+
+        def write(data):
+            echoed.extend(data)
+            return len(data)
+
+        port.write.side_effect = write
+
+        process = Mock()
+        process.poll.return_value = None
+
+        result = {
+            "rx_bytes": 0,
+            "tx_bytes": 0,
+        }
+
+        return port, process, result, echoed
+
+    def test_exact_payload_and_terminal(self):
+        payload = bytes(range(256)) * 32
+        terminal = b"\r\nNO CARRIER\r\n"
+
+        port, process, result, echoed = self.fixture(
+            payload + terminal
+        )
+
+        self.runner.echo_bounded_data(
+            port, process, 2, result, len(payload)
+        )
+
+        self.assertEqual(echoed, payload)
+        self.assertEqual(result["rx_bytes"], len(payload))
+        self.assertEqual(result["tx_bytes"], len(payload))
+
+        self.assertEqual(
+            result["pty_rx_bytes"],
+            len(payload) + len(terminal),
+        )
+
+        self.assertTrue(result["hangup_observed"])
+
+        self.assertEqual(
+            result["terminal_bytes_hex"],
+            terminal.hex(),
+        )
+
+    def test_terminal_like_sequence_is_valid_payload(self):
+        terminal = b"\r\nNO CARRIER\r\n"
+        payload = terminal + b"\x00\xff" + terminal
+
+        port, process, result, echoed = self.fixture(
+            payload + terminal
+        )
+
+        self.runner.echo_bounded_data(
+            port, process, 2, result, len(payload)
+        )
+
+        self.assertEqual(echoed, payload)
+        self.assertTrue(result["hangup_observed"])
+
+    def test_unexpected_extra_data_rejected(self):
+        payload = b"\x01\x02\x03"
+
+        port, process, result, echoed = self.fixture(
+            payload + b"EXTRA"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError, "Unexpected bytes"
+        ):
+            self.runner.echo_bounded_data(
+                port, process, 2, result, len(payload)
+            )
+
+        self.assertEqual(echoed, payload)
+        self.assertFalse(result["hangup_observed"])
+
+    def test_incomplete_terminal_rejected(self):
+        payload = b"\x01\x02\x03"
+
+        port, process, result, echoed = self.fixture(
+            payload + b"\r\nNO CAR"
+        )
+
+        with self.assertRaisesRegex(
+            RuntimeError, "Timeout"
+        ):
+            self.runner.echo_bounded_data(
+                port, process, 0.05, result, len(payload)
+            )
+
+        self.assertEqual(echoed, payload)
+        self.assertFalse(result["hangup_observed"])
+
+    def test_bounded_call_requires_native_hangup(self):
+        from orchestrator import evaluate
+
+        size = 4096
+
+        report = {
+            "client": {
+                "returncode": 0,
+                "result": {
+                    "success": True,
+                    "hangup_confirmed": True,
+                    "roundtrip": {
+                        "success": True,
+                        "hash_match": True,
+                        "verified_bytes": size,
+                    },
+                },
+            },
+            "server": {
+                "returncode": 0,
+                "result": {
+                    "success": True,
+                    "connected": True,
+                    "rx_bytes": size,
+                    "tx_bytes": size,
+                    "expected_bytes": size,
+                    "returncode": 0,
+                    "hangup_observed": False,
+                },
+            },
+        }
+
+        self.assertFalse(
+            evaluate(report, "dmodem", size)["success"]
+        )
+
+        server = report["server"]["result"]
+        server["hangup_observed"] = True
+
+        self.assertTrue(
+            evaluate(report, "dmodem", size)["success"]
+        )
+
+        server["returncode"] = -11
+
+        self.assertFalse(
+            evaluate(report, "dmodem", size)["success"]
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

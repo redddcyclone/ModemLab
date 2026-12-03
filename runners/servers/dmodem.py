@@ -327,6 +327,123 @@ def echo_data(port, process, hold, result):
     )
 
 
+
+def echo_bounded_data(port, process, hold, result, expected):
+    """Echo exactly the requested payload, then read NO CARRIER."""
+
+    terminal = b"\r\nNO CARRIER\r\n"
+    trailer = bytearray()
+    started = time.monotonic()
+    last_report = started
+
+    result["hangup_observed"] = False
+    result["terminal_bytes_hex"] = ""
+    result["pty_rx_bytes"] = 0
+    result["data_end_reason"] = "hold_timeout"
+
+    print(
+        f"\n[OK] Bounded binary echo active: {expected} bytes",
+        flush=True,
+    )
+
+    try:
+        while time.monotonic() - started < hold:
+            if process.poll() is not None:
+                raise RuntimeError(
+                    "D-Modem stopped before completed hangup"
+                )
+
+            remaining = expected - result["rx_bytes"]
+
+            if remaining > 0:
+                count = min(
+                    port.in_waiting or 1,
+                    4096,
+                    remaining,
+                )
+
+                data = port.read(count)
+
+                if data:
+                    result["pty_rx_bytes"] += len(data)
+                    result["rx_bytes"] += len(data)
+
+                    written = port.write(data)
+                    result["tx_bytes"] += written
+
+                    if written != len(data):
+                        raise RuntimeError(
+                            "Incomplete echo write"
+                        )
+
+                    if result["rx_bytes"] == expected:
+                        print(
+                            "[OK] Requested payload echoed; "
+                            "waiting for NO CARRIER",
+                            flush=True,
+                        )
+
+            else:
+                count = min(
+                    port.in_waiting or 1,
+                    len(terminal) - len(trailer),
+                )
+
+                data = port.read(count)
+
+                if data:
+                    trailer.extend(data)
+                    result["pty_rx_bytes"] += len(data)
+
+                    result["terminal_bytes_hex"] = (
+                        trailer.hex()
+                    )
+
+                    if not terminal.startswith(trailer):
+                        result["data_end_reason"] = (
+                            "unexpected_terminal_data"
+                        )
+
+                        raise RuntimeError(
+                            "Unexpected bytes after payload: "
+                            + trailer.hex()
+                        )
+
+                    if trailer == terminal:
+                        result["hangup_observed"] = True
+                        result["data_end_reason"] = (
+                            "no_carrier"
+                        )
+
+                        print(
+                            "[OK] NO CARRIER received "
+                            "after complete payload",
+                            flush=True,
+                        )
+
+                        return
+
+            now = time.monotonic()
+
+            if now - last_report >= 5:
+                print(
+                    f"RX={result['rx_bytes']} bytes "
+                    f"TX={result['tx_bytes']} bytes",
+                    flush=True,
+                )
+
+                last_report = now
+
+        raise RuntimeError(
+            "Timeout before completed payload and hangup"
+        )
+
+    finally:
+        result["data_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+
 def run(args):
     privileged = os.geteuid() == 0
 
@@ -408,6 +525,7 @@ def run(args):
             else "native_pty"
         ),
         "smoke_test": args.smoke,
+        "expected_bytes": args.expected_bytes,
         "sip_socket_observed": False,
         "at_ready": False,
         "rx_bytes": 0,
@@ -608,10 +726,17 @@ def run(args):
                     result["connected"] = True
                     require_match(result)
 
-                    echo_data(
-                        port, process,
-                        args.hold, result,
-                    )
+                    if args.expected_bytes is None:
+                        echo_data(
+                            port, process,
+                            args.hold, result,
+                        )
+                    else:
+                        echo_bounded_data(
+                            port, process,
+                            args.hold, result,
+                            args.expected_bytes,
+                        )
 
                     result["success"] = True
                     status = 0
@@ -641,6 +766,13 @@ def run(args):
 
         if process is not None:
             result["returncode"] = process.returncode
+
+            if (
+                args.expected_bytes is not None
+                and process.returncode != 0
+            ):
+                result["success"] = False
+                status = 1
 
         if work is not None:
             try:
@@ -707,9 +839,21 @@ def main():
         "--smoke", action="store_true"
     )
 
+    parser.add_argument(
+        "--expected-bytes",
+        type=int,
+        help="Exact payload size for automated binary echo",
+    )
+
     add_option(parser)
 
     args = parser.parse_args()
+
+    if (
+        args.expected_bytes is not None
+        and args.expected_bytes <= 0
+    ):
+        parser.error("Expected bytes must be positive")
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")

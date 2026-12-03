@@ -1088,6 +1088,19 @@ It does not flush the serial receive buffer after CONNECT.
 Any immediately following binary payload is preserved,
 including CR, LF and NUL bytes.
 
+Automated D-Modem roundtrips provide the requested payload
+size to the server. The runner echoes exactly that many
+binary bytes, then validates the complete NO CARRIER
+response separately.
+
+The terminal response is recorded in hexadecimal and is
+not counted as payload or echoed back to the remote modem.
+Unexpected trailing bytes and missing hangup responses
+fail the automated test.
+
+Manual and standalone echo sessions retain their existing
+unbounded behavior.
+
 Run the environment checks with:
 
     ./lab doctor
