@@ -917,9 +917,22 @@ Existing artifacts outside the batch are not modified.
 
 Failure and interruption results are archived as well.
 
-The software checkpoint includes unit tests, virtual
-serial tests, packet capture, native BinModem echo
-tests and SIP startup smoke tests.
+The software checkpoint includes host preparation,
+build dependency checks, unit tests, virtual serial
+tests, packet capture, native BinModem echo tests
+and SIP startup smoke tests.
+
+Run the complete checkpoint with:
+
+    ./lab batch --suite
+
+Text-only checks retain their complete console output.
+Other checkpoint commands must produce their expected
+diagnostic archives.
+
+The checkpoint intentionally includes the strict PCAP
+self-test. This does not make packet capture mandatory
+for ordinary modem calls.
 
 It does not open physical serial ports or establish
 physical modem calls.

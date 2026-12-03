@@ -16,6 +16,12 @@ def checkpoint():
     lab = str(ROOT / "lab")
 
     commands = [
+        [lab, "selftest", "host"],
+        [lab, "selftest", "deps"],
+        [lab, "deps", "check", "all"],
+    ]
+
+    commands.extend([
         [lab, "selftest", name]
         for name in (
             "roundtrip",
@@ -31,7 +37,7 @@ def checkpoint():
             "repetition",
             "binmodem-echo",
         )
-    ]
+    ])
 
     for server in (
         "v90modem", "dmodem",
@@ -56,6 +62,20 @@ def checkpoint():
             commands.append(command)
 
     return commands
+
+
+def requires_bundle(command):
+    """Text-only checks are preserved in console.log."""
+
+    lab = str(ROOT / "lab")
+
+    console_only = (
+        [lab, "selftest", "host"],
+        [lab, "selftest", "deps"],
+        [lab, "deps", "check", "all"],
+    )
+
+    return command not in console_only
 
 
 def run_one(command, directory):
@@ -207,6 +227,7 @@ def main():
                 entry["returncode"] == 0
                 and (
                     not args.suite
+                    or not requires_bundle(cmd)
                     or bool(entry["bundles"])
                 )
             )
