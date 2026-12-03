@@ -41,6 +41,8 @@ PACKAGES = {
     "c++": ("gcc-c++", "g++"),
     "make": ("make", "make"),
     "ar": ("binutils", "binutils"),
+    "cmp": ("diffutils", "diffutils"),
+    "diff": ("diffutils", "diffutils"),
     "cmake": ("cmake", "cmake"),
     "pkg-config": ("pkgconf-pkg-config", "pkg-config"),
     "rustc": ("rust", "rustc"),
@@ -50,6 +52,20 @@ PACKAGES = {
     "openssl": ("openssl-devel", "libssl-dev"),
     "uuid": ("libuuid-devel", "uuid-dev"),
     "alsa": ("alsa-lib-devel", "libasound2-dev"),
+    "libavformat": (
+        "pkgconfig(libavformat)", "libavformat-dev"
+    ),
+    "libavcodec": (
+        "pkgconfig(libavcodec)", "libavcodec-dev"
+    ),
+    "libswscale": (
+        "pkgconfig(libswscale)", "libswscale-dev"
+    ),
+    "libavutil": (
+        "pkgconfig(libavutil)", "libavutil-dev"
+    ),
+    "libv4l2": ("libv4l-devel", "libv4l-dev"),
+    "opus": ("opus-devel", "libopus-dev"),
     "libpulse": ("pulseaudio-libs-devel", "libpulse-dev"),
     "libpipewire-0.3": (
         "pipewire-devel", "libpipewire-0.3-dev"
@@ -59,10 +75,11 @@ PACKAGES = {
 
 TOOLS = {
     "v90modem": (
-        "git", "gcc", "make", "ar", "pkg-config",
+        "git", "gcc", "c++", "make", "ar",
+        "cmp", "diff", "pkg-config",
     ),
     "libv90modem": (
-        "git", "cc", "make", "ar",
+        "git", "cc", "make", "ar", "cmp",
     ),
     "dmodem": (
         "git", "cc", "c++", "make",
@@ -77,6 +94,8 @@ TOOLS = {
 LIBRARIES = {
     "v90modem": (
         "libtiff-4", "libjpeg", "openssl", "uuid",
+        "alsa", "libavformat", "libavcodec",
+        "libswscale", "libavutil", "libv4l2", "opus",
     ),
     "libv90modem": (),
     "dmodem": (),
@@ -87,8 +106,10 @@ LIBRARIES = {
 
 MINIMUM = {
     "cmake": (3, 16),
-    "rustc": (1, 85),
-    "cargo": (1, 85),
+    # The pinned BinModem revision uses
+    # isolate_lowest_one(), stabilized in Rust 1.97.
+    "rustc": (1, 97),
+    "cargo": (1, 97),
 }
 
 
@@ -449,6 +470,24 @@ def install(projects):
             flush=True,
         )
 
+        if index == 0 and any(
+            package.startswith("pkgconfig(libav")
+            or package == "pkgconfig(libswscale)"
+            for package in packages
+        ):
+            print(
+                "[INFO] FFmpeg development providers "
+                "must be available in enabled repositories."
+            )
+            print(
+                "[INFO] Enterprise Linux may require "
+                "CRB and EPEL."
+            )
+            print(
+                "[INFO] Repository configuration "
+                "remains administrator-owned."
+            )
+
         admin(manager, "install", "-y", *packages)
 
     initialize_missing_sources(projects)
@@ -468,6 +507,21 @@ def install(projects):
                 "[INFO] Update the reported toolchain "
                 "using a trusted distribution package "
                 "or an existing user-managed toolchain."
+            )
+            if any(
+                entry["name"] in ("rustc", "cargo")
+                and entry["status"] == "outdated"
+                for entry in failures
+            ):
+                print(
+                    "[INFO] BinModem requires Rust/Cargo 1.97+."
+                )
+                print(
+                    "[INFO] Rustup: https://rustup.rs/"
+                )
+                print(
+                    '[INFO] Put the selected toolchain first '
+                    'in PATH before retrying.'
             )
 
         return 1

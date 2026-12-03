@@ -1105,14 +1105,64 @@ administrator to enable the appropriate distribution
 repository.
 
 Existing Rust toolchains are not replaced automatically.
-Rust and Cargo 1.85 are the minimum edition-2024 baseline;
-individual upstream dependencies may require newer versions.
+
+The pinned BinModem revision requires Rust and Cargo 1.97
+or newer because it uses isolate_lowest_one(), stabilized
+in Rust 1.97.
+
+If the distribution supplies an older Rust compiler,
+install a supported toolchain using a trusted package
+source or Rustup (https://rustup.rs/).
+
+For an existing Rustup installation, for example:
+
+    rustup toolchain install 1.97.1 --profile minimal
+    rustup default 1.97.1
+    export PATH="$HOME/.cargo/bin:$PATH"
+
+Then repeat:
+
+    ./lab deps install binmodem
+    ./lab build binmodem
+
+The ModemLab dependency installer does not download
+Rustup or replace an administrator's existing toolchain.
 
 BinModem requires development libraries for ALSA, PulseAudio,
 PipeWire and a loadable libclang even for headless SIP builds.
 
 The v90modem build uses its bundled PJProject and SpanDSP
 sources and builds only the sip_v90_modem target.
+
+PJProject configuration requires a C++ compiler even
+when building the C-based SIP modem target.
+
+The v90modem and libv90modem builds also require
+utilities provided by diffutils.
+
+The pinned v90modem upstream makefile explicitly links
+ALSA, FFmpeg (avformat, avcodec, swscale and avutil),
+Video4Linux and Opus on Linux.
+
+ModemLab installs the corresponding development packages
+rather than changing upstream source files, makefiles,
+codec configuration or linker flags.
+
+On RPM-based distributions, FFmpeg development packages
+are requested through their pkgconfig capabilities.
+
+Enterprise Linux distributions may require CRB and EPEL
+to provide these development libraries. Enable the
+appropriate trusted repositories before running:
+
+    ./lab deps install v90modem
+
+ModemLab does not enable third-party repositories
+automatically.
+
+The four modem implementations remain pinned, unmodified
+upstream submodules. Build artifacts and generated build
+configuration are produced by their own build systems.
 
 D-Modem is configured without unused PBX modules, embedded
 libraries or upstream tests, and builds the dmodemd target.

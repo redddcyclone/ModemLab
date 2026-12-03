@@ -72,7 +72,7 @@ class DependencyTests(unittest.TestCase):
             return_value="/usr/bin/rustc",
         ), patch.object(
             deps, "command_output",
-            return_value="rustc 1.84.0",
+            return_value="rustc 1.93.1",
         ):
             self.assertEqual(
                 deps.tool_status("rustc")[0],
@@ -85,7 +85,7 @@ class DependencyTests(unittest.TestCase):
             return_value="/usr/bin/rustc",
         ), patch.object(
             deps, "command_output",
-            return_value="rustc 1.85.0",
+            return_value="rustc 1.97.0",
         ):
             self.assertEqual(
                 deps.tool_status("rustc")[0],
@@ -220,6 +220,128 @@ class DependencyTests(unittest.TestCase):
                 cwd=deps.ROOT,
                 check=True,
             )
+
+
+    def test_pjproject_and_diffutils_requirements(self):
+        self.assertIn("c++", deps.TOOLS["v90modem"])
+        self.assertIn("cmp", deps.TOOLS["v90modem"])
+        self.assertIn("diff", deps.TOOLS["v90modem"])
+        self.assertIn("cmp", deps.TOOLS["libv90modem"])
+
+        self.assertNotIn("c++", deps.TOOLS["libv90modem"])
+
+        checks = [
+            {
+                "kind": "tool",
+                "name": tool,
+                "status": "missing",
+            }
+            for tool in ("c++", "cmp", "diff")
+        ]
+
+        self.assertEqual(
+            deps.missing_packages(checks, 0),
+            ["diffutils", "gcc-c++"],
+        )
+
+        self.assertEqual(
+            deps.missing_packages(checks, 1),
+            ["diffutils", "g++"],
+        )
+
+    def test_cargo_version_requirement(self):
+        for version, expected in (
+            ("cargo 1.85.0", "outdated"),
+            ("cargo 1.93.1", "outdated"),
+            ("cargo 1.96.0", "outdated"),
+            ("cargo 1.97.0", "ok"),
+            ("cargo 1.97.1", "ok"),
+        ):
+            with self.subTest(version=version):
+                with patch.object(
+                    deps.shutil, "which",
+                    return_value="/usr/bin/cargo",
+                ), patch.object(
+                    deps, "command_output",
+                    return_value=version,
+                ):
+                    self.assertEqual(
+                        deps.tool_status("cargo")[0],
+                        expected,
+                    )
+
+
+    def test_v90modem_media_requirements(self):
+        media = {
+            "alsa",
+            "libavformat",
+            "libavcodec",
+            "libswscale",
+            "libavutil",
+            "libv4l2",
+            "opus",
+        }
+
+        self.assertTrue(
+            media.issubset(deps.LIBRARIES["v90modem"])
+        )
+
+        self.assertFalse(
+            media.intersection(deps.LIBRARIES["libv90modem"])
+        )
+
+        self.assertFalse(
+            media.intersection(deps.LIBRARIES["dmodem"])
+        )
+
+        self.assertEqual(
+            media.intersection(deps.LIBRARIES["binmodem"]),
+            {"alsa"},
+        )
+
+    def test_v90modem_media_packages(self):
+        checks = [
+            {
+                "kind": "library",
+                "name": name,
+                "status": "missing",
+            }
+            for name in (
+                "alsa",
+                "libavformat",
+                "libavcodec",
+                "libswscale",
+                "libavutil",
+                "libv4l2",
+                "opus",
+            )
+        ]
+
+        self.assertEqual(
+            set(deps.missing_packages(checks, 0)),
+            {
+                "alsa-lib-devel",
+                "pkgconfig(libavformat)",
+                "pkgconfig(libavcodec)",
+                "pkgconfig(libswscale)",
+                "pkgconfig(libavutil)",
+                "libv4l-devel",
+                "opus-devel",
+            },
+        )
+
+        self.assertEqual(
+            set(deps.missing_packages(checks, 1)),
+            {
+                "libasound2-dev",
+                "libavformat-dev",
+                "libavcodec-dev",
+                "libswscale-dev",
+                "libavutil-dev",
+                "libv4l-dev",
+                "libopus-dev",
+            },
+        )
 
 
 if __name__ == "__main__":
