@@ -1,6 +1,5 @@
 """Shared SIP/RTP packet capture for ModemLab."""
 
-import ipaddress
 import os
 import re
 import shutil
@@ -148,7 +147,7 @@ class PacketCapture:
         ).get(self.server, {})
 
         if self.loopback:
-            return "lo", "127.0.0.1"
+            return "any", "127.0.0.1"
 
         host = (
             server.get("pcap_peer")
@@ -161,11 +160,7 @@ class PacketCapture:
         interface = (
             server.get("pcap_interface")
             or settings.get("pcap_interface")
-            or (
-                "lo"
-                if ipaddress.ip_address(peer).is_loopback
-                else "any"
-            )
+            or "any"
         )
 
         return str(interface), peer

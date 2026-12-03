@@ -407,5 +407,72 @@ class OptionalCaptureTests(unittest.TestCase):
             self.assertIn("error", result)
 
 
+class CaptureInterfaceTests(unittest.TestCase):
+
+    def test_loopback_selftest_uses_any(self):
+        capture = PacketCapture({}, ".", loopback=True)
+
+        self.assertEqual(
+            capture.capture_settings(),
+            ("any", "127.0.0.1"),
+        )
+
+    def test_local_sip_peer_uses_any(self):
+        capture = PacketCapture(
+            {"asterisk": {"host": "127.0.0.1"}},
+            ".",
+        )
+
+        self.assertEqual(
+            capture.capture_settings(),
+            ("any", "127.0.0.1"),
+        )
+
+    def test_remote_sip_peer_uses_any(self):
+        capture = PacketCapture(
+            {"asterisk": {"host": "192.0.2.1"}},
+            ".",
+        )
+
+        self.assertEqual(
+            capture.capture_settings(),
+            ("any", "192.0.2.1"),
+        )
+
+    def test_explicit_interface_preserved(self):
+        capture = PacketCapture(
+            {
+                "asterisk": {"host": "127.0.0.1"},
+                "capture": {"pcap_interface": "lo"},
+            },
+            ".",
+        )
+
+        self.assertEqual(
+            capture.capture_settings(),
+            ("lo", "127.0.0.1"),
+        )
+
+    def test_server_interface_takes_precedence(self):
+        capture = PacketCapture(
+            {
+                "asterisk": {"host": "127.0.0.1"},
+                "capture": {"pcap_interface": "lo"},
+                "servers": {
+                    "v90modem": {
+                        "pcap_interface": "eth1",
+                    },
+                },
+            },
+            ".",
+            server="v90modem",
+        )
+
+        self.assertEqual(
+            capture.capture_settings(),
+            ("eth1", "127.0.0.1"),
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

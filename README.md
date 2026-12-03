@@ -98,7 +98,21 @@ By default, the filter includes UDP traffic involving the
 configured SIP peer. The capture interface is selected
 automatically, or can be overridden in the local configuration.
 
-Direct SIP self-tests use one shared loopback capture.
+The default capture interface is any, including when
+the SIP peer is a loopback address.
+
+This accommodates virtualized networking environments
+where loopback UDP traffic traverses an interface other
+than lo, such as WSL mirrored networking.
+
+Normal calls can still override the capture interface
+through pcap_interface in the local configuration.
+
+Captures spanning multiple interfaces may contain both
+incoming and outgoing observations of the same datagram.
+Account for these when calculating RTP loss or jitter.
+
+Direct SIP self-tests use one shared loopback-peer capture.
 
 To disable network capture for a single run:
 
