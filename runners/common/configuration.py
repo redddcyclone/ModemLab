@@ -38,6 +38,26 @@ def load_config():
         return tomllib.load(file)
 
 
+
+def dial_number(config, server, explicit=None):
+    """Resolve physical dial strings independently of SIP extensions."""
+
+    suffix = config.get("testing", {}).get("dial_suffix", "")
+
+    if suffix not in ("", "#"):
+        raise ValueError('dial_suffix must be "" or "#"')
+
+    if explicit is not None:
+        return str(explicit)
+
+    number = str(config["servers"][server]["extension"])
+
+    if suffix and not number.endswith(suffix):
+        number += suffix
+
+    return number
+
+
 def artifact_dir(config):
     override = os.environ.get("MODEMLAB_ARTIFACT_DIR")
 

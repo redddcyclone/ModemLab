@@ -42,6 +42,23 @@ def fixture(role, scenario, server):
         if scenario != "startup_timeout":
             print(READY[server], flush=True)
 
+        if scenario == "server_failure":
+            deadline = time.monotonic() + 3
+
+            # Synchronization markers belong in the case
+            # directory, never in a child bundle directory.
+            while not (
+                directory.parent / "client-started"
+            ).exists():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(
+                        "Client fixture did not start"
+                    )
+
+                time.sleep(0.02)
+
+            stopped = True
+
         deadline = time.monotonic() + 8
 
         while (
@@ -59,6 +76,12 @@ def fixture(role, scenario, server):
                 break
 
             time.sleep(0.02)
+
+        if scenario == "client_failure":
+            deadline = time.monotonic() + 0.7
+
+            while time.monotonic() < deadline:
+                time.sleep(0.02)
 
         if scenario == "missing_bundle":
             return 0
@@ -86,7 +109,34 @@ def fixture(role, scenario, server):
             directory.parent / "server-console.log"
         ).is_file()
 
-        ok = scenario != "client_failure"
+        if scenario == "server_failure":
+            (
+                directory.parent / "client-started"
+            ).touch()
+
+            deadline = time.monotonic() + 3
+
+            while not (
+                directory.parent / "server/fixture.tgz"
+            ).exists():
+                if time.monotonic() >= deadline:
+                    raise RuntimeError(
+                        "Server fixture did not finish"
+                    )
+
+                time.sleep(0.02)
+
+            deadline = time.monotonic() + 0.7
+
+            while time.monotonic() < deadline:
+                time.sleep(0.02)
+
+            if stopped:
+                return 1
+
+        ok = scenario not in (
+            "client_failure", "server_failure"
+        )
 
         result = {
             "success": ok,
@@ -130,6 +180,7 @@ def tests(directory):
         ("startup_failure", "v90modem", False),
         ("startup_timeout", "v90modem", False),
         ("client_failure", "v90modem", False),
+        ("server_failure", "v90modem", False),
         ("missing_bundle", "v90modem", False),
         ("mismatch", "libv90modem", False),
     )
@@ -182,6 +233,32 @@ def tests(directory):
                 assert (
                     result["capture"]["status"] == "failed"
                 )
+
+            if scenario == "client_failure":
+                assert result["server_failure_grace_completed"], result
+                assert result["server"]["stop_reason"] is None, result
+                assert result["server"]["returncode"] == 0, result
+                assert "bundle_error" not in result["server"], result
+
+            if scenario == "server_failure":
+                assert result["client_failure_grace_completed"], result
+                assert result["client"]["stop_reason"] is None, result
+                assert result["client"]["returncode"] == 1, result
+                assert "bundle_error" not in result["client"], result
+                assert "bundle_error" not in result["server"], result
+                assert not result["success"], result
+
+                assert sorted(
+                    p.name for p in (case / "client").iterdir()
+                ) == ["fixture.tgz"], result
+
+                assert sorted(
+                    p.name for p in (case / "server").iterdir()
+                ) == ["fixture.tgz"], result
+
+                assert (
+                    case / "client-started"
+                ).exists(), result
 
             if scenario == "missing_bundle":
                 assert (

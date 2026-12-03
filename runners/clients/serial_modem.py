@@ -17,7 +17,7 @@ sys.path.insert(
     0, str(ROOT / "runners/common")
 )
 
-from configuration import load_config
+from configuration import load_config, dial_number
 from error_control import (
     add_option, select_policy, policy_fields,
     physical_commands, observe_lines, require_match,
@@ -584,7 +584,7 @@ def run(args):
     settings = config.get("testing", {})
 
     number = validate_dial(
-        args.dial or server["extension"]
+        dial_number(config, args.server, args.dial)
     )
 
     size = parse_size(

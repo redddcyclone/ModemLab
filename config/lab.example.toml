@@ -66,6 +66,9 @@ extension = "499"
 sip_port = 5078
 
 [testing]
+# Optional physical dial terminator for ATAs such as PAP2T.
+# Does not change SIP extensions or explicit --dial values.
+# dial_suffix = "#"
 handshake_timeout = 90
 data_timeout = 3600
 roundtrip_bytes = 65536

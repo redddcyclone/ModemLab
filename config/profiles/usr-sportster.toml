@@ -20,6 +20,7 @@ init_commands = [
     "AT&K1",
     "ATF1",
     "ATX3",
+    "ATS6=2",
 ]
 
 # Do not assume x2 support from the product name or ATI7.

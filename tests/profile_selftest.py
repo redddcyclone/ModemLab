@@ -95,6 +95,15 @@ def run():
         )
 
         assert "AT&B1" in commands
+        assert "ATS6=2" in commands
+
+        assert commands.index("AT&F1") < (
+            commands.index("ATS6=2")
+        )
+
+        assert commands.index("ATX3") < (
+            commands.index("ATS6=2")
+        )
 
         assert not any(
             command.startswith("ATS32=")

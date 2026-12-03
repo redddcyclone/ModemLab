@@ -12,7 +12,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from configuration import ROOT, load_config, modem_config
+from configuration import ROOT, load_config, modem_config, dial_number
 from lab_cli import new_bundle, archive_bundle
 from live_log import LiveLog
 from modem_profiles import resolve_modem
@@ -30,6 +30,11 @@ READY = {
     "dmodem": "[OK] PTY and SIP ready",
     "libv90modem": "Waiting on extension ",
 }
+
+
+# Allow natural hangup, diagnostics and bundle finalization
+# before interrupting the surviving peer of a failed call.
+FAILURE_CLEANUP_GRACE = 30
 
 
 class Child:
@@ -334,6 +339,24 @@ def supervise(
                 )
 
             if server.process.poll() not in (None, 0):
+                remaining = max(
+                    0.0, deadline - time.monotonic()
+                )
+
+                grace = min(
+                    FAILURE_CLEANUP_GRACE, remaining
+                )
+
+                print(
+                    "[INFO] Server failed; allowing client "
+                    "diagnostics and archive finalization",
+                    flush=True,
+                )
+
+                report["client_failure_grace_completed"] = (
+                    client.wait(grace)
+                )
+
                 raise RuntimeError(
                     "Server failed during client session"
                 )
@@ -341,7 +364,23 @@ def supervise(
             time.sleep(0.05)
 
         if client.process.returncode != 0:
-            server.stop("client_failed")
+            grace = (
+                1 if server_name == "dmodem"
+                else FAILURE_CLEANUP_GRACE
+            )
+
+            print(
+                "[INFO] Client failed; allowing server "
+                "shutdown and archive finalization",
+                flush=True,
+            )
+
+            report["server_failure_grace_completed"] = (
+                server.wait(grace)
+            )
+
+            if not report["server_failure_grace_completed"]:
+                server.stop("client_failed")
 
         elif server_name == "dmodem":
             if not server.wait(1):
@@ -455,9 +494,7 @@ def build_plan(config, args):
     )
 
     dial = validate_dial(
-        args.dial
-        if args.dial is not None
-        else server["extension"]
+        dial_number(config, args.server, args.dial)
     )
 
     settings = config.get("testing", {})

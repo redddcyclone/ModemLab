@@ -85,6 +85,29 @@ To enable native logs explicitly during a smoke test:
 Software-to-software call self-tests suppress the answerer's
 native live logs by default to keep the test output readable.
 
+## Physical dial terminator
+
+The USRobotics Sportster profile uses blind dialing (X3)
+and S6=2 to reduce the delay before DTMF transmission.
+This setting is applied after the factory reset and is
+not written to modem NVRAM.
+
+For ATAs that use # to complete digit collection, add
+the following option to the existing [testing] section
+of the local configuration:
+
+    dial_suffix = "#"
+
+The default is an empty suffix. SIP extensions remain
+unchanged. Explicit --dial values are used verbatim.
+
+When either peer of an automated call fails, the
+supervisor allows a bounded cleanup interval for the
+other peer to finish diagnostics and archive its results
+before sending an interrupt.
+
+A failed call remains a failed call.
+
 ## Packet captures
 
 Normal calls include a classic PCAP file captured by tcpdump,
