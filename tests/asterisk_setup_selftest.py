@@ -624,5 +624,171 @@ class NativeAsteriskTests(unittest.TestCase):
                 native.verify_tree(prefix)
 
 
+class NativeLifecycleTests(unittest.TestCase):
+
+    def test_native_private_instance(self):
+        import asterisk_native_service as service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+
+            directory = base / "generated"
+            directory.mkdir()
+
+            for name in service.CONFIG_FILES:
+                (directory / name).write_text(
+                    "; test configuration\n"
+                )
+
+            with patch.object(
+                service, "BASE", base
+            ), patch.object(
+                service, "PREFIX", base / "prefix"
+            ):
+                instance = service.create_instance(directory)
+
+            config = instance / "etc/asterisk.conf"
+            text = config.read_text()
+
+            self.assertIn(
+                f"astrundir => {instance}/run",
+                text,
+            )
+
+            self.assertIn(
+                f"astdbdir => {instance}/db",
+                text,
+            )
+
+            self.assertIn(
+                f"astetcdir => {instance}/etc",
+                text,
+            )
+
+            self.assertEqual(
+                instance.stat().st_mode & 0o777,
+                0o700,
+            )
+
+            for path in (instance / "etc").iterdir():
+                self.assertEqual(
+                    path.stat().st_mode & 0o777,
+                    0o600,
+                )
+
+    def test_native_real_process_identity(self):
+        import os
+        import asterisk_native_service as service
+
+        identity = service.process_identity(os.getpid())
+
+        self.assertEqual(identity["pid"], os.getpid())
+        self.assertTrue(identity["starttime"])
+        self.assertTrue(identity["boot_id"])
+
+        with self.assertRaises(ValueError):
+            service.process_identity(1)
+
+    def test_native_stale_state(self):
+        import asterisk_native_service as service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+
+            with patch.object(
+                service, "BASE", base
+            ), patch.object(
+                service, "process_identity",
+                return_value=None,
+            ):
+                record = {
+                    "instance": str(base / "pbx-test"),
+                    "process": {"pid": 12345},
+                }
+
+                service.publish_state(record)
+
+                self.assertIsNone(
+                    service.active_state()
+                )
+
+                self.assertTrue(
+                    service.state_path().exists()
+                )
+
+    def test_native_state_no_overwrite(self):
+        import asterisk_native_service as service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            with patch.object(
+                service, "BASE", Path(tmp)
+            ):
+                service.publish_state({"original": True})
+
+                with self.assertRaises(FileExistsError):
+                    service.publish_state({"original": False})
+
+                self.assertEqual(
+                    json.loads(
+                        service.state_path().read_text()
+                    ),
+                    {"original": True},
+                )
+
+    def test_native_root_restrictions(self):
+        import asterisk_native_service as service
+
+        with patch.object(
+            service.os, "geteuid", return_value=0
+        ):
+            with self.assertRaises(RuntimeError):
+                service.check_privileges(
+                    {"bind": "127.0.0.1"}, False
+                )
+
+            service.check_privileges(
+                {"bind": "127.0.0.1"}, True
+            )
+
+            with self.assertRaises(RuntimeError):
+                service.check_privileges(
+                    {"bind": "0.0.0.0"}, True
+                )
+
+    def test_native_stop_only_private_cli(self):
+        import asterisk_native_service as service
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+
+            record = {
+                "instance": str(base / "pbx-test"),
+                "process": {"pid": 12345},
+            }
+
+            with patch.object(
+                service, "BASE", base
+            ), patch.object(
+                service, "active_state",
+                return_value=record,
+            ), patch.object(
+                service, "cli"
+            ) as cli, patch.object(
+                service, "process_identity",
+                return_value=None,
+            ):
+                service.publish_state(record)
+                service.stop()
+
+                cli.assert_called_once_with(
+                    base / "pbx-test",
+                    "core stop now",
+                )
+
+                self.assertFalse(
+                    service.state_path().exists()
+                )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

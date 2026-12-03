@@ -1383,3 +1383,46 @@ independent of the chosen installation method.
 
 Native service lifecycle and live SIP validation
 are separate from native compilation.
+
+
+### Native Asterisk lifecycle
+
+After compiling and installing the native Asterisk:
+
+    mkdir -p runtime
+    ./lab asterisk dedicated ./runtime/pbx
+    ./lab asterisk native start ./runtime/pbx
+    ./lab asterisk native status
+    ./lab asterisk native stop
+
+The native installation and configuration commands
+do not require Docker or systemd.
+
+Run the native PBX under an unprivileged Linux account.
+
+Non-loopback SIP bindings require explicit --allow-lan
+on the start command. Restrict access to trusted peers
+before enabling them.
+
+Root execution is refused by default. The explicit
+--allow-root option is limited to loopback testing.
+
+The instance has separate configuration, control socket,
+database, spool and log directories.
+
+No global Asterisk CLI socket or service is used.
+
+The native supervisor tracks the executable, PID,
+process start time and Linux boot ID.
+
+Instance files are retained after shutdown for
+diagnosis. They may contain private ATA credentials.
+Do not include these directories in diagnostic archives.
+
+The original generated configuration is retained.
+Regenerate or edit it separately before starting
+a new instance.
+
+Automatic startup at boot is not configured.
+An administrator may manage the native instance
+separately using their preferred service manager.

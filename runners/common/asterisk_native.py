@@ -548,7 +548,16 @@ def install():
 
 
 def main(argv=None):
-    parser = argparse.ArgumentParser(description=__doc__)
+    argv = sys.argv[1:] if argv is None else argv
+
+    if argv and argv[0] in ("start", "status", "stop"):
+        from asterisk_native_service import main as service_main
+        return service_main(argv)
+
+    parser = argparse.ArgumentParser(
+        description=__doc__,
+        epilog="Lifecycle commands: start DIRECTORY, status, stop",
+    )
 
     parser.add_argument(
         "action",

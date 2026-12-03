@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.22.0-dev"
+VERSION="0.22.1-dev"
 
 find_python() {
     local CANDIDATE
@@ -93,6 +93,9 @@ Usage:
   ./lab asterisk native build
   ./lab asterisk native install
   ./lab asterisk native verify
+  ./lab asterisk native start DIRECTORY [OPTIONS]
+  ./lab asterisk native status
+  ./lab asterisk native stop
   ./lab asterisk container build
   ./lab asterisk container start DIRECTORY [OPTIONS]
   ./lab asterisk container status [--name NAME]
