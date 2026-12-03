@@ -1254,3 +1254,33 @@ logs and registration state are not persistent.
 
 The stop command only manages containers carrying
 the ModemLab Asterisk role label.
+
+
+### Automated Windows bridge installation
+
+For managed RFC2217 access from WSL with working
+Windows interoperability:
+
+    ./lab serial windows-install --port courier=COM3:7000
+
+Use the real modem names, COM devices and TCP ports.
+The corresponding Linux serial URLs and baudrates
+must match the selected Windows mapping.
+
+For an existing managed installation:
+
+    ./lab serial windows-install
+
+This prepares a fresh Windows kit, reuses the existing
+serial mapping and activates the new kit after its
+native Python environment has been validated.
+
+The previous kit is retained. Native Windows Python
+3.9 or newer must already be installed.
+
+Validate the installed bridge without opening a
+physical serial port:
+
+    ./lab serial lease-test
+
+See windows/README.md for details.

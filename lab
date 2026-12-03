@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.20.2-dev"
+VERSION="0.21.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -121,6 +121,8 @@ Usage:
   ./lab serial lease-test
   ./lab serial map [MAP_FILE]
   ./lab serial kit DESTINATION
+  ./lab serial windows-install [--map FILE | --port NAME=COM:TCP ...]
+  ./lab selftest windows-setup
   ./lab selftest windows-map
   ./lab selftest binmodem-echo
   ./lab selftest error-control
@@ -328,6 +330,14 @@ main() {
 
         selftest)
             case "${2:-}" in
+                windows-setup)
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/windows_setup_selftest.py"
+                    ;;
+
                 asterisk)
                     local PYTHON
                     PYTHON="$(find_python)" || return 1
@@ -536,6 +546,15 @@ main() {
 
         serial)
             case "${2:-}" in
+                windows-install)
+                    shift 2
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/runners/common/windows_setup.py" "$@"
+                    ;;
+
                 lease-test)
                     local PYTHON
 

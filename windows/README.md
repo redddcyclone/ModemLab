@@ -256,3 +256,51 @@ Test the lifecycle without physical serial hardware:
 This exercises native Windows Python, a simulated
 serial port, RFC2217 binary transfer, EOF shutdown
 and heartbeat expiration.
+
+
+## Automated managed installation from WSL
+
+Native Windows Python 3.9+ and working WSL
+interoperability are required. The installer does
+not install the base Python interpreter.
+
+For a first installation, specify the actual mappings:
+
+    ./lab serial windows-install --port courier=COM3:7000 --port sportster=COM4:7001
+
+Alternatively, supply a validated JSON mapping:
+
+    ./lab serial windows-install --map PATH_TO_MAP
+
+The Linux TOML must already contain matching RFC2217
+URLs and baudrates. Any mismatch stops installation
+before creating a new kit.
+
+An existing managed installation can be refreshed:
+
+    ./lab serial windows-install
+
+The installer discovers Windows LocalAppData,
+exports a new versioned kit, creates a native
+Windows virtual environment and installs the
+project requirements.
+
+The local managed bridge pointer is replaced only
+after validation. Existing kits are retained.
+
+The installation validates native Windows Python,
+PySerial, serial enumeration and the local map.
+It does not open a COM device.
+
+Test actual WSL-to-Windows loopback connectivity
+and bridge cleanup separately:
+
+    ./lab serial lease-test
+
+Automatic management requires working IPv4 loopback
+connectivity between WSL and Windows. Mirrored
+networking is the expected configuration.
+
+Firewall, WSL networking, USB drivers, modem
+identification and physical connections remain
+under operator control.

@@ -19,6 +19,7 @@ def checkpoint():
         [lab, "selftest", "host"],
         [lab, "selftest", "deps"],
         [lab, "selftest", "asterisk"],
+        [lab, "selftest", "windows-setup"],
         [lab, "deps", "check", "all"],
     ]
 
@@ -74,6 +75,7 @@ def requires_bundle(command):
         [lab, "selftest", "host"],
         [lab, "selftest", "deps"],
         [lab, "selftest", "asterisk"],
+        [lab, "selftest", "windows-setup"],
         [lab, "deps", "check", "all"],
     )
 
