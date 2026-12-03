@@ -1170,3 +1170,40 @@ Review the generated INSTALL.txt for integration steps.
 
 Physical calls and live Asterisk parsing remain separate
 validation stages.
+
+
+### Dedicated Asterisk configuration
+
+Generate a dedicated loopback-only configuration:
+
+    ./lab asterisk dedicated ./generated-pbx
+
+Generate a dedicated PBX with two authenticated ATA accounts:
+
+    ./lab asterisk dedicated ./generated-pbx --bind 0.0.0.0 --ata 101 --ata 102
+
+The second example explicitly enables listening on all
+IPv4 interfaces. Restrict SIP and RTP access to trusted
+networks before deployment.
+
+ATA account numbers are configurable and cannot collide
+with software modem extensions.
+
+Each account uses an independently generated random
+password. Credentials are stored in private output
+files, not in the generated manifest or command output.
+
+The output directory and files have restricted permissions.
+Do not commit the generated configuration to version control
+or include private configuration in diagnostic archives.
+
+Generating a new configuration creates new ATA passwords.
+
+The default RTP range is UDP 12000-12100 and can be
+overridden using --rtp-start and --rtp-end.
+
+Dedicated configuration generation does not install,
+start, reload or replace any system Asterisk instance.
+
+Integration with an existing PBX remains available
+through the asterisk render command.

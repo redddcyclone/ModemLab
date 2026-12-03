@@ -3,7 +3,9 @@
 import argparse
 import ipaddress
 import json
+import os
 import re
+import secrets
 import sys
 from pathlib import Path
 
@@ -109,7 +111,6 @@ def render(config, transport, host=None):
         "",
         f"[{DENY_CONTEXT}]",
         "exten => s,1,Hangup()",
-        "exten => _.,1,Hangup()",
         "",
         f"[{ROUTE_CONTEXT}]",
     ]
@@ -239,6 +240,270 @@ def render(config, transport, host=None):
     }
 
 
+
+def render_dedicated(
+    config,
+    bind="127.0.0.1",
+    host=None,
+    atas=(),
+    rtp_start=12000,
+    rtp_end=12100,
+):
+    """Generate a complete dedicated PBX configuration set."""
+
+    address = ipaddress.IPv4Address(bind)
+
+    if (
+        address.is_multicast
+        or address.is_reserved
+        or address.is_link_local
+    ):
+        raise ValueError(
+            f"Invalid SIP bind address: {address}"
+        )
+
+    start = port_number(rtp_start)
+    end = port_number(rtp_end)
+
+    if (
+        start < 1024
+        or start % 2
+        or end % 2
+        or end - start < 32
+    ):
+        raise ValueError(
+            "Invalid RTP range: use even boundaries "
+            "and a range of at least 32 ports"
+        )
+
+    transport = "modemlab-udp"
+    files = render(config, transport, host)
+
+    manifest = json.loads(files["manifest.json"])
+    pbx_port = port_number(config["asterisk"]["port"])
+
+    if start <= pbx_port <= end:
+        raise ValueError("RTP range overlaps PBX SIP port")
+
+    for route in manifest["routes"]:
+        local = ipaddress.IPv4Address(
+            route["host"]
+        ).is_loopback
+
+        if (
+            local
+            and not address.is_loopback
+            and not address.is_unspecified
+        ):
+            raise ValueError(
+                "Loopback modem contacts require a loopback "
+                "or wildcard PBX bind address"
+            )
+
+        if local and start <= route["sip_port"] <= end:
+            raise ValueError(
+                "RTP range overlaps modem SIP port"
+            )
+
+    used = {
+        route["extension"]
+        for route in manifest["routes"]
+    }
+
+    accounts = []
+    credentials = []
+    ata_lines = [
+        "; Private ATA registration accounts.",
+        "",
+    ]
+
+    for extension in atas:
+        if (
+            not isinstance(extension, str)
+            or not re.fullmatch(r"[0-9]{1,20}", extension)
+        ):
+            raise ValueError(
+                f"Invalid ATA extension: {extension!r}"
+            )
+
+        if extension in used:
+            raise ValueError(
+                f"Duplicate extension: {extension}"
+            )
+
+        used.add(extension)
+
+        password = secrets.token_hex(24)
+        auth = f"modemlab-ata-{extension}-auth"
+
+        ata_lines.extend([
+            f"[{extension}]",
+            "type=endpoint",
+            f"transport={transport}",
+            f"context={manifest['access_context']}",
+            f"auth={auth}",
+            f"aors={extension}",
+            "disallow=all",
+            "allow=ulaw",
+            "direct_media=no",
+            "timers=no",
+            "fax_detect=no",
+            "t38_udptl=no",
+            "dtmf_mode=inband",
+            "allow_transfer=no",
+            "force_rport=yes",
+            "rewrite_contact=yes",
+            "rtp_symmetric=yes",
+            "",
+            f"[{auth}]",
+            "type=auth",
+            "auth_type=userpass",
+            f"username={extension}",
+            f"password={password}",
+            "",
+            f"[{extension}]",
+            "type=aor",
+            "max_contacts=1",
+            "remove_existing=yes",
+            "qualify_frequency=0",
+            "",
+        ])
+
+        credentials.extend([
+            f"ATA account: {extension}",
+            f"Username: {extension}",
+            f"Password: {password}",
+            f"SIP port: {pbx_port}",
+            "",
+        ])
+
+        accounts.append({
+            "extension": extension,
+            "authentication": "digest",
+        })
+
+    files["pjsip.conf"] = "\n".join([
+        "; Dedicated ModemLab PBX",
+        f"[{transport}]",
+        "type=transport",
+        "protocol=udp",
+        f"bind={address}:{pbx_port}",
+        "",
+        '#include "pjsip-modemlab.conf"',
+        '#include "pjsip-atas.conf"',
+        "",
+    ])
+
+    files["pjsip-atas.conf"] = (
+        "\n".join(ata_lines) + "\n"
+    )
+
+    files["extensions.conf"] = "\n".join([
+        "[general]",
+        "static=yes",
+        "writeprotect=yes",
+        "clearglobalvars=yes",
+        "",
+        '#include "extensions-modemlab.conf"',
+        "",
+        f"[{manifest['access_context']}]",
+        f"include => {ROUTE_CONTEXT}",
+        "",
+    ])
+
+    files["rtp.conf"] = "\n".join([
+        "[general]",
+        f"rtpstart={start}",
+        f"rtpend={end}",
+        "",
+    ])
+
+    files["manager.conf"] = (
+        "[general]\nenabled=no\n"
+    )
+
+    files["http.conf"] = (
+        "[general]\nenabled=no\n"
+    )
+
+    files["logger.conf"] = (
+        "[logfiles]\n"
+        "console => notice,warning,error,verbose\n"
+    )
+
+    files["modules.conf"] = "\n".join([
+        "[modules]",
+        "autoload=yes",
+        "noload=chan_sip.so",
+        "noload=chan_iax2.so",
+        "noload=chan_mgcp.so",
+        "noload=chan_skinny.so",
+        "noload=chan_unistim.so",
+        "noload=chan_console.so",
+        "noload=chan_dahdi.so",
+        "noload=pbx_dundi.so",
+        "noload=pbx_ael.so",
+        "noload=app_voicemail_odbc.so",
+        "noload=cdr_pgsql.so",
+        "noload=cel_pgsql.so",
+        "noload=cdr_tds.so",
+        "noload=cel_tds.so",
+        "noload=cdr_radius.so",
+        "noload=cel_radius.so",
+        "noload=cdr_sqlite3_custom.so",
+        "noload=cel_sqlite3_custom.so",
+        "",
+    ])
+
+    if accounts:
+        files["ATA-CREDENTIALS.txt"] = (
+            "\n".join(credentials) + "\n"
+        )
+
+    manifest.update({
+        "dedicated": True,
+        "bind": str(address),
+        "sip_port": pbx_port,
+        "rtp_start": start,
+        "rtp_end": end,
+        "ata_accounts": accounts,
+    })
+
+    files["manifest.json"] = (
+        json.dumps(manifest, indent=2) + "\n"
+    )
+
+    files["INSTALL.txt"] = "\n".join([
+        "Dedicated ModemLab Asterisk configuration",
+        "",
+        "This configuration is for a dedicated PBX.",
+        "Do not overwrite an existing production PBX.",
+        "",
+        f"SIP bind: {address}:{pbx_port}/UDP",
+        f"RTP range: {start}-{end}/UDP",
+        "",
+        "Review the network binding before deployment.",
+        "Restrict SIP and RTP access to trusted networks.",
+        "No firewall or system configuration was changed.",
+        "",
+        "Use a reachable PBX address in each ATA.",
+        "ATA credentials are stored in ATA-CREDENTIALS.txt",
+        "when registration accounts have been requested.",
+        "",
+        "Keep credentials and pjsip-atas.conf private.",
+        "Do not commit generated configuration to Git.",
+        "Regenerating accounts creates new passwords.",
+        "",
+        "ATA accounts can dial configured modem routes.",
+        "No external telephone trunks are configured.",
+        "",
+        "Install and start the PBX separately.",
+        "",
+    ])
+
+    return files
+
+
 def save(destination, files):
     destination = Path(destination).expanduser()
 
@@ -251,11 +516,18 @@ def save(destination, files):
         for name, content in files.items():
             path = destination / name
 
-            with path.open("x", encoding="utf-8") as stream:
-                created.append(path)
-                stream.write(content)
+            fd = os.open(
+                path,
+                os.O_WRONLY | os.O_CREAT | os.O_EXCL,
+                0o600,
+            )
 
-            path.chmod(0o600)
+            created.append(path)
+
+            with os.fdopen(
+                fd, "w", encoding="utf-8"
+            ) as stream:
+                stream.write(content)
 
     except BaseException:
         for path in reversed(created):
@@ -278,14 +550,35 @@ def main():
     generate.add_argument("--transport", required=True)
     generate.add_argument("--modem-host")
 
+    dedicated = commands.add_parser("dedicated")
+    dedicated.add_argument("destination")
+    dedicated.add_argument("--bind", default="127.0.0.1")
+    dedicated.add_argument("--modem-host")
+    dedicated.add_argument("--ata", action="append", default=[])
+    dedicated.add_argument("--rtp-start", type=int, default=12000)
+    dedicated.add_argument("--rtp-end", type=int, default=12100)
+
     args = parser.parse_args()
 
     try:
-        files = render(
-            load_config(),
-            args.transport,
-            args.modem_host,
-        )
+        config = load_config()
+
+        if args.action == "dedicated":
+            files = render_dedicated(
+                config,
+                bind=args.bind,
+                host=args.modem_host,
+                atas=args.ata,
+                rtp_start=args.rtp_start,
+                rtp_end=args.rtp_end,
+            )
+
+        else:
+            files = render(
+                config,
+                args.transport,
+                args.modem_host,
+            )
 
         destination = save(args.destination, files)
 

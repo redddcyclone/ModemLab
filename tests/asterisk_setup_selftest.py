@@ -14,7 +14,7 @@ sys.path.insert(
 )
 
 from configuration import tomllib
-from asterisk_setup import render, save
+from asterisk_setup import render, render_dedicated, save
 from asterisk_setup import ROUTE_CONTEXT, DENY_CONTEXT
 
 
@@ -187,6 +187,199 @@ class AsteriskSetupTests(unittest.TestCase):
             "[interno]",
             files["extensions-modemlab.conf"],
         )
+
+
+    def test_deny_context_without_wildcard(self):
+        files = self.render()
+
+        self.assertNotIn(
+            "exten => _.",
+            files["extensions-modemlab.conf"],
+        )
+
+        self.assertIn(
+            "exten => s,1,Hangup()",
+            files["extensions-modemlab.conf"],
+        )
+
+    def test_dedicated_configuration(self):
+        files = render_dedicated(self.config)
+
+        expected = {
+            "pjsip.conf",
+            "pjsip-modemlab.conf",
+            "pjsip-atas.conf",
+            "extensions.conf",
+            "extensions-modemlab.conf",
+            "rtp.conf",
+            "modules.conf",
+            "manager.conf",
+            "http.conf",
+            "logger.conf",
+            "manifest.json",
+            "INSTALL.txt",
+        }
+
+        self.assertEqual(set(files), expected)
+
+        self.assertIn(
+            "bind=127.0.0.1:5060",
+            files["pjsip.conf"],
+        )
+
+        self.assertIn(
+            'include "pjsip-modemlab.conf"',
+            files["pjsip.conf"],
+        )
+
+        self.assertIn(
+            f"include => {ROUTE_CONTEXT}",
+            files["extensions.conf"],
+        )
+
+        self.assertIn(
+            "enabled=no", files["manager.conf"]
+        )
+
+        self.assertIn(
+            "enabled=no", files["http.conf"]
+        )
+
+    def test_authenticated_ata_accounts(self):
+        files = render_dedicated(
+            self.config,
+            bind="0.0.0.0",
+            atas=["101", "102"],
+        )
+
+        manifest = json.loads(files["manifest.json"])
+
+        self.assertEqual(
+            len(manifest["ata_accounts"]), 2
+        )
+
+        pjsip = files["pjsip-atas.conf"]
+
+        for extension in ("101", "102"):
+            self.assertTrue(
+                f"username={extension}" in pjsip
+            )
+
+            self.assertTrue(
+                f"auth=modemlab-ata-{extension}-auth"
+                in pjsip
+            )
+
+        passwords = [
+            line.split("=", 1)[1]
+            for line in pjsip.splitlines()
+            if line.startswith("password=")
+        ]
+
+        self.assertEqual(len(passwords), 2)
+        self.assertEqual(len(set(passwords)), 2)
+
+        import re
+
+        for password in passwords:
+            self.assertTrue(
+                re.fullmatch(r"[0-9a-f]{48}", password)
+                is not None
+            )
+
+            self.assertTrue(
+                password in files["ATA-CREDENTIALS.txt"]
+            )
+
+            for filename, content in files.items():
+                if filename not in (
+                    "ATA-CREDENTIALS.txt",
+                    "pjsip-atas.conf",
+                ):
+                    self.assertFalse(password in content)
+
+        again = render_dedicated(
+            self.config,
+            atas=["101", "102"],
+        )
+
+        self.assertTrue(
+            files["ATA-CREDENTIALS.txt"]
+            != again["ATA-CREDENTIALS.txt"]
+        )
+
+    def test_ata_extension_collisions(self):
+        for atas in (
+            ["99"],
+            ["101", "101"],
+            ["101\n[bad]"],
+            ["_X."],
+        ):
+            with self.assertRaises(ValueError):
+                render_dedicated(
+                    self.config, atas=atas
+                )
+
+    def test_rtp_range_validation(self):
+        for start, end in (
+            (12001, 12100),
+            (12000, 12010),
+            (100, 200),
+            (12000, 70000),
+            (12100, 12000),
+            (5000, 5100),
+        ):
+            with self.assertRaises(ValueError):
+                render_dedicated(
+                    self.config,
+                    rtp_start=start,
+                    rtp_end=end,
+                )
+
+        files = render_dedicated(
+            self.config,
+            rtp_start=18000,
+            rtp_end=18100,
+        )
+
+        self.assertIn(
+            "rtpstart=18000",
+            files["rtp.conf"],
+        )
+
+    def test_bind_validation(self):
+        for bind in (
+            "224.0.0.1",
+            "169.254.1.1",
+            "192.0.2.20",
+            "::1",
+            "bad",
+        ):
+            with self.assertRaises(ValueError):
+                render_dedicated(
+                    self.config, bind=bind
+                )
+
+    def test_private_output_permissions(self):
+        files = render_dedicated(
+            self.config, atas=["101"]
+        )
+
+        with tempfile.TemporaryDirectory() as tmp:
+            destination = Path(tmp) / "dedicated"
+
+            save(destination, files)
+
+            self.assertEqual(
+                destination.stat().st_mode & 0o777,
+                0o700,
+            )
+
+            for path in destination.iterdir():
+                self.assertEqual(
+                    path.stat().st_mode & 0o777,
+                    0o600,
+                )
 
 
 if __name__ == "__main__":
