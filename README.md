@@ -1069,6 +1069,18 @@ will detect and repair the managed configuration.
 
 The normal call runners never invoke sudo.
 
+D-Modem can run under an ordinary Linux account.
+The runner discovers the actual /dev/pts device
+announced by the daemon instead of requiring the
+privileged /dev/ttyDM symbolic link.
+
+Unprivileged D-Modem startup uses normal scheduling
+and a private runtime directory owned by the caller.
+The PTY must belong to the caller and have mode 0600.
+
+The existing privileged startup path remains supported.
+No setuid binaries or extra device permissions are needed.
+
 Run the environment checks with:
 
     ./lab doctor

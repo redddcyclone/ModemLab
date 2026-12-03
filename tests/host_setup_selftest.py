@@ -474,5 +474,108 @@ class CaptureInterfaceTests(unittest.TestCase):
         )
 
 
+class DModemNativePTYTests(unittest.TestCase):
+
+    def setUp(self):
+        sys.path.insert(
+            0, str(ROOT / "runners/servers")
+        )
+
+        import dmodem
+
+        self.runner = dmodem
+
+    def test_native_pty_discovery(self):
+        import pty
+
+        master, slave = pty.openpty()
+
+        try:
+            device = Path(os.ttyname(slave))
+            os.chmod(device, 0o600)
+
+            with tempfile.TemporaryDirectory() as tmp:
+                log = Path(tmp) / "server.log"
+
+                log.write_text(
+                    "modem `modemlab1234' created. "
+                    f"TTY is `{device}'\n"
+                )
+
+                process = Mock()
+                process.poll.return_value = None
+
+                self.assertEqual(
+                    self.runner.wait_native_pty(
+                        process, log,
+                        "modemlab1234",
+                        timeout=1,
+                    ),
+                    device,
+                )
+
+        finally:
+            os.close(slave)
+            os.close(master)
+
+    def test_native_pty_rejects_other_modem(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "server.log"
+
+            log.write_text(
+                "modem `different' created. "
+                "TTY is `/dev/pts/0'\n"
+            )
+
+            process = Mock()
+            process.poll.return_value = None
+
+            with self.assertRaisesRegex(
+                RuntimeError, "Timeout"
+            ):
+                self.runner.wait_native_pty(
+                    process, log,
+                    "modemlab1234",
+                    timeout=0.1,
+                )
+
+    def test_native_pty_rejects_non_pts_path(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "server.log"
+
+            log.write_text(
+                "modem `modemlab1234' created. "
+                "TTY is `/dev/ttyS0'\n"
+            )
+
+            process = Mock()
+            process.poll.return_value = None
+
+            with self.assertRaisesRegex(
+                RuntimeError, "Timeout"
+            ):
+                self.runner.wait_native_pty(
+                    process, log,
+                    "modemlab1234",
+                    timeout=0.1,
+                )
+
+    def test_native_pty_rejects_exited_process(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            log = Path(tmp) / "server.log"
+
+            process = Mock()
+            process.poll.return_value = 1
+
+            with self.assertRaisesRegex(
+                RuntimeError, "exited"
+            ):
+                self.runner.wait_native_pty(
+                    process, log,
+                    "modemlab1234",
+                    timeout=0.1,
+                )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

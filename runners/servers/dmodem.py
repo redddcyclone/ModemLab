@@ -5,6 +5,8 @@ import json
 import os
 import pwd
 import random
+import re
+import stat
 import shutil
 import signal
 import subprocess
@@ -130,6 +132,66 @@ def wait_device(process, device, timeout=15):
         time.sleep(0.1)
 
     raise RuntimeError("PTY startup timeout")
+
+
+
+def wait_native_pty(process, log, modem_name, timeout=15):
+    """Discover the real PTY announced by dmodemd."""
+
+    pattern = re.compile(
+        r"(?m)^modem `"
+        + re.escape(modem_name)
+        + r"' created\. TTY is `(/dev/pts/[0-9]+)'$"
+    )
+
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+        if process.poll() is not None:
+            raise RuntimeError(
+                "D-Modem exited before announcing its PTY"
+            )
+
+        if log.is_file():
+            text = log.read_text(errors="replace")
+            matches = pattern.findall(text)
+
+            if matches:
+                device = Path(matches[-1])
+
+                try:
+                    info = device.lstat()
+                except FileNotFoundError:
+                    time.sleep(0.05)
+                    continue
+
+                if not stat.S_ISCHR(info.st_mode):
+                    raise RuntimeError(
+                        "Announced PTY is not a character device"
+                    )
+
+                if info.st_uid != os.geteuid():
+                    raise RuntimeError(
+                        "Announced PTY belongs to another user"
+                    )
+
+                if stat.S_IMODE(info.st_mode) != 0o600:
+                    raise RuntimeError(
+                        "Announced PTY does not have private permissions"
+                    )
+
+                if process.poll() is not None:
+                    raise RuntimeError(
+                        "D-Modem exited during PTY discovery"
+                    )
+
+                return device
+
+        time.sleep(0.05)
+
+    raise RuntimeError(
+        "Timeout waiting for native D-Modem PTY"
+    )
 
 
 def udp_available(port):
@@ -258,11 +320,7 @@ def echo_data(port, process, hold, result):
 
 
 def run(args):
-    if os.geteuid() != 0:
-        raise RuntimeError(
-            "This D-Modem runner requires root to "
-            "create its PTY. Run it with sudo."
-        )
+    privileged = os.geteuid() == 0
 
     config = load_config()
 
@@ -306,7 +364,10 @@ def run(args):
 
     # dmodemd drops privileges after startup.
     # Its writable runtime must be accessible to nobody.
-    nobody = pwd.getpwnam("nobody")
+    nobody = (
+        pwd.getpwnam("nobody")
+        if privileged else None
+    )
 
     directory = new_bundle(
         config, f"dmodem-{args.mode}"
@@ -332,7 +393,12 @@ def run(args):
         "mode_requested": args.mode,
         "extension": server["extension"],
         "sip_port": port_number,
-        "pty": str(device),
+        "pty": str(device) if privileged else None,
+        "privileged_startup": privileged,
+        "pty_discovery": (
+            "device_link" if privileged
+            else "native_pty"
+        ),
         "smoke_test": args.smoke,
         "sip_socket_observed": False,
         "at_ready": False,
@@ -358,9 +424,10 @@ def run(args):
             prefix="modemlab-dmodem-"
         ))
 
-        os.chown(
-            work, nobody.pw_uid, nobody.pw_gid
-        )
+        if privileged:
+            os.chown(
+                work, nobody.pw_uid, nobody.pw_gid
+            )
 
         env = os.environ.copy()
 
@@ -405,13 +472,27 @@ def run(args):
             "-d9",
             "--nvram", "none",
             "--perm", "0600",
-            name,
         ]
+
+        if not privileged:
+            # No group change or realtime privileges needed.
+            # The upstream may fail to create its /dev link;
+            # its actual PTY remains usable.
+            command.extend([
+                "--group", "",
+                "--nortpriority",
+            ])
+
+        command.append(name)
 
         print(f"D-Modem: {args.mode}")
         print(f"Revision: {revision[:12]}")
         print(f"SIP UDP: {port_number}")
-        print(f"PTY: {device}", flush=True)
+        print(
+            "Startup: "
+            + ("privileged" if privileged else "unprivileged"),
+            flush=True,
+        )
 
         with (directory / "server.log").open("wb") as log:
             with (directory / "serial.log").open(
@@ -427,7 +508,18 @@ def run(args):
                     start_new_session=True,
                 )
 
-                wait_device(process, device)
+                if privileged:
+                    wait_device(process, device)
+                else:
+                    device = wait_native_pty(
+                        process,
+                        directory / "server.log",
+                        name,
+                    )
+
+                result["pty"] = str(device)
+
+                print(f"PTY: {device}", flush=True)
 
                 port = serial.Serial(
                     str(device),
