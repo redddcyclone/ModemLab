@@ -473,5 +473,156 @@ class AsteriskSetupTests(unittest.TestCase):
                 container_name(value)
 
 
+class NativeAsteriskTests(unittest.TestCase):
+
+    def test_native_checksum_valid(self):
+        import asterisk_native as native
+
+        digest = "a" * 64
+
+        self.assertEqual(
+            native.checksum(
+                digest + "  asterisk.tar.gz\n",
+                "asterisk.tar.gz",
+            ),
+            digest,
+        )
+
+        self.assertEqual(
+            native.checksum(
+                digest.upper() + " *asterisk.tar.gz",
+                "asterisk.tar.gz",
+            ),
+            digest,
+        )
+
+    def test_native_checksum_invalid(self):
+        import asterisk_native as native
+
+        for value in (
+            "",
+            "invalid",
+            "a" * 64 + " wrong.tar.gz",
+            "a" * 64 + "\n" + "b" * 64,
+        ):
+            with self.assertRaises(ValueError):
+                native.checksum(value, "asterisk.tar.gz")
+
+    def test_native_download_integrity(self):
+        import hashlib
+        import asterisk_native as native
+
+        with tempfile.TemporaryDirectory() as tmp:
+            base = Path(tmp)
+            archive = base / "asterisk.tar.gz"
+            checksum = base / "asterisk.sha256"
+
+            archive.write_bytes(b"test archive")
+
+            digest = hashlib.sha256(
+                archive.read_bytes()
+            ).hexdigest()
+
+            checksum.write_text(
+                f"{digest}  {archive.name}\n"
+            )
+
+            self.assertEqual(
+                native.verify_download(archive, checksum),
+                digest,
+            )
+
+            archive.write_bytes(b"corrupted")
+
+            with self.assertRaisesRegex(
+                RuntimeError, "checksum mismatch"
+            ):
+                native.verify_download(archive, checksum)
+
+    def test_native_isolated_configure(self):
+        import asterisk_native as native
+
+        prefix = Path("/tmp/modemlab-native-test")
+
+        arguments = native.configure_arguments(prefix)
+
+        self.assertIn(
+            f"--prefix={prefix}",
+            arguments,
+        )
+
+        self.assertIn(
+            "--with-pjproject-bundled",
+            arguments,
+        )
+
+        self.assertIn(
+            f"--sysconfdir={prefix}/etc",
+            arguments,
+        )
+
+        self.assertIn(
+            f"--localstatedir={prefix}/var",
+            arguments,
+        )
+
+        for value in (
+            "relative",
+            "/tmp/path with spaces",
+            "/tmp/path;command",
+        ):
+            with self.assertRaises(ValueError):
+                native.configure_arguments(value)
+
+    def test_native_existing_installation_protected(self):
+        import asterisk_native as native
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+
+            with patch.object(native, "PREFIX", prefix):
+                with self.assertRaisesRegex(
+                    RuntimeError, "refusing to overwrite"
+                ):
+                    native.install()
+
+    def test_native_required_modules(self):
+        import asterisk_native as native
+
+        with tempfile.TemporaryDirectory() as tmp:
+            prefix = Path(tmp)
+
+            executable = prefix / "sbin/asterisk"
+
+            executable.parent.mkdir()
+            executable.touch()
+            executable.chmod(0o755)
+
+            modules = prefix / "lib/asterisk/modules"
+            modules.mkdir(parents=True)
+
+            for name in native.REQUIRED_MODULES:
+                (modules / name).touch()
+
+            result = subprocess.CompletedProcess(
+                [],
+                0,
+                stdout=f"Asterisk {native.VERSION}\n",
+                stderr="",
+            )
+
+            with patch.object(
+                native.subprocess, "run", return_value=result
+            ):
+                native.verify_tree(prefix)
+
+            (modules / "chan_pjsip.so").unlink()
+
+            with self.assertRaisesRegex(
+                RuntimeError, "Missing Asterisk modules"
+            ):
+                native.verify_tree(prefix)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)

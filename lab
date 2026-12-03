@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.21.2-dev"
+VERSION="0.22.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -89,6 +89,10 @@ Usage:
   ./lab doctor
   ./lab asterisk render DIRECTORY --transport NAME [--modem-host IPv4]
   ./lab asterisk dedicated DIRECTORY [OPTIONS]
+  ./lab asterisk native deps
+  ./lab asterisk native build
+  ./lab asterisk native install
+  ./lab asterisk native verify
   ./lab asterisk container build
   ./lab asterisk container start DIRECTORY [OPTIONS]
   ./lab asterisk container status [--name NAME]

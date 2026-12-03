@@ -540,6 +540,10 @@ def save(destination, files):
 
 
 def main():
+    if sys.argv[1:2] == ["native"]:
+        from asterisk_native import main as native_main
+        return native_main(sys.argv[2:])
+
     if sys.argv[1:2] == ["container"]:
         from asterisk_container import main as container_main
         return container_main(sys.argv[2:])

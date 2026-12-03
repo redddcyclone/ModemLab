@@ -1334,3 +1334,52 @@ physical serial port:
     ./lab serial lease-test
 
 See windows/README.md for details.
+
+
+### Optional native Asterisk installation
+
+Docker is not required.
+
+To compile the reference Asterisk release directly
+from its official source distribution:
+
+    ./lab asterisk native deps
+    ./lab asterisk native build
+    ./lab asterisk native install
+    ./lab asterisk native verify
+
+The reference version is Asterisk 22.12.0 LTS.
+
+The source archive is verified against the SHA-256
+checksum published by the Asterisk download server.
+
+The build uses Asterisk's bundled PJProject.
+
+Installation is staged using DESTDIR and published
+under runtime/asterisk-native/22.12.0/prefix.
+
+The installation does not replace an existing system
+Asterisk, install sample configuration, configure
+systemd or modify the global linker cache.
+
+Existing native installations are never overwritten.
+
+Only the explicit dependency installation command
+requires administrative package-manager privileges.
+
+Build directories are retained for diagnosis.
+
+The project directory must use a simple Linux path
+without whitespace or shell metacharacters.
+
+System repositories remain administrator-owned.
+
+The native verify command checks the executable version
+and the presence of the required SIP, RTP, dialplan and
+codec modules. It does not start the PBX.
+
+The dedicated configuration generator remains
+independent of the chosen installation method.
+
+Native service lifecycle and live SIP validation
+are separate from native compilation.
