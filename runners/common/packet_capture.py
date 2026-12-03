@@ -318,9 +318,19 @@ class PacketCapture:
                         )
 
             if self.path.exists():
-                self.result.update(
-                    inspect_pcap(self.path)
-                )
+                try:
+                    self.result.update(
+                        inspect_pcap(self.path)
+                    )
+
+                except (OSError, ValueError) as exc:
+                    # Preserve the original startup or runtime
+                    # error rather than replacing it with a
+                    # secondary PCAP validation failure.
+                    self.result["validation_error"] = str(exc)
+                    self.result.setdefault("error", str(exc))
+                    self.result["status"] = "failed"
+                    self.result["success"] = False
 
             if self.result["status"] != "failed":
                 self.result["success"] = (
@@ -336,6 +346,20 @@ class PacketCapture:
 
                 if self.result["success"]:
                     self.result["status"] = "ok"
+
+                elif self.result.get("returncode") != 0:
+                    self.result["status"] = "failed"
+                    self.result.setdefault(
+                        "error",
+                        "tcpdump exited with status "
+                        + str(self.result.get("returncode")),
+                    )
+
+                    print(
+                        "[PCAP WARNING] "
+                        + self.result["error"],
+                        flush=True,
+                    )
 
                 elif self.result.get("packets") == 0:
                     self.result["status"] = "empty"
@@ -355,7 +379,8 @@ class PacketCapture:
         except Exception as exc:
             self.result["status"] = "failed"
             self.result["success"] = False
-            self.result["error"] = str(exc)
+            self.result.setdefault("error", str(exc))
+            self.result["cleanup_error"] = str(exc)
 
             print(
                 f"[PCAP WARNING] {exc}",

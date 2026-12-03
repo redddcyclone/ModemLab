@@ -471,7 +471,18 @@ def doctor():
     print(f"Project: {ROOT}")
     print(f"Configuration: {config_path()}")
 
-    load_config()
+    config = load_config()
+
+    capture = PacketCapture(
+        config,
+        ROOT,
+        loopback=True,
+    )
+
+    if not capture.enabled():
+        print("[SKIP] Packet capture disabled")
+        print("[OK] Basic host checks passed")
+        return 0
 
     print(
         "tcpdump: "
@@ -482,16 +493,47 @@ def doctor():
         )
     )
 
+    ready, error = capture_probe()
+
+    if not ready:
+        print(
+            "[WARNING] Optional packet capture unavailable"
+        )
+
+        if error.strip():
+            print(error.strip())
+
+        print(
+            "[INFO] Modem calls remain available "
+            "without packet capture"
+        )
+
+        print(
+            "[INFO] Optional preparation: "
+            "./lab setup --capture"
+        )
+
+        print("[OK] Basic host checks passed")
+        return 0
+
     status = live_selftest()
 
     if status:
         print(
-            "[ERROR] Capture validation failed. "
-            "Run ./lab setup --capture "
-            "or review the diagnostic bundle."
+            "[WARNING] Optional packet capture "
+            "self-test failed"
         )
 
-    return status
+        print(
+            "[INFO] Review the PCAP diagnostic bundle. "
+            "Modem calls remain available."
+        )
+
+    else:
+        print("[OK] Packet capture validated")
+
+    print("[OK] Basic host checks passed")
+    return 0
 
 
 def main():

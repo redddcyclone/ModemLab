@@ -14,7 +14,9 @@ sys.path.insert(
 )
 
 import host_setup
-from packet_capture import find_tcpdump
+from packet_capture import find_tcpdump, PacketCapture
+from unittest.mock import Mock
+import struct
 
 
 class HostSetupTests(unittest.TestCase):
@@ -123,6 +125,286 @@ class HostSetupTests(unittest.TestCase):
                 "/usr/sbin",
                 which.call_args.kwargs["path"],
             )
+
+
+class OptionalCaptureTests(unittest.TestCase):
+
+    def setUp(self):
+        self.environment = patch.dict(os.environ, {})
+        self.environment.start()
+        self.addCleanup(self.environment.stop)
+
+        os.environ.pop("MODEMLAB_PCAP", None)
+
+        self.config = {
+            "capture": {
+                "enabled": True,
+                "rtp": True,
+            },
+        }
+
+    def test_doctor_disabled(self):
+        config = {
+            "capture": {"enabled": False},
+        }
+
+        with patch.object(
+            host_setup, "load_config",
+            return_value=config,
+        ), patch.object(
+            host_setup, "capture_probe"
+        ) as probe, patch.object(
+            host_setup, "live_selftest"
+        ) as live, patch.object(
+            host_setup, "admin"
+        ) as admin:
+
+            self.assertEqual(host_setup.doctor(), 0)
+            probe.assert_not_called()
+            live.assert_not_called()
+            admin.assert_not_called()
+
+    def test_doctor_capture_unavailable(self):
+        for error in (
+            "tcpdump unavailable",
+            "Operation not permitted",
+            "Permission denied",
+            "No such device",
+        ):
+            with self.subTest(error=error):
+                with patch.object(
+                    host_setup, "load_config",
+                    return_value=self.config,
+                ), patch.object(
+                    host_setup, "capture_probe",
+                    return_value=(False, error),
+                ), patch.object(
+                    host_setup, "live_selftest"
+                ) as live, patch.object(
+                    host_setup, "admin"
+                ) as admin:
+
+                    self.assertEqual(
+                        host_setup.doctor(), 0
+                    )
+
+                    live.assert_not_called()
+                    admin.assert_not_called()
+
+    def test_doctor_failed_live_capture(self):
+        with patch.object(
+            host_setup, "load_config",
+            return_value=self.config,
+        ), patch.object(
+            host_setup, "capture_probe",
+            return_value=(True, ""),
+        ), patch.object(
+            host_setup, "live_selftest",
+            return_value=1,
+        ) as live, patch.object(
+            host_setup, "admin"
+        ) as admin:
+
+            self.assertEqual(host_setup.doctor(), 0)
+            live.assert_called_once()
+            admin.assert_not_called()
+
+    def test_doctor_successful_capture(self):
+        with patch.object(
+            host_setup, "load_config",
+            return_value=self.config,
+        ), patch.object(
+            host_setup, "capture_probe",
+            return_value=(True, ""),
+        ), patch.object(
+            host_setup, "live_selftest",
+            return_value=0,
+        ) as live:
+
+            self.assertEqual(host_setup.doctor(), 0)
+            live.assert_called_once()
+
+    def test_doctor_invalid_config_remains_fatal(self):
+        with patch.object(
+            host_setup, "load_config",
+            side_effect=ValueError("Invalid config"),
+        ), patch.object(
+            host_setup, "capture_probe"
+        ) as probe:
+
+            with self.assertRaises(ValueError):
+                host_setup.doctor()
+
+            probe.assert_not_called()
+
+    def test_capture_disabled(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = PacketCapture(
+                {"capture": {"rtp": False}},
+                temporary,
+                loopback=True,
+            )
+
+            with patch(
+                "packet_capture.subprocess.Popen"
+            ) as spawn:
+
+                capture.start()
+                result = capture.stop()
+
+                self.assertEqual(
+                    result["status"], "disabled"
+                )
+
+                spawn.assert_not_called()
+
+    def test_capture_missing_tcpdump(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = PacketCapture(
+                self.config,
+                temporary,
+                loopback=True,
+            )
+
+            with patch(
+                "packet_capture.find_tcpdump",
+                return_value=None,
+            ), patch(
+                "packet_capture.subprocess.Popen"
+            ) as spawn:
+
+                capture.start()
+                result = capture.stop()
+
+                self.assertEqual(
+                    result["status"], "failed"
+                )
+
+                self.assertIn(
+                    "tcpdump unavailable",
+                    result["error"],
+                )
+
+                self.assertFalse(result["success"])
+                spawn.assert_not_called()
+
+    def test_capture_permission_denied(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = PacketCapture(
+                self.config,
+                temporary,
+                loopback=True,
+            )
+
+            with patch(
+                "packet_capture.find_tcpdump",
+                return_value="/usr/sbin/tcpdump",
+            ), patch(
+                "packet_capture.subprocess.Popen",
+                side_effect=PermissionError(
+                    "Permission denied"
+                ),
+            ):
+
+                capture.start()
+                result = capture.stop()
+
+                self.assertEqual(
+                    result["status"], "failed"
+                )
+
+                self.assertIn(
+                    "Permission denied",
+                    result["error"],
+                )
+
+                self.assertIn(
+                    "validation_error", result
+                )
+
+                self.assertFalse(result["success"])
+
+    def test_capture_process_startup_failure(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = PacketCapture(
+                self.config,
+                temporary,
+                loopback=True,
+            )
+
+            process = Mock()
+            process.poll.return_value = 1
+            process.returncode = 1
+
+            def spawn(*args, **kwargs):
+                stream = kwargs["stderr"]
+
+                stream.write(
+                    b"tcpdump: Operation not permitted\n"
+                )
+
+                stream.flush()
+                return process
+
+            with patch(
+                "packet_capture.find_tcpdump",
+                return_value="/usr/sbin/tcpdump",
+            ), patch(
+                "packet_capture.subprocess.Popen",
+                side_effect=spawn,
+            ):
+
+                capture.start()
+                result = capture.stop()
+
+                self.assertEqual(
+                    result["status"], "failed"
+                )
+
+                self.assertIn(
+                    "Operation not permitted",
+                    result["error"],
+                )
+
+                self.assertFalse(result["success"])
+
+    def test_capture_runtime_failure_is_not_empty(self):
+        with tempfile.TemporaryDirectory() as temporary:
+            capture = PacketCapture(
+                self.config,
+                temporary,
+                loopback=True,
+            )
+
+            # Valid PCAP header with zero packets.
+            capture.path.write_bytes(
+                struct.pack(
+                    "<IHHIIII",
+                    0xa1b2c3d4,
+                    2, 4, 0, 0, 65535, 1,
+                )
+            )
+
+            capture.log.write_text(
+                "0 packets captured\n"
+                "0 packets received by filter\n"
+                "0 packets dropped by kernel\n"
+            )
+
+            process = Mock()
+            process.poll.return_value = 1
+            process.returncode = 1
+
+            capture.process = process
+            capture.result["status"] = "running"
+
+            result = capture.stop()
+
+            self.assertEqual(result["status"], "failed")
+            self.assertFalse(result["success"])
+            self.assertEqual(result["packets"], 0)
+            self.assertEqual(result["returncode"], 1)
+            self.assertIn("error", result)
 
 
 if __name__ == "__main__":

@@ -1023,9 +1023,25 @@ Run the environment checks with:
 
     ./lab doctor
 
-This checks the local configuration and performs the
-live loopback PCAP self-test, including packet delivery
-and capture integrity.
+This checks the local configuration and, when packet
+capture is enabled and available, performs the live
+loopback PCAP self-test.
+
+Packet capture is optional and enabled by default.
+Missing tcpdump, insufficient privileges and capture
+failures do not prevent modem calls.
+
+No environment variable or explicit disabling is needed
+to continue without packet capture.
+
+The doctor reports unavailable capture as a warning
+and intentional disabling as a skipped check.
+
+The explicit ./lab selftest pcap command remains strict
+and returns a failure if packet capture is not functional.
+
+Packet capture startup errors are preserved separately
+from subsequent PCAP validation and cleanup errors.
 
 No physical modem, SIP server or ATA is needed for
 this capture self-test.
