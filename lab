@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.18.5-dev"
+VERSION="0.19.0-dev"
 
 find_python() {
     local CANDIDATE
@@ -118,6 +118,9 @@ Usage:
   ./lab selftest binmodem-echo
   ./lab selftest error-control
   ./lab build binmodem-echo
+  ./lab deps check [PROJECT|all]
+  ./lab deps install [PROJECT|all]
+  ./lab selftest deps
   ./lab build all
   ./lab build PROJECT
 
@@ -309,6 +312,15 @@ main() {
 
         selftest)
             case "${2:-}" in
+                deps)
+                    local PYTHON
+
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/build_dependencies_selftest.py"
+                    ;;
+
                 host)
                     local PYTHON
 
@@ -443,8 +455,42 @@ main() {
             python_cli inventory
             ;;
 
+        deps)
+            shift
+            local PYTHON
+
+            PYTHON="$(find_python)" || return 1
+
+            if [ -d "$HOME/.cargo/bin" ]; then
+                export PATH="$PATH:$HOME/.cargo/bin"
+            fi
+
+            "$PYTHON" \
+                "$ROOT/runners/common/build_dependencies.py" \
+                "$@"
+            ;;
+
         build)
             local TARGET="${2:-all}"
+            local PYTHON
+
+            TARGET="${TARGET,,}"
+
+            case "$TARGET" in
+                d-modem)
+                    TARGET="dmodem"
+                    ;;
+            esac
+
+            PYTHON="$(find_python)" || return 1
+
+            if [ -d "$HOME/.cargo/bin" ]; then
+                export PATH="$PATH:$HOME/.cargo/bin"
+            fi
+
+            "$PYTHON" \
+                "$ROOT/runners/common/build_dependencies.py" \
+                check "$TARGET" || return 1
 
             if [ "$TARGET" != "binmodem-echo" ]; then
                 bash "$ROOT/runners/build" "$TARGET" ||

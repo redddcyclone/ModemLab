@@ -34,18 +34,28 @@ build_one() {
         dmodem|D-Modem)
             (
                 cd "$ROOT/D-Modem" || return 1
-                cmake -S . -B build &&
-                cmake --build build --parallel "$JOBS"
+                cmake -S . -B build \
+                    -DDMODEM_DMODEMD=ON \
+                    -DDMODEM_TESTS=OFF \
+                    -DDMODEM_ASTERISK=OFF \
+                    -DDMODEM_APP_DMODEM=OFF \
+                    -DDMODEM_FREESWITCH=OFF \
+                    -DDMODEM_ARI=OFF \
+                    -DDMODEM_EMBED=OFF &&
+                cmake --build build \
+                    --target dmodemd \
+                    --parallel "$JOBS"
             )
             ;;
 
         binmodem|BinModem)
             (
                 cd "$ROOT/BinModem" || return 1
-                if [ -f "$HOME/.cargo/env" ]; then
-                    source "$HOME/.cargo/env"
+                if [ -d "$HOME/.cargo/bin" ]; then
+                    export PATH="$PATH:$HOME/.cargo/bin"
                 fi
-                cargo build --release -p modem --bin modem-sip
+                cargo build --locked --release \
+                    -p modem --bin modem-sip
             )
             ;;
 

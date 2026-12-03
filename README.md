@@ -1052,3 +1052,68 @@ ordinary-user capture permissions are sufficient.
 Automatic upstream build dependency installation,
 Asterisk provisioning and Windows bridge installation
 remain separate preparation stages.
+
+
+## Build prerequisites
+
+Introduced in version 0.19.0-dev.
+
+Inspect build requirements without changing the host:
+
+    ./lab deps check all
+
+Inspect or prepare a single software modem:
+
+    ./lab deps check v90modem
+    ./lab deps install v90modem
+
+The supported component names are v90modem, libv90modem,
+dmodem, binmodem and all.
+
+Component names are case-insensitive. D-Modem and
+d-modem are accepted aliases for dmodem.
+
+The check command does not install packages or initialize
+submodules. Missing prerequisites produce a nonzero
+return status.
+
+The explicit install command can install missing packages
+through DNF, YUM or APT and initialize missing submodules
+at their pinned revisions.
+
+Other distributions can supply the reported dependencies
+through their own package managers.
+
+Existing submodule revisions are not replaced automatically.
+
+The installation command does not enable additional system
+repositories. Some development packages may require an
+administrator to enable the appropriate distribution
+repository.
+
+Existing Rust toolchains are not replaced automatically.
+Rust and Cargo 1.85 are the minimum edition-2024 baseline;
+individual upstream dependencies may require newer versions.
+
+BinModem requires development libraries for ALSA, PulseAudio,
+PipeWire and a loadable libclang even for headless SIP builds.
+
+The v90modem build uses its bundled PJProject and SpanDSP
+sources and builds only the sip_v90_modem target.
+
+D-Modem is configured without unused PBX modules, embedded
+libraries or upstream tests, and builds the dmodemd target.
+
+The BinModem upstream build uses its pinned Cargo lockfile.
+
+The normal build command runs a prerequisite check but
+never installs system packages automatically.
+
+The prerequisite check is not a guarantee of successful
+compilation: toolchain compatibility, transitive dependencies,
+network access and upstream build errors remain subject to
+actual build validation.
+
+Run the dependency management tests without privileges:
+
+    ./lab selftest deps
