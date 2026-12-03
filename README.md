@@ -1081,6 +1081,13 @@ The PTY must belong to the caller and have mode 0600.
 The existing privileged startup path remains supported.
 No setuid binaries or extra device permissions are needed.
 
+The D-Modem runner consumes the complete CRLF delimiter
+of the CONNECT response before entering binary echo mode.
+
+It does not flush the serial receive buffer after CONNECT.
+Any immediately following binary payload is preserved,
+including CR, LF and NUL bytes.
+
 Run the environment checks with:
 
     ./lab doctor

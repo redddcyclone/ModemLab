@@ -54,7 +54,8 @@ def allocate_device():
     raise RuntimeError("No free D-Modem PTY name")
 
 
-def read_line(port, deadline):
+def read_line(port, deadline, *, complete_crlf=False):
+    """Read one AT response without consuming binary DATA."""
     buffer = bytearray()
 
     while time.monotonic() < deadline:
@@ -64,6 +65,11 @@ def read_line(port, deadline):
             continue
 
         if data in (b"\r", b"\n"):
+            # D-Modem emits CRLF. Returning at CR leaves
+            # LF pending in the same PTY used for DATA.
+            if complete_crlf and data == b"\r":
+                continue
+
             if buffer:
                 return buffer.decode(
                     "ascii", errors="replace"
@@ -234,7 +240,8 @@ def stop_process(process):
 
 
 def wait_connection(
-    port, process, seconds, transcript, result=None
+    port, process, seconds, transcript, result=None,
+    *, complete_crlf=False,
 ):
     responses = []
     deadline = time.monotonic() + seconds
@@ -246,6 +253,7 @@ def wait_connection(
         line = read_line(
             port,
             min(deadline, time.monotonic() + 1),
+            complete_crlf=complete_crlf,
         )
 
         if not line:
@@ -594,6 +602,7 @@ def run(args):
                         args.seconds,
                         transcript,
                         result,
+                        complete_crlf=True,
                     )
 
                     result["connected"] = True

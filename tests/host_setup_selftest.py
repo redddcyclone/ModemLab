@@ -577,5 +577,119 @@ class DModemNativePTYTests(unittest.TestCase):
                 )
 
 
+class DModemResponseFramingTests(unittest.TestCase):
+
+    def setUp(self):
+        sys.path.insert(
+            0, str(ROOT / "runners/servers")
+        )
+
+        import dmodem
+
+        self.runner = dmodem
+
+    def test_connect_preserves_first_binary_byte(self):
+        import io
+
+        payloads = (
+            b"\x19\xff\x00",
+            b"\n\x19\xff",
+            b"\r\x19\xff",
+            b"\x00\x19\xff",
+            bytes(range(256)),
+        )
+
+        for payload in payloads:
+            with self.subTest(payload=payload[:8]):
+                source = io.BytesIO(
+                    b"\r\nRING\r\n"
+                    b"\r\nCONNECT 31200\r\n"
+                    + payload
+                )
+
+                port = Mock()
+                port.read.side_effect = source.read
+
+                process = Mock()
+                process.poll.return_value = None
+
+                transcript = io.StringIO()
+
+                line = self.runner.wait_connection(
+                    port,
+                    process,
+                    2,
+                    transcript,
+                    complete_crlf=True,
+                )
+
+                self.assertEqual(
+                    line, "CONNECT 31200"
+                )
+
+                port.write.assert_called_once_with(
+                    b"ATA\r"
+                )
+
+                self.assertEqual(
+                    source.read(), payload
+                )
+
+    def test_fragmented_crlf(self):
+        import time
+
+        # Simulate the CR and LF arriving in separate reads,
+        # with an intervening serial read timeout.
+        wire = [
+            bytes([value])
+            for value in b"\r\nCONNECT 31200\r"
+        ]
+
+        wire.extend([
+            b"",
+            b"",
+            b"\n",
+            b"\x19",
+            b"\xff",
+        ])
+
+        port = Mock()
+        port.read.side_effect = wire
+
+        line = self.runner.read_line(
+            port,
+            time.monotonic() + 2,
+            complete_crlf=True,
+        )
+
+        self.assertEqual(
+            line, "CONNECT 31200"
+        )
+
+        self.assertEqual(port.read(1), b"\x19")
+        self.assertEqual(port.read(1), b"\xff")
+
+    def test_legacy_cr_terminated_reader(self):
+        import io
+        import time
+
+        port = io.BytesIO(
+            b"CONNECT 31200\r\x19\x00"
+        )
+
+        line = self.runner.read_line(
+            port,
+            time.monotonic() + 2,
+        )
+
+        self.assertEqual(
+            line, "CONNECT 31200"
+        )
+
+        self.assertEqual(
+            port.read(), b"\x19\x00"
+        )
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=2)
