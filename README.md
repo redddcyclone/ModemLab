@@ -1069,6 +1069,19 @@ will detect and repair the managed configuration.
 
 The normal call runners never invoke sudo.
 
+The RFC2217 bridge uses a dedicated serial writer.
+One pending serial write may block for up to 30 seconds
+without blocking serial reception or modem-state polling.
+
+Additional TCP input is held by transport backpressure
+until the pending write finishes. Failed or partial
+serial writes are never retried automatically.
+
+Session cleanup cancels pending writes and drops DTR.
+Unconfirmed writer shutdown prevents further sessions.
+
+Run ./lab selftest bridge to validate this behavior.
+
 D-Modem can run under an ordinary Linux account.
 The runner discovers the actual /dev/pts device
 announced by the daemon instead of requiring the

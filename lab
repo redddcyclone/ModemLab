@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="0.22.7-dev"
+VERSION="0.22.8-dev"
 
 find_python() {
     local CANDIDATE
@@ -117,6 +117,7 @@ Usage:
   ./lab selftest roundtrip
   ./lab selftest pcap
   ./lab selftest host
+  ./lab selftest bridge
   ./lab selftest serial
   ./lab selftest call [OPTIONS]
   ./lab server binmodem [MODE] [OPTIONS]
@@ -360,6 +361,14 @@ main() {
 
                     "$PYTHON" \
                         "$ROOT/tests/build_dependencies_selftest.py"
+                    ;;
+
+                bridge)
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+
+                    "$PYTHON" \
+                        "$ROOT/tests/bridge_flow_selftest.py"
                     ;;
 
                 host)

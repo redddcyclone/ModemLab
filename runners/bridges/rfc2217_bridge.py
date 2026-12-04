@@ -5,6 +5,7 @@ import ipaddress
 import logging
 import os
 import select
+import queue
 import socket
 import sys
 import threading
@@ -27,6 +28,92 @@ class Connection:
     def write(self, data):
         with self.lock:
             self.sock.sendall(data)
+
+
+class SerialWriter:
+    """One outstanding serial write, independent of RX."""
+
+    def __init__(self, port, counts):
+        self.port = port
+        self.counts = counts
+        self.pending = queue.Queue(maxsize=1)
+        self.busy = threading.Event()
+        self.stopping = threading.Event()
+        self.error = None
+
+        self.thread = threading.Thread(
+            target=self.run,
+            name="serial-writer",
+            daemon=True,
+        )
+
+        self.thread.start()
+
+    def submit(self, payload):
+        if self.error is not None:
+            raise RuntimeError(
+                "Serial writer failed"
+            ) from self.error
+
+        if self.busy.is_set():
+            raise RuntimeError(
+                "Serial writer already busy"
+            )
+
+        self.busy.set()
+        self.pending.put_nowait(payload)
+
+    def run(self):
+        while not self.stopping.is_set():
+            try:
+                payload = self.pending.get(
+                    timeout=0.1
+                )
+            except queue.Empty:
+                continue
+
+            try:
+                if self.stopping.is_set():
+                    return
+
+                written = self.port.write(payload)
+
+                self.counts[
+                    "network_to_serial"
+                ] += written
+
+                if written != len(payload):
+                    raise RuntimeError(
+                        "Incomplete serial write"
+                    )
+
+            except Exception as exc:
+                self.error = exc
+                return
+
+            finally:
+                self.busy.clear()
+
+    def close(self):
+        self.stopping.set()
+
+        if self.busy.is_set():
+            cancel = getattr(
+                self.port, "cancel_write", None
+            )
+
+            if cancel is not None:
+                try:
+                    cancel()
+                except Exception as exc:
+                    LOG.warning(
+                        "Serial write cancellation: %s",
+                        exc,
+                    )
+
+        self.thread.join(timeout=3)
+
+        return not self.thread.is_alive()
 
 
 class Lease:
@@ -80,7 +167,7 @@ def open_serial(args):
         "parity": serial.PARITY_NONE,
         "stopbits": serial.STOPBITS_ONE,
         "timeout": 0,
-        "write_timeout": 2,
+        "write_timeout": 30,
         "rtscts": False,
         "xonxoff": False,
         "dsrdtr": False,
@@ -133,6 +220,7 @@ def reject_waiting_clients(listener):
 
 def session(listener, sock, peer, args):
     port = None
+    writer = None
 
     counts = {
         "network_to_serial": 0,
@@ -171,11 +259,29 @@ def session(listener, sock, peer, args):
             LOG.getChild("protocol"),
         )
 
+        writer = SerialWriter(port, counts)
+
         next_status = time.monotonic()
 
         while not stopping(args):
+            if writer.error is not None:
+                raise RuntimeError(
+                    f"Serial writer failed: {writer.error}"
+                ) from writer.error
+
+            # Do not accept more TCP payload while a write
+            # is pending. TCP supplies bounded backpressure,
+            # while serial RX and modem-state updates continue.
+            #
+            # Keep RFC2217 control operations serialized
+            # relative to the preceding serial write.
+            readers = [listener]
+
+            if not writer.busy.is_set():
+                readers.append(sock)
+
             readable, _, _ = select.select(
-                [sock, listener], [], [], 0.01
+                readers, [], [], 0.01
             )
 
             if listener in readable:
@@ -194,14 +300,7 @@ def session(listener, sock, peer, args):
                 )
 
                 if payload:
-                    written = port.write(payload)
-
-                    counts["network_to_serial"] += written
-
-                    if written != len(payload):
-                        raise RuntimeError(
-                            "Incomplete serial write"
-                        )
+                    writer.submit(payload)
 
             waiting = port.in_waiting
 
@@ -236,6 +335,10 @@ def session(listener, sock, peer, args):
         )
 
     finally:
+        writer_stopped = (
+            writer is None or writer.close()
+        )
+
         if port is not None:
             try:
                 # Drop DTR on disconnect so a modem configured
@@ -254,6 +357,13 @@ def session(listener, sock, peer, args):
             counts["network_to_serial"],
             counts["serial_to_network"],
         )
+
+        if not writer_stopped:
+            # Never reuse the COM port if the preceding
+            # writer did not acknowledge cancellation.
+            raise RuntimeError(
+                "Serial writer shutdown unconfirmed"
+            )
 
 
 def serve(args):
