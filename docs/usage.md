@@ -1,0 +1,267 @@
+# Usage
+
+[Back to ModemLab](../README.md)
+
+## Command overview
+
+| Command | Purpose |
+| --- | --- |
+| ./lab setup | Prepare Python environment |
+| ./lab doctor | Inspect host readiness |
+| ./lab status | Inspect revisions and builds |
+| ./lab config check | Validate configuration |
+| ./lab inventory | Collect inventory |
+| ./lab profile MODEM | Inspect resolved AT profile |
+| ./lab serial probe MODEM | Test serial communication |
+| ./lab run MODEM SERVER | Automate a complete call |
+| ./lab run manual SERVER | Serve an external client |
+| ./lab client MODEM SERVER | Run the physical client separately |
+| ./lab server SERVER MODE | Run a software modem separately |
+| ./lab batch --suite | Run software checkpoint |
+
+Use ./lab help and the relevant command's --help for details.
+
+## Automated calls
+
+    ./lab run courier dmodem --mode v90 --size 64K
+
+The orchestrator starts the server, initializes the physical
+modem, dials the configured route, transfers binary data,
+hangs up and collects results.
+
+## Benchmark parameters
+
+| Option | Meaning |
+| --- | --- |
+| --mode | Requested server modulation |
+| --client-mode | Physical modem mode; default auto |
+| --error-control | auto, raw or lapm |
+| --size | Payload bytes per direction |
+| --rate | Offered payload rate in bits/s |
+| --window | Maximum outstanding payload bytes |
+| --seed | Deterministic payload generator seed |
+| --timeout | Data-transfer timeout in seconds |
+| --handshake-timeout | Connection timeout in seconds |
+| --startup-timeout | Server readiness timeout |
+| --idle-timeout | Inactivity timeout |
+| --repeat | Independent call count |
+| --delay | Delay between calls |
+| --dial | Explicit physical dial string |
+
+Size suffixes are binary. 64K means 65,536 bytes.
+4M means 4,194,304 bytes.
+
+Rate suffixes are decimal. 16K means 16,000 bit/s.
+A rate of zero means unlimited offered payload rate.
+
+The rate limiter does not set the negotiated carrier speed.
+
+## Modulation selection
+
+Server and physical client modes are independent.
+
+    ./lab run agere dmodem --mode v90 --client-mode v90
+
+Requested modulation does not necessarily prohibit fallback.
+
+The supplied USRobotics profiles currently use automatic
+modulation selection. Explicit modes require appropriate
+manufacturer-specific AT commands.
+
+## Error control
+
+    ./lab run courier dmodem --error-control lapm
+    ./lab run courier dmodem --error-control raw
+
+- auto: permit normal error-control negotiation.
+- lapm: require verified LAPM operation.
+- raw: require asynchronous operation without error control.
+
+Requested, applied and observed policies are tracked separately.
+
+Explicit RAW is not available with the current libv90modem
+integration.
+
+Unexpected RAW bytes and corrupted payload remain test failures.
+
+Automated BinModem RAW calls configure both endpoints.
+
+Manual BinModem RAW operation requires an operator assertion:
+
+    ./lab run manual binmodem --mode v34 --error-control raw --peer-raw
+
+Configure the external caller for RAW before making that assertion.
+
+## Repetition
+
+    ./lab run courier dmodem --size 64K --repeat 3 --delay 10
+
+Each call produces its own diagnostic archive.
+
+A series archive contains results and nested call artifacts.
+
+Failed negotiation does not necessarily stop a series.
+
+Unconfirmed carrier loss, forced cleanup, missing artifacts
+or uncertain physical teardown may stop further calls.
+
+Resolve those conditions before dialing again.
+
+## Endurance
+
+    ./lab run courier dmodem --mode v90 --error-control lapm --size 4M --window 4096 --timeout 3600 --idle-timeout 120
+
+At 28 kbit/s useful throughput per direction, the transfer
+takes approximately 20 minutes.
+
+The same payload is echoed back. This is a bidirectional echo
+benchmark, not two independent data streams.
+
+Allow sufficient disk space for verbose DSP logs, audio
+recordings and captures.
+
+## Manual operation
+
+    ./lab run manual libv90modem --mode v90
+    ./lab run manual dmodem --mode v90 --wait 300 --timeout 60
+
+Manual mode does not open a physical serial interface.
+
+The external client is responsible for dialing and testing
+the connection.
+
+Manual server success is not an independently verified
+automated binary roundtrip.
+
+Standalone BinModem echo server:
+
+    ./lab server binmodem v90 --echo
+
+Without --echo, the runner uses the upstream SIP executable.
+
+Use Ctrl+C to request interruption. Interrupted calls are
+not successful benchmarks.
+
+## Hardware profiles
+
+Profiles are stored under config/profiles/.
+
+    ./lab profile courier
+    ./lab profile agere --mode v90 --error-control lapm
+
+The supplied physical modem profiles restore active factory
+settings before applying initialization commands.
+
+They do not permanently save those settings to NVRAM.
+
+Local configuration can override reset, initialization,
+mode and diagnostic commands.
+
+An empty reset_commands array disables the factory baseline.
+
+Ensure physical DIP switches permit normal DTR and DCD control.
+
+The Sportster uses S6=2 to reduce its blind-dial delay.
+
+For ATAs requiring a dial terminator, add the following
+option to the existing testing section:
+
+    dial_suffix = "#"
+
+The default is an empty suffix.
+
+Explicit --dial values are used verbatim.
+
+## Diagnostics
+
+| Profile | Default post-call queries |
+| --- | --- |
+| usr-courier | ATI6, ATI11 |
+| usr-sportster | ATI6, ATI11 |
+| agere | ATI11 |
+| generic | None |
+
+Post-call queries require appropriate carrier and command-mode
+conditions.
+
+Supported ATI11 pagination is handled automatically.
+
+Diagnostic collection status is independent of data integrity.
+
+After a failed handshake, modem reports may describe a previous
+successful call rather than the attempted connection.
+
+Optional Agere online diagnostics:
+
+    ./lab run agere dmodem --online-diagnostics
+
+This opt-in feature remains provisional.
+
+## Live logs
+
+Native logs are displayed during normal calls.
+
+Suppress console forwarding:
+
+    MODEMLAB_LIVE_LOG=0 ./lab run courier dmodem
+
+The D-Modem console filter suppresses repetitive sample and
+symbol-level messages while retaining the complete raw log.
+
+Restore unfiltered console output:
+
+    MODEMLAB_DMODEM_RAW_LOG=1 ./lab run courier dmodem
+
+The libv90modem bridge reports negotiation phases, V.8 menus,
+line statistics, error-control state and disconnect information
+through its upstream public API.
+
+## Interpreting results
+
+CONNECT alone is not proof of a successful data connection.
+
+Automated success requires verified payload integrity,
+successful server completion and confirmed teardown.
+
+Requested error-control policies must also be satisfied.
+
+Review client and server results independently to distinguish
+training failures, corruption, protocol mismatches and
+infrastructure errors.
+
+Optional diagnostic and packet capture failures are reported
+separately.
+
+Measured useful throughput differs from negotiated carrier rate.
+
+## Artifacts
+
+Archives are stored under artifacts/ by default.
+
+MODEMLAB_ARTIFACT_DIR overrides the output location.
+
+Archive validation occurs before source deletion.
+Failed validation retains source files.
+
+Captures using the any interface may observe the same UDP
+datagram on multiple interfaces.
+
+Account for duplicate observations when calculating RTP
+packet loss, particularly under WSL mirrored networking.
+
+## Batch validation
+
+    ./lab batch --name checkpoint --suite
+    ./lab selftest bridge
+
+The general checkpoint includes strict PCAP validation.
+
+Managed Windows lifecycle test:
+
+    ./lab serial lease-test
+
+Consolidate a custom command and its generated artifacts:
+
+    ./lab batch --name experiment -- ./lab run courier dmodem --repeat 3
+
+Review [security precautions](security.md) before sharing archives.

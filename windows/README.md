@@ -41,8 +41,6 @@ serial device paths through the same modem serial setting.
 
 ## Unified Windows serial mapping
 
-Introduced in version 0.16.0-dev.
-
 This launcher is the recommended way to manage multiple
 Windows-hosted serial modems. The direct bridge
 commands documented above remain available.
@@ -193,13 +191,11 @@ inside the project, the path may be omitted:
 This is a configuration comparison, not a network
 reachability or physical modem test.
 
-Physical serial and modem control signal validation
-will be performed during hardware homologation.
+Physical serial and modem control signal operation
+must be verified on each actual installation.
 
 
 ## On-demand bridges from WSL
-
-Introduced in version 0.18.2-dev.
 
 For WSL mirrored networking, the Linux CLI can start
 the required native Windows RFC2217 bridge automatically.
