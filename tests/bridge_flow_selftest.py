@@ -210,6 +210,71 @@ class BridgeFlowTests(unittest.TestCase):
         self.assertFalse(port.dtr)
         self.assertTrue(port.closed)
 
+    def test_cleanup_failures_are_not_silenced(self):
+        cases = (
+            None,
+            "writer_timeout",
+            "writer_exception",
+            "dtr_exception",
+            "close_exception",
+            "multiple_failures",
+        )
+
+        for failure in cases:
+            with self.subTest(failure=failure):
+                operations = []
+
+                class Writer:
+                    def close(self):
+                        operations.append("writer")
+
+                        if failure == "writer_exception":
+                            raise RuntimeError("writer failed")
+
+                        return failure != "writer_timeout"
+
+                class Port:
+                    @property
+                    def dtr(self):
+                        return True
+
+                    @dtr.setter
+                    def dtr(self, value):
+                        operations.append("dtr")
+                        assert value is False
+
+                        if failure in (
+                            "dtr_exception",
+                            "multiple_failures",
+                        ):
+                            raise OSError("DTR failed")
+
+                    def close(self):
+                        operations.append("close")
+
+                        if failure in (
+                            "close_exception",
+                            "multiple_failures",
+                        ):
+                            raise OSError("close failed")
+
+                if failure is None:
+                    bridge.close_session(Port(), Writer())
+
+                else:
+                    with self.assertRaisesRegex(
+                        RuntimeError,
+                        "Serial session cleanup unconfirmed",
+                    ):
+                        bridge.close_session(Port(), Writer())
+
+                self.assertEqual(
+                    operations,
+                    ["writer", "dtr", "close"],
+                )
+
+        bridge.close_session(None, None)
+
     def test_pending_write_is_cancelled(self):
         port = BlockingPort()
 

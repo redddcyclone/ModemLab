@@ -218,6 +218,41 @@ def reject_waiting_clients(listener):
         pass
 
 
+def close_session(port, writer):
+    """Attempt all cleanup operations and report failures."""
+
+    errors = []
+
+    if writer is not None:
+        try:
+            if not writer.close():
+                errors.append(
+                    "Serial writer shutdown unconfirmed"
+                )
+        except Exception as exc:
+            errors.append(f"Serial writer cleanup: {exc}")
+
+    if port is not None:
+        try:
+            port.dtr = False
+        except Exception as exc:
+            errors.append(f"DTR cleanup: {exc}")
+
+        try:
+            port.close()
+        except Exception as exc:
+            errors.append(f"Serial cleanup: {exc}")
+
+    if errors:
+        for error in errors:
+            LOG.error("%s", error)
+
+        raise RuntimeError(
+            "Serial session cleanup unconfirmed: "
+            + "; ".join(errors)
+        )
+
+
 def session(listener, sock, peer, args):
     port = None
     writer = None
@@ -335,35 +370,13 @@ def session(listener, sock, peer, args):
         )
 
     finally:
-        writer_stopped = (
-            writer is None or writer.close()
-        )
-
-        if port is not None:
-            try:
-                # Drop DTR on disconnect so a modem configured
-                # with &D2 does not leave the call active.
-                port.dtr = False
-            except Exception as exc:
-                LOG.warning("DTR cleanup: %s", exc)
-
-            try:
-                port.close()
-            except Exception as exc:
-                LOG.warning("Serial cleanup: %s", exc)
+        close_session(port, writer)
 
         LOG.info(
             "Session closed: tx=%d rx=%d",
             counts["network_to_serial"],
             counts["serial_to_network"],
         )
-
-        if not writer_stopped:
-            # Never reuse the COM port if the preceding
-            # writer did not acknowledge cancellation.
-            raise RuntimeError(
-                "Serial writer shutdown unconfirmed"
-            )
 
 
 def serve(args):
