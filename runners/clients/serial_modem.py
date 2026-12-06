@@ -5,6 +5,7 @@ import json
 import math
 import os
 import re
+import signal
 import sys
 import time
 from pathlib import Path
@@ -39,6 +40,23 @@ FAILURE_CODES = (
     "NO DIAL TONE",
     "+CME ERROR",
 )
+
+
+class ServerEnded(RuntimeError):
+    """Remote server requested cancellation."""
+
+
+_abort_pending = False
+
+
+def request_server_abort(signum, frame):
+    global _abort_pending
+    _abort_pending = True
+
+
+def check_server_abort():
+    if _abort_pending:
+        raise ServerEnded("Remote server ended")
 
 
 class ModemError(RuntimeError):
@@ -232,6 +250,7 @@ class ATSession:
         timeout=5,
         connect=False,
     ):
+        check_server_abort()
         validate_command(command)
 
         self.response_lines = []
@@ -251,6 +270,7 @@ class ATSession:
         buffer = bytearray()
 
         while time.monotonic() < deadline:
+            check_server_abort()
             byte = self.port.read(1)
 
             if not byte:
@@ -342,6 +362,9 @@ def drop_dtr(port, session, result):
         result["hangup_error"] = str(exc)
         return
 
+    if result.get("server_abort_requested"):
+        time.sleep(1)
+
     if result.get("carrier_observed"):
         result["hangup_confirmed"] = wait_carrier(
             port, False, 10
@@ -371,6 +394,8 @@ def execute_session(
     idle_timeout,
     seed,
 ):
+    global _abort_pending
+
     session = ATSession(port, transcript)
 
     result = {
@@ -473,7 +498,10 @@ def execute_session(
             timeout=timeout,
             seed=seed,
             progress=progress,
+            cancelled=lambda: _abort_pending,
         )
+
+        check_server_abort()
 
         result["data_success"] = (
             result["roundtrip"]["success"]
@@ -498,6 +526,17 @@ def execute_session(
         session.log(f"[ERROR] {exc}")
 
     finally:
+        if _abort_pending and not result.get("interrupted"):
+            result["server_abort_requested"] = True
+            result["data_success"] = False
+            result.setdefault("error", "Remote server ended")
+            session.log("[INFO] Remote server ended; dropping DTR")
+
+            if carrier_state(port) is True:
+                result["carrier_observed"] = True
+
+        _abort_pending = False
+
         if result["online_diagnostics"]["status"] == "ready":
             result["online_diagnostics"].update({
                 "status": "skipped",
@@ -742,6 +781,8 @@ def run(args):
 
 
 def main():
+    signal.signal(signal.SIGUSR1, request_server_abort)
+
     parser = argparse.ArgumentParser(
         description="ModemLab physical serial modem client"
     )

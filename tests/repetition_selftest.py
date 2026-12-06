@@ -241,6 +241,135 @@ def main():
         assert summary["stop_reason"] is None
         assert not summary["success"]
 
+    def recovered_failure():
+        failed = successful_call()
+
+        failed.update({
+            "success": False,
+            "server_ready": True,
+            "error": "Server failed during client session",
+            "client_failure_grace_completed": True,
+        })
+
+        failed["client"]["returncode"] = 1
+        failed["server"]["returncode"] = 1
+
+        failed["client"]["result"].update({
+            "success": False,
+            "connected": False,
+            "hangup_confirmed": False,
+            "carrier_after_hangup": False,
+            "error": "NO CARRIER",
+            "diagnostics": {
+                "command_mode_confirmed": True,
+            },
+        })
+
+        return failed
+
+    def recovered_server_failure():
+        failed = recovered_failure()
+
+        summary, calls, delays = run_series(
+            [failed, successful_call()]
+        )
+
+        assert calls == [1, 2], summary
+        assert delays == [2], summary
+        assert summary["passed"] == 1, summary
+        assert summary["failed"] == 1, summary
+        assert summary["stop_reason"] is None, summary
+        assert not summary["success"], summary
+
+    def recovered_connected_failure():
+        failed = recovered_failure()
+
+        failed["client"]["result"].update({
+            "connected": True,
+            "hangup_confirmed": True,
+        })
+
+        assert stop_reason(failed, True) is None
+
+    def unsafe_server_failure():
+        changes = (
+            (
+                ("client_failure_grace_completed",),
+                False,
+            ),
+            (
+                ("client", "result",
+                 "carrier_after_hangup"),
+                True,
+            ),
+            (
+                ("client", "result",
+                 "carrier_after_hangup"),
+                None,
+            ),
+            (
+                ("client", "result", "diagnostics",
+                 "command_mode_confirmed"),
+                False,
+            ),
+            (
+                ("client", "result", "interrupted"),
+                True,
+            ),
+            (
+                ("client", "result", "hangup_error"),
+                "DTR failure",
+            ),
+            (
+                ("client", "stop_reason"),
+                "supervisor_cleanup",
+            ),
+            (
+                ("server", "returncode"),
+                None,
+            ),
+            (
+                ("server", "forced"),
+                True,
+            ),
+            (
+                ("server", "result",
+                 "runtime_cleanup_error"),
+                "cleanup failure",
+            ),
+            (
+                ("server", "bundle_error"),
+                "missing bundle",
+            ),
+            (
+                ("server", "result", "interrupted"),
+                True,
+            ),
+            (
+                ("error",),
+                "Unrelated supervision failure",
+            ),
+        )
+
+        for path, value in changes:
+            failed = recovered_failure()
+            target = failed
+
+            for key in path[:-1]:
+                target = target[key]
+
+            target[path[-1]] = value
+
+            summary, calls, delays = run_series(
+                [failed, successful_call()]
+            )
+
+            assert calls == [1], (path, summary)
+            assert not delays, (path, summary)
+            assert summary["stop_reason"], (
+                path, summary
+            )
+
     def corrupted_data():
         failed = successful_call()
 
@@ -490,6 +619,12 @@ def main():
     checks = (
         ("repeat_success", repeat_success),
         ("handshake_failure", handshake_failure),
+        ("recovered_server_failure",
+         recovered_server_failure),
+        ("recovered_connected_failure",
+         recovered_connected_failure),
+        ("unsafe_server_failure",
+         unsafe_server_failure),
         ("corrupted_data", corrupted_data),
         ("unsafe_carrier", unsafe_carrier),
         ("unconfirmed_hangup", unconfirmed_hangup),

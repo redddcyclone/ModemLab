@@ -20,6 +20,7 @@ sys.path.insert(
 from configuration import load_config
 from lab_cli import new_bundle, archive_bundle
 from serial_modem import (
+    request_server_abort,
     build_initialization,
     validate_dial,
     execute_session,
@@ -123,6 +124,28 @@ class VirtualModem:
         del self.buffer[:size]
 
         return data
+
+
+class AbortingModem(VirtualModem):
+    def __init__(self, during_data):
+        super().__init__(dial_response=(
+            "CONNECT 33600" if during_data else "RING"
+        ))
+        self.during_data = during_data
+        self.abort_sent = False
+
+    def write(self, payload):
+        trigger = (
+            self.data_mode if self.during_data
+            else payload == b"ATD99" + bytes([13])
+        )
+        written = super().write(payload)
+
+        if trigger and not self.abort_sent:
+            self.abort_sent = True
+            request_server_abort(None, None)
+
+        return written
 
 
 def main():
@@ -305,6 +328,34 @@ def main():
             ),
         )
 
+        for during_data in (False, True):
+            test(
+                "server_abort_data" if during_data
+                else "server_abort_handshake",
+                AbortingModem(during_data),
+                False,
+                modem={"diagnostic_commands": ["ATI6"]},
+                check=lambda r, m: (
+                    m.abort_sent
+                    and "ATD99" in m.commands
+                    and r.get("server_abort_requested") is True
+                    and not r.get("interrupted")
+                    and r.get("hangup_requested") is True
+                    and r.get("carrier_after_hangup") is False
+                    and r.get("diagnostics", {}).get(
+                        "command_mode_confirmed"
+                    ) is True
+                    and not m.dtr
+                    and (
+                        not m.during_data or (
+                            r.get("roundtrip", {}).get("status") == "cancelled"
+                            and r["roundtrip"]["sent_bytes"] > 0
+                            and r["hangup_confirmed"]
+                        )
+                    )
+                ),
+            )
+
         invalid_profiles = [
             {"mode_commands": {}},
             {
@@ -394,9 +445,9 @@ def main():
 
     summary = {
         "passed": passed,
-        "total": 10,
+        "total": 12,
         "success": (
-            passed == len(results) == 10
+            passed == len(results) == 12
         ),
         "tests": results,
     }
@@ -407,7 +458,7 @@ def main():
     )
 
     print(
-        f"\nPassed: {passed}/10",
+        f"\nPassed: {passed}/12",
         flush=True,
     )
 

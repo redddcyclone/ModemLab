@@ -355,19 +355,24 @@ def supervise(
                     0.0, deadline - time.monotonic()
                 )
 
-                grace = min(
-                    FAILURE_CLEANUP_GRACE, remaining
-                )
+                completed = client.wait(min(2, remaining))
 
-                print(
-                    "[INFO] Server failed; allowing client "
-                    "diagnostics and archive finalization",
-                    flush=True,
-                )
+                if not completed:
+                    print(
+                        "[INFO] Server failed; requesting physical DTR hangup",
+                        flush=True,
+                    )
 
-                report["client_failure_grace_completed"] = (
-                    client.wait(grace)
-                )
+                    try:
+                        client.process.send_signal(signal.SIGUSR1)
+                        report["client_abort_requested"] = True
+                    except ProcessLookupError:
+                        pass
+
+                    remaining = max(0.0, deadline - time.monotonic())
+                    completed = client.wait(min(45, remaining))
+
+                report["client_failure_grace_completed"] = completed
 
                 raise RuntimeError(
                     "Server failed during client session"

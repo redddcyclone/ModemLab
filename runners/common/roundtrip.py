@@ -72,6 +72,7 @@ def transfer(
     timeout=3600,
     seed=1,
     progress=None,
+    cancelled=None,
 ):
     """
     Send reproducible binary data and verify its echo.
@@ -119,6 +120,10 @@ def transfer(
 
     try:
         while result["verified_bytes"] < size:
+            if cancelled is not None and cancelled():
+                result["status"] = "cancelled"
+                break
+
             now = time.monotonic()
 
             if now - started >= timeout:

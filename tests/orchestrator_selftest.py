@@ -8,6 +8,7 @@ import sys
 import tarfile
 import time
 from pathlib import Path
+from unittest.mock import patch
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -28,6 +29,13 @@ def fixture(role, scenario, server):
     )
 
     stopped = False
+    aborted = False
+
+    def abort(signum, frame):
+        nonlocal aborted
+        aborted = True
+
+    signal.signal(signal.SIGUSR1, abort)
 
     def interrupt(signum, frame):
         nonlocal stopped
@@ -42,7 +50,7 @@ def fixture(role, scenario, server):
         if scenario != "startup_timeout":
             print(READY[server], flush=True)
 
-        if scenario == "server_failure":
+        if scenario in ("server_failure", "server_abort"):
             deadline = time.monotonic() + 3
 
             # Synchronization markers belong in the case
@@ -109,7 +117,7 @@ def fixture(role, scenario, server):
             directory.parent / "server-console.log"
         ).is_file()
 
-        if scenario == "server_failure":
+        if scenario in ("server_failure", "server_abort"):
             (
                 directory.parent / "client-started"
             ).touch()
@@ -126,21 +134,27 @@ def fixture(role, scenario, server):
 
                 time.sleep(0.02)
 
-            deadline = time.monotonic() + 0.7
-
-            while time.monotonic() < deadline:
-                time.sleep(0.02)
-
-            if stopped:
-                return 1
+            if scenario == "server_abort":
+                deadline = time.monotonic() + 6
+                while not aborted:
+                    if stopped or time.monotonic() >= deadline:
+                        return 1
+                    time.sleep(0.02)
+            else:
+                deadline = time.monotonic() + 0.7
+                while time.monotonic() < deadline:
+                    time.sleep(0.02)
+                if stopped:
+                    return 1
 
         ok = scenario not in (
-            "client_failure", "server_failure"
+            "client_failure", "server_failure", "server_abort"
         )
 
         result = {
             "success": ok,
             "hangup_confirmed": ok,
+            "server_abort_requested": aborted,
             "roundtrip": {
                 "success": ok,
                 "hash_match": ok,
@@ -181,6 +195,7 @@ def tests(directory):
         ("startup_timeout", "v90modem", False),
         ("client_failure", "v90modem", False),
         ("server_failure", "v90modem", False),
+        ("server_abort", "libv90modem", False),
         ("missing_bundle", "v90modem", False),
         ("mismatch", "libv90modem", False),
     )
@@ -202,17 +217,29 @@ def tests(directory):
             ]
 
         try:
-            result = supervise(
-                case,
-                server,
-                SIZE,
-                command("server"),
-                command("client"),
-                0.5 if scenario == "startup_timeout"
-                else 3,
-                5,
-                show=False,
+            # The server_failure fixture needs 0.7s
+            # after server termination. An artificially
+            # short legacy grace must not interrupt it.
+            grace = (
+                0.2 if scenario == "server_failure"
+                else 30
             )
+
+            with patch(
+                "orchestrator.FAILURE_CLEANUP_GRACE",
+                grace,
+            ):
+                result = supervise(
+                    case,
+                    server,
+                    SIZE,
+                    command("server"),
+                    command("client"),
+                    0.5 if scenario == "startup_timeout"
+                    else 3,
+                    5,
+                    show=False,
+                )
 
             (case / "result.json").write_text(
                 json.dumps(result, indent=2) + "\n"
@@ -259,6 +286,17 @@ def tests(directory):
                 assert (
                     case / "client-started"
                 ).exists(), result
+
+            if scenario == "server_abort":
+                assert result["client_abort_requested"], result
+                assert result["client_failure_grace_completed"], result
+                client = result["client"]
+                assert client["stop_reason"] is None, result
+                assert client["returncode"] == 1, result
+                assert not client["forced"], result
+                assert "bundle_error" not in client, result
+                assert client["result"]["server_abort_requested"], result
+                assert not result["success"], result
 
             if scenario == "missing_bundle":
                 assert (

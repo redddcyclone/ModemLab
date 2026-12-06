@@ -43,7 +43,42 @@ def stop_reason(report, archived):
         return "server_cleanup_error"
 
     if report.get("error"):
-        return "supervision_error"
+        recovered_server_failure = (
+            report.get("error")
+                == "Server failed during client session"
+            and report.get("server_ready") is True
+            and report.get(
+                "client_failure_grace_completed"
+            ) is True
+            and isinstance(client.get("returncode"), int)
+            and isinstance(server.get("returncode"), int)
+            and client.get("stop_reason") is None
+            and server.get("stop_reason") is None
+            and not client.get("console_error")
+            and not server.get("console_error")
+            and not s.get("interrupted")
+            and c.get("hangup_requested") is True
+            and not c.get("hangup_error")
+            and c.get("carrier_after_hangup") is False
+            and (
+                (
+                    c.get("connected") is True
+                    and c.get("hangup_confirmed") is True
+                )
+                or (
+                    c.get("connected") is False
+                    and c.get("diagnostics", {}).get(
+                        "command_mode_confirmed"
+                    ) is True
+                )
+            )
+        )
+
+        if not recovered_server_failure:
+            return "supervision_error"
+
+        # The original call remains failed. Only its
+        # eligibility for safe repetition is changed.
 
     if not client:
         # No serial client was started. There is no
