@@ -1,3 +1,4 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
 //! ModemLab binary echo adapter for BinModem.
 //!
 //! SIP sample and PCM codeword handling follows BinModem's
