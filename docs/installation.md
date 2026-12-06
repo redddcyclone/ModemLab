@@ -16,7 +16,7 @@ Docker and Windows are optional.
 
 ## Initial setup
 
-    git clone --recurse-submodules REPOSITORY_URL
+    git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
 

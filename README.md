@@ -63,14 +63,12 @@ physical modem, firmware, modulation or error-control policy.
 
 Linux or WSL and Python 3.9 or newer are required.
 
-    git clone --recurse-submodules REPOSITORY_URL
+    git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
     ./lab deps check all
     ./lab deps install all
     ./lab build all
-
-Replace REPOSITORY_URL with the repository clone URL.
 
 Dependency installation is explicit and may require administrative
 privileges. Normal modem calls do not invoke sudo.
