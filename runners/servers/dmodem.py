@@ -30,7 +30,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
-from live_log import LiveLog, live_log_enabled
+from live_log import LiveLog, live_log_enabled, dmodem_visible
 
 
 MODES = {
@@ -539,6 +539,11 @@ def run(args):
     live = LiveLog(
         directory / "server.log",
         enabled=live_log_enabled(default=not args.smoke),
+        line_filter=(
+            None
+            if os.environ.get("MODEMLAB_DMODEM_RAW_LOG") == "1"
+            else dmodem_visible
+        ),
     )
 
     live.start()
@@ -760,6 +765,8 @@ def run(args):
             stop_process(process)
         finally:
             live.stop()
+
+        result["console_hidden_lines"] = live.hidden_lines
 
         if live.error:
             result["live_log_error"] = live.error

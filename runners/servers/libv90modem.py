@@ -228,6 +228,36 @@ def unpack_rtp(packet):
     return seq, ts, ssrc, payload
 
 
+class DSPStreamEnded(RuntimeError):
+    """DSP output stream reached EOF."""
+
+
+def confirm_remote_cleardown(process, log_path):
+    try:
+        status = process.wait(timeout=2)
+    except subprocess.TimeoutExpired:
+        raise RuntimeError("DSP stream ended without process exit")
+
+    if status != 0:
+        raise RuntimeError(f"DSP exited with status {status}")
+
+    text = log_path.read_text(errors="replace")
+
+    if not re.search(
+        r"^NO CARRIER reason=3$", text, re.MULTILINE
+    ):
+        raise RuntimeError(
+            "DSP ended without confirmed remote cleardown"
+        )
+
+    if not re.search(
+        r"^STATS rx=[0-9]+ tx=[0-9]+$", text, re.MULTILINE
+    ):
+        raise RuntimeError("DSP final statistics missing")
+
+    return 3
+
+
 def exchange_dsp(process, payload):
     process.stdin.write(payload)
     process.stdin.flush()
@@ -254,7 +284,7 @@ def exchange_dsp(process, payload):
         )
 
         if not data:
-            raise RuntimeError("DSP ended")
+            raise DSPStreamEnded("DSP ended")
 
         output.extend(data)
 
@@ -879,7 +909,10 @@ def run(args):
                     continue
 
                 if process.poll() is not None:
-                    event("DSP ended")
+                    result["dsp_end_reason"] = confirm_remote_cleardown(
+                        process, directory / "server.log"
+                    )
+                    event("DSP remote cleardown confirmed")
                     break
 
                 if now - next_tick > 0.040:
@@ -910,7 +943,15 @@ def run(args):
                     payload = SILENCE
                     result["silence_frames"] += 1
 
-                tx = exchange_dsp(process, payload)
+                try:
+                    tx = exchange_dsp(process, payload)
+
+                except (DSPStreamEnded, BrokenPipeError):
+                    result["dsp_end_reason"] = confirm_remote_cleardown(
+                        process, directory / "server.log"
+                    )
+                    event("DSP remote cleardown confirmed")
+                    break
 
                 media.sendto(
                     pack_rtp(

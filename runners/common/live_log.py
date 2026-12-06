@@ -1,6 +1,7 @@
 """Display native modem logs while retaining the original files."""
 
 import os
+import re
 import sys
 import threading
 from pathlib import Path
@@ -17,12 +18,29 @@ def live_log_enabled(default=True):
     )
 
 
+DMODEM_NOISE = re.compile(
+    rb"^<\d+\.\d+> dsp: v\d+(?:bis)?"
+    rb"(?:"
+    rb" rx\d+: (?:data|trn) \d+ [-+\d.]"
+    rb"| rx\d+ idle \d+ z "
+    rb"|: cc [AC] \d+ \d+ p \d+ t \d+"
+    rb")"
+)
+
+
+def dmodem_visible(line):
+    return DMODEM_NOISE.match(line) is None
+
+
 class LiveLog:
     """Follow a growing log file without blocking the modem."""
 
-    def __init__(self, path, enabled=True):
+    def __init__(self, path, enabled=True, line_filter=None):
         self.path = Path(path)
         self.enabled = enabled
+        self.line_filter = line_filter
+        self.pending = b""
+        self.hidden_lines = 0
         self.finished = threading.Event()
         self.thread = None
         self.error = None
@@ -51,6 +69,32 @@ class LiveLog:
             )
             sys.stdout.flush()
 
+    def _feed(self, data, final=False):
+        if self.line_filter is None:
+            if data:
+                self._display(data)
+            return
+
+        parts = (self.pending + data).split(bytes([10]))
+        self.pending = parts.pop()
+        output = []
+
+        for line in parts:
+            if self.line_filter(line):
+                output.append(line + bytes([10]))
+            else:
+                self.hidden_lines += 1
+
+        if final and self.pending:
+            if self.line_filter(self.pending):
+                output.append(self.pending)
+            else:
+                self.hidden_lines += 1
+            self.pending = b""
+
+        if output:
+            self._display(b"".join(output))
+
     def _follow(self):
         stream = None
 
@@ -69,10 +113,11 @@ class LiveLog:
                 data = stream.read(65536)
 
                 if data:
-                    self._display(data)
+                    self._feed(data)
                     continue
 
                 if self.finished.is_set():
+                    self._feed(b"", final=True)
                     break
 
                 self.finished.wait(0.05)

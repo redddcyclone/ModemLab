@@ -17,6 +17,94 @@ static int policy_error;
 static unsigned long long received;
 static unsigned long long echoed;
 
+static void log_negotiation(void)
+{
+    v90m_diag d;
+    v90m_negotiation n;
+
+    v90m_get_diag(modem, &d);
+    v90m_get_negotiation(modem, &n);
+
+    fprintf(stderr,
+            "NEGOTIATION phase=%s selected=%s trying=%s basis=%s\n",
+            v90m_phase_name(d.phase),
+            v90m_conn_name(d.selected),
+            v90m_conn_name(n.trying),
+            v90m_basis_name(n.basis));
+
+    if (n.far_menu)
+        fprintf(stderr,
+                "V8 CM modes=0x%x pcm=0x%x JM modes=0x%x pcm=0x%x\n",
+                n.cm_modes, n.cm_pcm, n.jm_modes, n.jm_pcm);
+}
+
+static void log_line(void)
+{
+    v90m_stats st;
+
+    v90m_get_stats(modem, &st);
+
+    fprintf(stderr,
+            "LINE modulation=%s tx=%d rx=%d",
+            v90m_conn_name(st.modulation),
+            st.tx_bps, st.rx_bps);
+
+    if (st.snr_db10 >= 0)
+        fprintf(stderr, " SNR=%.1f dB", st.snr_db10 / 10.0);
+
+    if (st.rtd >= 0)
+        fprintf(stderr, " RTD=%.3f ms", st.rtd / 8.0);
+
+    if (st.echo_delay >= 0)
+        fprintf(stderr, " echo_delay=%.3f ms", st.echo_delay / 8.0);
+
+    fprintf(stderr, " retrains=%u renegotiations=%u\n",
+            st.retrains, st.renegotiations);
+}
+
+static const char *ec_state_name(int value)
+{
+    switch (value) {
+    case V90M_EC_DETECT: return "DETECT";
+    case V90M_EC_ESTABLISH: return "ESTABLISH";
+    case V90M_EC_CONNECTED: return "CONNECTED";
+    case V90M_EC_ASYNC: return "ASYNC";
+    case V90M_EC_RELEASING: return "RELEASING";
+    case V90M_EC_DISCONNECTED: return "DISCONNECTED";
+    default: return "UNKNOWN";
+    }
+}
+
+static void log_ec(void)
+{
+    v90m_ec_status st;
+    const char *compression = "none";
+
+    v90m_ec_get_status(ec, &st);
+
+    if (st.comp_alg == V90M_EC_COMP_V42BIS)
+        compression = "V.42bis";
+    else if (st.comp_alg == V90M_EC_COMP_V44)
+        compression = "V.44";
+
+    fprintf(stderr,
+            "EC state=%s reason=%d compression=%s tx=%d rx=%d "
+            "window=%d/%d frame=%d/%d unacked=%d\n",
+            ec_state_name(st.state), st.reason,
+            compression, st.comp_tx, st.comp_rx,
+            st.k_tx, st.k_rx, st.n401_tx, st.n401_rx,
+            st.unacked);
+
+    fprintf(stderr,
+            "EC STATS frames=%lu bad=%lu tx_i=%lu rx_i=%lu "
+            "retx=%lu tx_rej=%lu rx_rej=%lu t401=%lu "
+            "violations=%lu\n",
+            st.rx_frames, st.rx_frames_bad,
+            st.tx_i, st.rx_i, st.tx_i_retx,
+            st.tx_rej, st.rx_rej, st.t401_expiries,
+            st.violations);
+}
+
 static int get_bit(void *user)
 {
     (void)user;
@@ -38,6 +126,10 @@ static void on_event(void *user, v90m_event event)
     v90m_get_state(modem, &state);
 
     switch (event) {
+    case V90M_EV_NEGOTIATION:
+        log_negotiation();
+        break;
+
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
 
@@ -63,6 +155,7 @@ static void on_event(void *user, v90m_event event)
         fprintf(stderr, "CONNECT %d/%d %s\n",
                 state.tx_bps, state.rx_bps,
                 v90m_conn_name(state.modulation));
+        log_line();
         break;
     }
 
@@ -74,6 +167,7 @@ static void on_event(void *user, v90m_event event)
 
         fprintf(stderr, "RATES %d/%d\n",
                 state.tx_bps, state.rx_bps);
+        log_line();
         break;
 
     case V90M_EV_DATA_STOPPED:
@@ -90,10 +184,29 @@ static void on_event(void *user, v90m_event event)
         fprintf(stderr, "DATA MOVING\n");
         break;
 
-    case V90M_EV_ENDED:
+    case V90M_EV_ENDED: {
+        v90m_diag d;
+        v90m_data_end e;
+
+        v90m_get_diag(modem, &d);
+        v90m_get_data_end(modem, &e);
+
         fprintf(stderr, "NO CARRIER reason=%d\n",
                 (int)state.end);
+
+        fprintf(stderr,
+                "END phase=%s selected=%s error=%s "
+                "check=%s stage=%s data_reached=%d\n",
+                v90m_phase_name(d.phase),
+                v90m_conn_name(d.selected),
+                v90m_err_name(d.error),
+                v90m_stop_name(e.check),
+                v90m_stage_name(e.stage),
+                d.data_reached);
+
+        log_line();
         break;
+    }
 
     default:
         fprintf(stderr, "EVENT %d\n", (int)event);
@@ -150,6 +263,7 @@ int main(int argc, char **argv)
 
     int err = 0;
     int last_ec = -1;
+    unsigned blocks = 0;
     int status = 0;
 
     const char *mode = argc > 1 ? argv[1] : "v90";
@@ -241,8 +355,10 @@ int main(int argc, char **argv)
 
             if (current_ec != last_ec) {
                 fprintf(stderr,
-                        "EC STATE %d\n", current_ec);
+                        "EC STATE %d (%s)\n",
+                        current_ec, ec_state_name(current_ec));
                 last_ec = current_ec;
+                log_ec();
 
                 if (current_ec == V90M_EC_CONNECTED ||
                     current_ec == V90M_EC_ASYNC) {
@@ -294,11 +410,19 @@ int main(int argc, char **argv)
             }
         }
 
+        if (++blocks % 500 == 0 && ec_on) {
+            log_line();
+            log_ec();
+        }
+
         v90m_get_state(modem, &state);
 
         if (state.end != V90M_END_NONE)
             break;
     }
+
+    if (ec_on)
+        log_ec();
 
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
