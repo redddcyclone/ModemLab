@@ -157,7 +157,7 @@ def query(
             upper == "NO CARRIER"
             or upper == "BUSY"
             or upper == "NO ANSWER"
-            or upper.startswith("CONNECT")
+            or re.match(r"^CONNECT(?:\s|/|$)", upper) is not None
         ):
             entry["terminal"] = message
 

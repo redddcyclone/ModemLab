@@ -59,7 +59,9 @@ class DiagnosticModem(VirtualModem):
 
             self.buffer.extend(
                 b"\r\nPAGE TWO\r\n"
-                b"Retrains 2\r\nOK\r\n"
+                b"Retrains 2\r\n"
+                b"Connection Time              (msec) 19693\r\n"
+                b"OK\r\n"
             )
 
             return len(payload)
@@ -262,6 +264,8 @@ def main():
         assert "PAGE ONE" in responses[1]["response"]
         assert "PAGE TWO" in responses[1]["response"]
         assert responses[1]["pagination_keys"] == 1
+        assert "Connection Time" in responses[1]["response"]
+        assert responses[1]["terminal"] == "OK"
 
         assert port.page_keys == 1
         assert not port.dtr
@@ -468,7 +472,29 @@ def main():
 
         return result
 
+    def unexpected_connect():
+        class UnexpectedConnectModem(DiagnosticModem):
+            def write(self, payload):
+                if payload == b"ATI11\r":
+                    self.buffer.extend(
+                        b"\r\nCONNECT 50666 V42bis\r\n"
+                    )
+                    return len(payload)
+                return super().write(payload)
+
+        report, _ = direct(
+            UnexpectedConnectModem(), ["ATI11"]
+        )
+
+        assert report["status"] == "failed"
+        assert report["responses"][0]["terminal"] == (
+            "CONNECT 50666 V42bis"
+        )
+
+        return report
+
     checks = (
+        ("unexpected_connect", unexpected_connect),
         ("profile_defaults", profile_defaults),
         ("local_overrides", overrides),
         ("invalid_queries", invalid_queries),
