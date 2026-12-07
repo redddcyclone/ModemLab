@@ -406,7 +406,9 @@ class SoftwareTests(unittest.TestCase):
                 )
 
     def test_binmodem_originator(self):
-        for answerer in ("v90modem", "binmodem"):
+        for answerer in (
+            "v90modem", "binmodem", "dmodem", "libv90modem",
+        ):
             plan = build_software_plan(
                 config(),
                 args(

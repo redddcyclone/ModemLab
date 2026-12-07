@@ -101,8 +101,14 @@ The native adapter exposes separate private Unix sockets
 for binary DTE traffic and hangup control. The common Python
 roundtrip engine verifies payload integrity and throughput.
 
-Both originating pairings passed three V.34 calls each,
-including 64 KiB paced and unpaced transfers.
+BinModem originating calls are validated against all four
+software answerers at V.34, including 64 KiB paced and
+unpaced transfers:
+
+    ./lab run binmodem dmodem --mode v34
+    ./lab run binmodem libv90modem --mode v34
+
+All four originating routes use the same binary DTE transport.
 
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.

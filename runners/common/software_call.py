@@ -42,6 +42,8 @@ PAIR_MODES = {
     ("v90modem", "binmodem"): ("v34",),
     ("binmodem", "v90modem"): ("v34",),
     ("binmodem", "binmodem"): ("v34",),
+    ("binmodem", "dmodem"): ("v34",),
+    ("binmodem", "libv90modem"): ("v34",),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
