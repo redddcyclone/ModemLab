@@ -253,6 +253,35 @@ is not exposed by the direct software call planner.
 The upstream also implements V.91 digital-to-digital
 operation, which is distinct from V.90 and V.92.
 
+### V.91 digital-to-digital calls
+
+D-Modem supports direct digital V.91 calls:
+
+    ./lab run dmodem dmodem --mode v91 --size 64K
+    ./lab run dmodem dmodem --mode v91 --size 256K
+
+Both endpoints select V.91 explicitly. All four validation
+calls negotiated 62666 bit/s in each direction, with native
+V.91 DATA evidence, verified binary integrity and confirmed
+hangup.
+
+| Payload | Offered payload rate | Verified throughput |
+| --- | ---: | ---: |
+| 4 KiB | Unlimited | 30365 bit/s |
+| 64 KiB | Unlimited | 40023 bit/s |
+| 256 KiB | Unlimited | 40643 bit/s |
+| 64 KiB | 32000 bit/s | 31320 bit/s |
+
+Verified throughput is measured per direction by the common
+roundtrip engine. The 256 KiB test achieved approximately
+81285 bit/s aggregate bidirectional payload throughput.
+
+The negotiated carrier rate is distinct from application
+throughput and does not guarantee identical performance
+with different transfer windows or workloads.
+
+V.91 is currently exposed only between two D-Modem endpoints.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

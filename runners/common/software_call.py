@@ -36,7 +36,7 @@ CALLER_BINARIES = {
 PAIR_MODES = {
     ("dmodem", "v90modem"): ("v34",),
     ("v90modem", "v90modem"): ("v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v34",),
+    ("dmodem", "dmodem"): ("v34", "v91"),
     ("v90modem", "dmodem"): ("v34", "v90", "v92"),
     ("dmodem", "libv90modem"): ("v34",),
     ("v90modem", "libv90modem"): ("v34", "v90", "v92"),
@@ -440,6 +440,7 @@ def supervise_software(config, plan, directory, child_factory):
                 directory,
                 caller_port,
                 handshake,
+                mode=plan["client_mode"],
             )
         elif caller_name == "binmodem":
             originator = BinModemCaller(

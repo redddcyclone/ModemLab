@@ -123,13 +123,26 @@ def hangup(port, transcript):
 class DModemCaller:
     """Own the resources of one independent SIP originator."""
 
+    MODULATION_COMMANDS = {
+        "v34": "AT+MS=34,0",
+        "v91": "AT+MS=91",
+    }
+
     def __init__(
-        self, binary, directory, sip_port, handshake
+        self, binary, directory, sip_port, handshake,
+        mode="v34",
     ):
         self.binary = Path(binary)
         self.directory = Path(directory)
         self.sip_port = sip_port
         self.handshake = handshake
+
+        if mode not in self.MODULATION_COMMANDS:
+            raise ValueError(
+                f"Unsupported D-Modem caller mode: {mode}"
+            )
+
+        self.mode = mode
 
         self.privileged = os.geteuid() == 0
 
@@ -249,12 +262,13 @@ class DModemCaller:
         return device
 
     def initialize(self):
-        # Preserve the currently validated V.34 baseline.
+        # SIP uses the digital modem role. V.91 is
+        # explicitly requested for digital-to-digital calls.
         for command in (
             "AT",
             "ATE0Q0V1",
             "ATX3",
-            "AT+MS=34,0",
+            self.MODULATION_COMMANDS[self.mode],
             "AT+MS?",
             "ATS0=0",
             f"ATS7={self.handshake}",

@@ -35,6 +35,7 @@ from live_log import LiveLog, live_log_enabled, dmodem_visible
 
 MODES = {
     "v90": "90",
+    "v91": "91",
     "v92": "92",
     "v34": "34",
     "v32bis": "132",
