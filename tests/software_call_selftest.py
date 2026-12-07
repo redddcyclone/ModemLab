@@ -13,7 +13,10 @@ ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runners/common"))
 
 from configuration import originator_kind
-from software_call import build_software_plan
+from software_call import (
+    build_software_plan,
+    answerer_hangup_evidence,
+)
 from v90modem_caller import caller_environment
 from call_series import stop_reason, repeat_calls
 import serial_lease
@@ -26,6 +29,7 @@ def config():
         "servers": {
             "dmodem": {"repository": "D-Modem"},
             "v90modem": {"repository": "v90modem"},
+            "libv90modem": {"repository": "libv90modem"},
         },
     }
 
@@ -185,9 +189,116 @@ class SoftwareTests(unittest.TestCase):
                         ),
                     )
 
+    def test_libv90modem_answerer(self):
+        for caller in ("dmodem", "v90modem"):
+            with self.subTest(caller=caller):
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem=caller,
+                        server="libv90modem",
+                        mode="v34",
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], caller)
+                self.assertEqual(
+                    plan["server_name"],
+                    "libv90modem",
+                )
+                self.assertEqual(plan["client_mode"], "v34")
+
+    def test_libv90modem_pcm_not_enabled(self):
+        for mode in ("v90", "v92"):
+            with self.subTest(mode=mode):
+                with self.assertRaises(ValueError):
+                    build_software_plan(
+                        config(),
+                        args(
+                            modem="v90modem",
+                            server="libv90modem",
+                            mode=mode,
+                        ),
+                    )
+
+    def test_answerer_hangup_evidence(self):
+        cases = (
+            (
+                "v90modem",
+                {"data_end_reason": "no_carrier"},
+                True,
+            ),
+            (
+                "v90modem",
+                {"data_end_reason": "hold_timeout"},
+                False,
+            ),
+            (
+                "dmodem",
+                {
+                    "hangup_observed": True,
+                    "data_end_reason": "no_carrier",
+                    "expected_bytes": 4096,
+                },
+                True,
+            ),
+            (
+                "dmodem",
+                {
+                    "hangup_observed": True,
+                    "data_end_reason": "no_carrier",
+                    "expected_bytes": 2048,
+                },
+                False,
+            ),
+            (
+                "libv90modem",
+                {
+                    "ack_received": True,
+                    "bye_received": True,
+                },
+                True,
+            ),
+            (
+                "libv90modem",
+                {
+                    "ack_received": True,
+                    "dsp_end_reason": 3,
+                },
+                True,
+            ),
+            (
+                "libv90modem",
+                {
+                    "ack_received": True,
+                    "bye_received": False,
+                    "dsp_end_reason": 2,
+                },
+                False,
+            ),
+            (
+                "libv90modem",
+                {
+                    "ack_received": False,
+                    "bye_received": True,
+                },
+                False,
+            ),
+            ("libv90modem", {}, False),
+        )
+
+        for name, result, expected in cases:
+            with self.subTest(name=name, result=result):
+                self.assertEqual(
+                    answerer_hangup_evidence(
+                        name, result, 4096,
+                    ),
+                    expected,
+                )
+
     def test_invalid_options(self):
         for extra in (
-            {"server": "libv90modem"},
+            {"server": "binmodem"},
             {"modem": "binmodem"},
             {"mode": "v90"},
             {"client_mode": "v92"},

@@ -66,6 +66,21 @@ These results describe direct software calls over local SIP,
 not interoperability with physical analogue telephone lines.
 Requested modulation does not prohibit upstream fallback.
 
+The libv90modem direct answerer supports V.34 experiments:
+
+    ./lab run v90modem libv90modem --mode v34 --size 64K
+    ./lab run dmodem libv90modem --mode v34 --size 64K
+
+On the pinned upstream revisions, v90modem originating
+toward libv90modem passed three binary roundtrip tests,
+including 64 KiB transfers with and without pacing.
+
+D-Modem originating toward libv90modem failed all three
+V.34 attempts with DX_ERR_B1 during Phase 4.
+
+The failing pairing remains available for interoperability
+research. It is not classified as validated compatibility.
+
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.
 

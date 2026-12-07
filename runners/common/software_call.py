@@ -34,6 +34,8 @@ PAIR_MODES = {
     ("v90modem", "v90modem"): ("v34", "v90", "v92"),
     ("dmodem", "dmodem"): ("v34",),
     ("v90modem", "dmodem"): ("v34",),
+    ("dmodem", "libv90modem"): ("v34",),
+    ("v90modem", "libv90modem"): ("v34",),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -49,7 +51,40 @@ ANSWERERS = {
         "sip_user": "anonymous",
         "bounded_echo": True,
     },
+    "libv90modem": {
+        "ready": "Waiting on extension ",
+        "sip_user": "libv90modem",
+        "bounded_echo": False,
+    },
 }
+
+
+def answerer_hangup_evidence(name, result, size):
+    """Require evidence appropriate to the native answerer."""
+
+    if name == "dmodem":
+        return bool(
+            result.get("hangup_observed")
+            and result.get("data_end_reason") == "no_carrier"
+            and result.get("expected_bytes") == size
+        )
+
+    if name == "v90modem":
+        return result.get("data_end_reason") in (
+            "no_carrier",
+            "server_exited",
+        )
+
+    if name == "libv90modem":
+        return bool(
+            result.get("ack_received") is True
+            and (
+                result.get("bye_received") is True
+                or result.get("dsp_end_reason") == 3
+            )
+        )
+
+    raise ValueError(f"Unsupported answerer: {name}")
 
 
 def build_software_plan(config, args):
@@ -465,16 +500,11 @@ def supervise_software(config, plan, directory, child_factory):
 
             result["caller_hangup_evidence"] = hangup_evidence
 
-            if answerer["bounded_echo"]:
-                remote_hangup = bool(
-                    answer.get("hangup_observed")
-                    and answer.get("data_end_reason") == "no_carrier"
-                    and answer.get("expected_bytes") == args.size
-                )
-            else:
-                remote_hangup = answer.get("data_end_reason") in (
-                    "no_carrier", "server_exited",
-                )
+            remote_hangup = answerer_hangup_evidence(
+                answerer_name,
+                answer,
+                args.size,
+            )
 
             result["answerer_hangup_evidence"] = remote_hangup
 
