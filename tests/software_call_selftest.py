@@ -654,7 +654,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v32bis", "v34", "v90", "v92"):
+        for mode in ("v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -666,10 +666,10 @@ class SoftwareTests(unittest.TestCase):
 
             self.assertEqual(caller.mode, mode)
 
-            expected = (
-                "V32B" if mode == "v32bis"
-                else mode.upper()
-            )
+            expected = {
+                "v32bis": "V32B",
+                "v32terbo": "V32T",
+            }.get(mode, mode.upper())
 
             self.assertEqual(caller.native_mode, expected)
 
@@ -833,9 +833,11 @@ class SoftwareTests(unittest.TestCase):
         from dmodem import MODES
 
         self.assertEqual(MODES["v91"], "91")
+        self.assertEqual(MODES["v32terbo"], "232")
 
         for mode, expected in (
             ("v32bis", "AT+MS=132,0"),
+            ("v32terbo", "AT+MS=232"),
             ("v34", "AT+MS=34,0"),
             ("v91", "AT+MS=91"),
         ):
@@ -909,6 +911,53 @@ class SoftwareTests(unittest.TestCase):
                     )
                     self.assertEqual(
                         plan["server_mode"], "v32bis",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_v32terbo_software_matrix(self):
+        supported = {"dmodem", "binmodem"}
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v32terbo",
+                    )
+
+                    if not {caller, answerer} <= supported:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["kind"], "software",
+                    )
+                    self.assertEqual(
+                        plan["transport"], "direct_sip",
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], "v32terbo",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "v32terbo",
                     )
                     self.assertEqual(
                         plan["error_control_policy"], "auto",

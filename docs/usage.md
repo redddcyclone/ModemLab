@@ -307,6 +307,37 @@ packet captures.
 D-Modem originating toward libv90modem works at V.32bis,
 despite the observed V.34 Phase 4 incompatibility.
 
+### V.32terbo interoperability
+
+D-Modem and BinModem support V.32terbo in both
+originating and answering roles.
+
+    ./lab run dmodem binmodem --mode v32terbo --size 64K
+    ./lab run binmodem dmodem --mode v32terbo --size 64K
+
+The D-Modem adapter selects carrier 232. The BinModem
+adapter selects V32T.
+
+All four combinations completed both 4 KiB and 64 KiB
+verified binary transfers at 19200 bit/s in each direction.
+
+| Originator | Answerer | Verified 64 KiB throughput |
+| --- | --- | ---: |
+| D-Modem | D-Modem | 17246.31 bit/s |
+| D-Modem | BinModem | 15348.03 bit/s |
+| BinModem | D-Modem | 15395.80 bit/s |
+| BinModem | BinModem | 15690.65 bit/s |
+
+All 54 regression tests, eight V.32terbo calls and two
+V.32bis reference calls passed. All ten answerer archives
+were preserved.
+
+All eight V.32terbo packet captures passed. The D-Modem
+V.32bis reference capture reported 54 kernel drops without
+affecting verified application data integrity.
+
+No upstream modifications were required.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
