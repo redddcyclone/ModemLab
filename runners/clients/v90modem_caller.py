@@ -16,6 +16,24 @@ from dmodem import (
 from v90modem import open_pty
 
 
+def caller_environment(mode):
+    """Configure the native caller without inherited DSP experiments."""
+    env = {
+        key: value
+        for key, value in os.environ.items()
+        if not key.startswith((
+            "ME_", "VPCM_", "V90_", "V92_",
+        ))
+    }
+
+    # SIP direction and V.90/V.92 PCM role are independent.
+    # The native upstream defaults to the digital PCM role.
+    if mode in ("v90", "v92"):
+        env["ME_V90_ROLE"] = "analogue"
+
+    return env
+
+
 class V90ModemCaller:
     """Own the native SIP caller and its two DTE interfaces."""
 
@@ -49,13 +67,13 @@ class V90ModemCaller:
         self.hangup_observed = False
 
     def start(self):
-        env = os.environ.copy()
+        env = caller_environment(self.mode)
 
-        for key in list(env):
-            if key.startswith((
-                "ME_", "VPCM_", "V90_", "V92_",
-            )):
-                env.pop(key, None)
+        print(
+            "Caller PCM role: "
+            + env.get("ME_V90_ROLE", "not applicable"),
+            flush=True,
+        )
 
         media = self.directory / "caller-media"
         media.mkdir()

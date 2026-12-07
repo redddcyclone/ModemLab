@@ -1,6 +1,7 @@
 # SPDX-License-Identifier: MIT
 """Software originator planning regressions."""
 
+import os
 import sys
 import unittest
 
@@ -13,6 +14,7 @@ sys.path.insert(0, str(ROOT / "runners/common"))
 
 from configuration import originator_kind
 from software_call import build_software_plan
+from v90modem_caller import caller_environment
 from call_series import stop_reason, repeat_calls
 import serial_lease
 import orchestrator
@@ -69,6 +71,48 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(plan["modem"], "v90modem")
         self.assertEqual(plan["server_name"], "v90modem")
         self.assertEqual(plan["client_mode"], "v34")
+
+    def test_pcm_role_environment(self):
+        inherited = {
+            "ME_V90_ROLE": "digital",
+            "ME_MODE": "v92",
+            "V90_TEST_DROP_INFO0D": "1",
+            "V92_TEST_UPSTREAM_QUIRKS": "1",
+            "VPCM_G711_TAP_DIR": "/invalid",
+            "MODEMLAB_TEST_SENTINEL": "preserved",
+        }
+
+        with patch.dict(os.environ, inherited):
+            for mode in ("v90", "v92"):
+                with self.subTest(mode=mode):
+                    env = caller_environment(mode)
+
+                    self.assertEqual(
+                        env["ME_V90_ROLE"],
+                        "analogue",
+                    )
+
+                    for key in (
+                        "ME_MODE",
+                        "V90_TEST_DROP_INFO0D",
+                        "V92_TEST_UPSTREAM_QUIRKS",
+                        "VPCM_G711_TAP_DIR",
+                    ):
+                        self.assertNotIn(key, env)
+
+                    self.assertEqual(
+                        env["MODEMLAB_TEST_SENTINEL"],
+                        "preserved",
+                    )
+
+            env = caller_environment("v34")
+
+            self.assertNotIn("ME_V90_ROLE", env)
+
+            self.assertEqual(
+                os.environ["ME_V90_ROLE"],
+                "digital",
+            )
 
     def test_pcm_modes(self):
         for mode in ("v90", "v92"):
