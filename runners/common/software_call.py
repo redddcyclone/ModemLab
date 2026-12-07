@@ -23,12 +23,14 @@ from dmodem import free_udp_port
 from dmodem_caller import DModemCaller
 from v90modem_caller import V90ModemCaller
 from binmodem_caller import BinModemCaller
+from libv90modem_caller import LibV90Caller
 from binmodem_echo import binary_for
 
 
 CALLER_BINARIES = {
     "dmodem": "build/dmodemd/dmodemd",
     "v90modem": "sip_v90_modem",
+    "libv90modem": "build/libv90modem.a",
 }
 
 PAIR_MODES = {
@@ -44,6 +46,8 @@ PAIR_MODES = {
     ("binmodem", "binmodem"): ("v34",),
     ("binmodem", "dmodem"): ("v34",),
     ("binmodem", "libv90modem"): ("v34",),
+    ("libv90modem", "v90modem"): ("v34",),
+    ("libv90modem", "libv90modem"): ("v34",),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -300,7 +304,7 @@ def supervise_software(config, plan, directory, child_factory):
         "privileged": privileged,
         "effective_uid": os.geteuid(),
         "pty_discovery": (
-            None if caller_name == "binmodem"
+            None if caller_name in ("binmodem", "libv90modem")
             else "split_pty" if caller_name == "v90modem"
             else "dev_link" if privileged
             else "native_pty"
@@ -326,7 +330,13 @@ def supervise_software(config, plan, directory, child_factory):
         if caller_name == "binmodem":
             binary = binary_for(repository)
 
-        if not binary.is_file() or not os.access(binary, os.X_OK):
+        if (
+            not binary.is_file()
+            or (
+                caller_name != "libv90modem"
+                and not os.access(binary, os.X_OK)
+            )
+        ):
             raise RuntimeError(
                 f"{caller_name} binary unavailable; run ./lab build {caller_name}"
             )
@@ -406,6 +416,14 @@ def supervise_software(config, plan, directory, child_factory):
                 handshake,
                 args.timeout,
             )
+        elif caller_name == "libv90modem":
+            originator = LibV90Caller(
+                binary,
+                directory,
+                caller_port,
+                handshake,
+                args.timeout,
+            )
         else:
             originator = V90ModemCaller(
                 binary,
@@ -421,6 +439,8 @@ def supervise_software(config, plan, directory, child_factory):
         if caller_name == "binmodem":
             result["caller_dte"] = "unix_stream"
             result["caller_data_socket"] = str(device)
+        elif caller_name == "libv90modem":
+            result["caller_dte"] = "unix_socketpair"
         else:
             result["caller_pty"] = str(device)
 
@@ -484,6 +504,7 @@ def supervise_software(config, plan, directory, child_factory):
                 result["hangup_method"] = (
                     "pty_hupcl" if caller_name == "dmodem"
                     else "native_control" if caller_name == "binmodem"
+                    else "sip_bye" if caller_name == "libv90modem"
                     else "control_ath"
                 )
                 result["hangup_requested"] = True
@@ -559,6 +580,22 @@ def supervise_software(config, plan, directory, child_factory):
                     and native.get("success") is True
                     and native.get("rx_bytes") == args.size
                     and native.get("tx_bytes") == args.size
+                )
+
+            elif caller_name == "libv90modem":
+                stats = result.get("caller_dsp_stats", {})
+                sip = result.get("caller_sip", {})
+
+                hangup_evidence = bool(
+                    sip.get("invite_ok")
+                    and sip.get("ack_sent")
+                    and sip.get("bye_sent")
+                    and result.get("caller_sip_hangup_requested")
+                    and result.get("caller_sip_bye_confirmed")
+                    and result.get("caller_natural_shutdown")
+                    and result.get("caller_returncode") == 0
+                    and stats.get("rx_bytes") == args.size
+                    and stats.get("tx_bytes") == args.size
                 )
 
             else:

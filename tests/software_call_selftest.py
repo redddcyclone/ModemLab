@@ -19,7 +19,7 @@ from software_call import (
     answerer_hangup_evidence,
 )
 from v90modem_caller import caller_environment
-from binmodem_caller import SocketDTE
+from socket_dte import SocketDTE
 from call_series import stop_reason, repeat_calls
 import serial_lease
 import orchestrator
@@ -448,10 +448,39 @@ class SoftwareTests(unittest.TestCase):
             left.close()
             right.close()
 
+    def test_libv90modem_originator(self):
+        for answerer in ("v90modem", "libv90modem"):
+            with self.subTest(answerer=answerer):
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem="libv90modem",
+                        server=answerer,
+                        mode="v34",
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], "libv90modem")
+                self.assertEqual(plan["server_name"], answerer)
+                self.assertEqual(plan["client_mode"], "v34")
+
+    def test_libv90modem_originator_unsupported_mode(self):
+        for mode in ("v90", "v92"):
+            with self.subTest(mode=mode):
+                with self.assertRaises(ValueError):
+                    build_software_plan(
+                        config(),
+                        args(
+                            modem="libv90modem",
+                            server="v90modem",
+                            mode=mode,
+                        ),
+                    )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},
-            {"modem": "libv90modem"},
+            {"modem": "unknown-originator"},
             {"mode": "v90"},
             {"client_mode": "v92"},
             {"error_control": "raw"},

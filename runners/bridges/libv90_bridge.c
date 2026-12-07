@@ -6,12 +6,20 @@
 #include <stdint.h>
 #include <string.h>
 #include <v90modem.h>
+#include <errno.h>
+#include <sys/socket.h>
+#include <unistd.h>
 
 #define BLOCK 80
 
 static v90m_t *modem;
 static v90m_ec_t *ec;
 static int ec_on;
+static int originator;
+static int dte_fd = -1;
+static int dte_ready;
+static uint8_t pending_dte[256];
+static size_t pending_length;
 static const char *ec_policy = "auto";
 static int policy_error;
 static unsigned long long received;
@@ -133,7 +141,7 @@ static void on_event(void *user, v90m_event event)
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
 
-        v90m_ec_cfg_default(&cfg, 0);
+        v90m_ec_cfg_default(&cfg, originator);
         cfg.detect = !state.odp_bypass;
 
         if (!strcmp(ec_policy, "lapm")) {
@@ -253,6 +261,89 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
     return 0;
 }
 
+/*
+ * The originator receives and sends binary DTE bytes over
+ * an inherited Unix socket. G.711 remains on stdin/stdout.
+ * No terminal status is written to either binary stream.
+ */
+static int pump_originator(void)
+{
+    uint8_t input[256];
+    size_t space;
+    ssize_t n;
+    int current = v90m_ec_state(ec);
+
+    if (current != V90M_EC_CONNECTED &&
+        current != V90M_EC_ASYNC)
+        return 0;
+
+    if (!dte_ready) {
+        dte_ready = 1;
+        fprintf(stderr, "MODEMLAB_DTE_READY\n");
+    }
+
+    if (!pending_length) {
+        pending_length = v90m_ec_read(
+            ec, pending_dte, sizeof pending_dte
+        );
+    }
+
+    if (pending_length) {
+        n = send(
+            dte_fd, pending_dte, pending_length,
+            MSG_DONTWAIT | MSG_NOSIGNAL
+        );
+
+        if (n > 0) {
+            received += (unsigned long long)n;
+            pending_length -= (size_t)n;
+
+            memmove(
+                pending_dte, pending_dte + n,
+                pending_length
+            );
+        } else if (n == 0 ||
+                   (errno != EAGAIN &&
+                    errno != EWOULDBLOCK &&
+                    errno != EINTR)) {
+            fprintf(stderr, "DTE output failed\n");
+            return -1;
+        }
+    }
+
+    space = v90m_ec_write_space(ec);
+
+    if (space > sizeof input)
+        space = sizeof input;
+
+    if (!space)
+        return 0;
+
+    n = recv(dte_fd, input, space, MSG_DONTWAIT);
+
+    if (n > 0) {
+        size_t written = v90m_ec_write(
+            ec, input, (size_t)n
+        );
+
+        echoed += written;
+
+        if (written != (size_t)n) {
+            fprintf(stderr, "Incomplete DTE input\n");
+            return -1;
+        }
+    } else if (n == 0 ||
+               (errno != EAGAIN &&
+                errno != EWOULDBLOCK &&
+                errno != EINTR)) {
+        fprintf(stderr, "DTE input failed\n");
+        return -1;
+    }
+
+    return 0;
+}
+
+
 int main(int argc, char **argv)
 {
     v90m_cfg cfg;
@@ -271,6 +362,26 @@ int main(int argc, char **argv)
     if (argc > 2)
         ec_policy = argv[2];
 
+    if (argc > 3) {
+        char *end;
+        long fd;
+
+        if (argc != 5 || strcmp(argv[3], "--originate")) {
+            fprintf(stderr, "Invalid originator arguments\n");
+            return 2;
+        }
+
+        fd = strtol(argv[4], &end, 10);
+
+        if (*end || fd < 3 || fd > 1048576) {
+            fprintf(stderr, "Invalid DATA descriptor\n");
+            return 2;
+        }
+
+        originator = 1;
+        dte_fd = (int)fd;
+    }
+
     if (strcmp(ec_policy, "auto") &&
         strcmp(ec_policy, "lapm")) {
         fprintf(stderr, "Unsupported EC policy: %s\n",
@@ -282,7 +393,9 @@ int main(int argc, char **argv)
 
     v90m_cfg_default(&cfg);
 
-    cfg.role = V90M_ROLE_ANSWER;
+    cfg.role = originator
+        ? V90M_ROLE_ORIGINATE
+        : V90M_ROLE_ANSWER;
     cfg.alaw = 0;
     cfg.max_down_bps = 56000;
     cfg.max_up_bps = 33600;
@@ -296,7 +409,7 @@ int main(int argc, char **argv)
         return 2;
     }
 
-    v90m_ec_cfg_default(&ecc, 0);
+    v90m_ec_cfg_default(&ecc, originator);
 
     if (!strcmp(ec_policy, "lapm")) {
         ecc.fallback = 0;
@@ -389,23 +502,30 @@ int main(int argc, char **argv)
                 }
             }
 
-            space = v90m_ec_write_space(ec);
-
-            if (space > sizeof payload)
-                space = sizeof payload;
-
-            n = v90m_ec_read(ec, payload, space);
-
-            if (n) {
-                received += n;
-                written = v90m_ec_write(ec, payload, n);
-                echoed += written;
-
-                if (written != n) {
-                    fprintf(stderr,
-                            "Incomplete EC echo\n");
+            if (originator) {
+                if (pump_originator() != 0) {
                     status = 1;
                     break;
+                }
+            } else {
+                space = v90m_ec_write_space(ec);
+
+                if (space > sizeof payload)
+                    space = sizeof payload;
+
+                n = v90m_ec_read(ec, payload, space);
+
+                if (n) {
+                    received += n;
+                    written = v90m_ec_write(ec, payload, n);
+                    echoed += written;
+
+                    if (written != n) {
+                        fprintf(stderr,
+                                "Incomplete EC echo\n");
+                        status = 1;
+                        break;
+                    }
                 }
             }
         }
@@ -426,6 +546,13 @@ int main(int argc, char **argv)
 
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
+
+    if (originator) {
+        if (pending_length)
+            status = 1;
+
+        close(dte_fd);
+    }
 
     v90m_destroy(modem);
     v90m_ec_destroy(ec);

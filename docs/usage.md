@@ -110,6 +110,26 @@ unpaced transfers:
 
 All four originating routes use the same binary DTE transport.
 
+libv90modem can originate direct software calls:
+
+    ./lab run libv90modem libv90modem --mode v34 --size 64K
+    ./lab run libv90modem v90modem --mode v34 --size 64K
+
+The originator uses the public libv90modem API, a local SIP/RTP
+adapter and an isolated binary Unix socketpair.
+
+The same roundtrip engine verifies data integrity for all
+software originators. The libv90modem caller waits for the
+native error-control layer to become ready before transferring
+payload data.
+
+Both originating pairings passed three V.34 calls each,
+including 64 KiB paced and unpaced transfers.
+
+The libv90modem originator currently terminates calls with
+a confirmed SIP BYE and clean DSP shutdown. This does not
+claim a native modem-protocol cleardown.
+
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.
 
