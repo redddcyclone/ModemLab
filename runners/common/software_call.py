@@ -34,21 +34,21 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v34",),
-    ("v90modem", "v90modem"): ("v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v34", "v91"),
-    ("v90modem", "dmodem"): ("v34", "v90", "v92"),
-    ("dmodem", "libv90modem"): ("v34",),
-    ("v90modem", "libv90modem"): ("v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v32bis", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v32bis", "v34", "v90", "v92"),
+    ("dmodem", "libv90modem"): ("v32bis", "v34",),
+    ("v90modem", "libv90modem"): ("v32bis", "v34", "v90", "v92"),
     ("dmodem", "binmodem"): ("v34",),
     ("v90modem", "binmodem"): ("v34", "v90", "v92"),
     ("binmodem", "v90modem"): ("v34", "v90", "v92"),
     ("binmodem", "binmodem"): ("v34", "v90", "v92"),
     ("binmodem", "dmodem"): ("v34", "v90", "v92"),
     ("binmodem", "libv90modem"): ("v34", "v90", "v92"),
-    ("libv90modem", "v90modem"): ("v34", "v90", "v92"),
-    ("libv90modem", "libv90modem"): ("v34", "v90", "v92"),
-    ("libv90modem", "dmodem"): ("v34", "v90", "v92"),
+    ("libv90modem", "v90modem"): ("v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "libv90modem"): ("v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "dmodem"): ("v32bis", "v34", "v90", "v92"),
     ("libv90modem", "binmodem"): ("v34", "v90", "v92"),
 }
 

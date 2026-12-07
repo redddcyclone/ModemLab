@@ -204,7 +204,7 @@ class SoftwareTests(unittest.TestCase):
                 args(
                     modem="v90modem",
                     server="dmodem",
-                    mode="v32bis",
+                    mode="v23c",
                 ),
             )
 
@@ -251,7 +251,7 @@ class SoftwareTests(unittest.TestCase):
                 args(
                     modem="v90modem",
                     server="libv90modem",
-                    mode="v32bis",
+                    mode="v23c",
                 ),
             )
 
@@ -370,7 +370,7 @@ class SoftwareTests(unittest.TestCase):
                 args(
                     modem="v90modem",
                     server="binmodem",
-                    mode="v32bis",
+                    mode="v23c",
                 ),
             )
 
@@ -828,6 +828,7 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(MODES["v91"], "91")
 
         for mode, expected in (
+            ("v32bis", "AT+MS=132,0"),
             ("v34", "AT+MS=34,0"),
             ("v91", "AT+MS=91"),
         ):
@@ -870,6 +871,48 @@ class SoftwareTests(unittest.TestCase):
                     90,
                     mode=mode,
                 )
+
+    def test_v32bis_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v32bis",
+                    )
+
+                    if "binmodem" in (caller, answerer):
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["kind"], "software",
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], "v32bis",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "v32bis",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
 
     def test_invalid_options(self):
         for extra in (

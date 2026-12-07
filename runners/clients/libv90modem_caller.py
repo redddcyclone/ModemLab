@@ -40,7 +40,7 @@ class LibV90Caller:
         self.handshake = handshake
         self.data_timeout = data_timeout
 
-        if mode not in ("v34", "v90", "v92"):
+        if mode not in ("v32bis", "v34", "v90", "v92"):
             raise ValueError(
                 f"Unsupported libv90modem caller mode: {mode}"
             )

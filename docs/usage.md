@@ -282,6 +282,25 @@ with different transfer windows or workloads.
 
 V.91 is currently exposed only between two D-Modem endpoints.
 
+### V.32bis interoperability
+
+All nine combinations of v90modem, D-Modem and
+libv90modem were validated at 14400 bit/s in both
+directions.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem |
+| --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS |
+| D-Modem | PASS | PASS | PASS |
+| libv90modem | PASS | PASS | PASS |
+
+All nine calls completed verified 4 KiB binary roundtrips
+and confirmed hangup. The experiment also passed the
+V.34 and V.91 reference calls and all 48 regression tests.
+
+D-Modem originating toward libv90modem works at V.32bis,
+despite the observed V.34 Phase 4 incompatibility.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
