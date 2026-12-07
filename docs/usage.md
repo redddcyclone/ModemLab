@@ -155,6 +155,38 @@ is validated. Compatibility is therefore directional.
 These observations describe the pinned revisions and tested
 configuration, not a universal compatibility guarantee.
 
+### v90modem PCM interoperability
+
+The v90modem analogue originator supports V.90 and V.92
+requests toward all four software answerers.
+
+| Answerer | Requested V.90 | Requested V.92 |
+| --- | --- | --- |
+| v90modem | V.90 56000/31200 | V.92 56000/48000 |
+| D-Modem | V.90 56000/31200 | V.90 fallback |
+| libv90modem | V.90 56000/28800 | V.90 fallback |
+| BinModem | V.90 56000/31200 | V.90 fallback |
+
+Rates are downstream/upstream in bit/s.
+
+All fifteen calls in the cross-backend experiment completed
+verified binary transfers and confirmed hangup.
+
+All six cross-backend V.90 attempts negotiated the requested
+modulation. All six cross-backend V.92 attempts completed
+successfully but negotiated V.90 instead.
+
+Observed V.92 limitations:
+
+- D-Modem offered PCM upstream, but the analogue originator
+  reported a B1d timeout and restarted Phase 2.
+- libv90modem attempted V.92 through Phase 4 before returning
+  to V.90.
+- BinModem negotiated V.90 without observed V.92 PCM training.
+
+Successful fallback is not validated compatibility with the
+originally requested modulation.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

@@ -179,18 +179,33 @@ class SoftwareTests(unittest.TestCase):
                 self.assertEqual(plan["server_name"], "dmodem")
                 self.assertEqual(plan["client_mode"], "v34")
 
-    def test_dmodem_answerer_pcm_not_enabled(self):
+    def test_dmodem_answerer_pcm(self):
         for mode in ("v90", "v92"):
             with self.subTest(mode=mode):
-                with self.assertRaises(ValueError):
-                    build_software_plan(
-                        config(),
-                        args(
-                            modem="v90modem",
-                            server="dmodem",
-                            mode=mode,
-                        ),
-                    )
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem="v90modem",
+                        server="dmodem",
+                        mode=mode,
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], "v90modem")
+                self.assertEqual(plan["server_name"], "dmodem")
+                self.assertEqual(plan["server_mode"], mode)
+                self.assertEqual(plan["client_mode"], mode)
+                self.assertEqual(plan["error_control_policy"], "auto")
+
+        with self.assertRaises(ValueError):
+            build_software_plan(
+                config(),
+                args(
+                    modem="v90modem",
+                    server="dmodem",
+                    mode="v32bis",
+                ),
+            )
 
     def test_libv90modem_answerer(self):
         for caller in ("dmodem", "v90modem"):
@@ -211,18 +226,33 @@ class SoftwareTests(unittest.TestCase):
                 )
                 self.assertEqual(plan["client_mode"], "v34")
 
-    def test_libv90modem_pcm_not_enabled(self):
+    def test_libv90modem_answerer_pcm(self):
         for mode in ("v90", "v92"):
             with self.subTest(mode=mode):
-                with self.assertRaises(ValueError):
-                    build_software_plan(
-                        config(),
-                        args(
-                            modem="v90modem",
-                            server="libv90modem",
-                            mode=mode,
-                        ),
-                    )
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem="v90modem",
+                        server="libv90modem",
+                        mode=mode,
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], "v90modem")
+                self.assertEqual(plan["server_name"], "libv90modem")
+                self.assertEqual(plan["server_mode"], mode)
+                self.assertEqual(plan["client_mode"], mode)
+                self.assertEqual(plan["error_control_policy"], "auto")
+
+        with self.assertRaises(ValueError):
+            build_software_plan(
+                config(),
+                args(
+                    modem="v90modem",
+                    server="libv90modem",
+                    mode="v32bis",
+                ),
+            )
 
     def test_answerer_hangup_evidence(self):
         cases = (
@@ -315,18 +345,33 @@ class SoftwareTests(unittest.TestCase):
                 self.assertEqual(plan["server_name"], "binmodem")
                 self.assertEqual(plan["client_mode"], "v34")
 
-    def test_binmodem_answerer_pcm_not_enabled(self):
+    def test_binmodem_answerer_pcm(self):
         for mode in ("v90", "v92"):
             with self.subTest(mode=mode):
-                with self.assertRaises(ValueError):
-                    build_software_plan(
-                        config(),
-                        args(
-                            modem="v90modem",
-                            server="binmodem",
-                            mode=mode,
-                        ),
-                    )
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem="v90modem",
+                        server="binmodem",
+                        mode=mode,
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], "v90modem")
+                self.assertEqual(plan["server_name"], "binmodem")
+                self.assertEqual(plan["server_mode"], mode)
+                self.assertEqual(plan["client_mode"], mode)
+                self.assertEqual(plan["error_control_policy"], "auto")
+
+        with self.assertRaises(ValueError):
+            build_software_plan(
+                config(),
+                args(
+                    modem="v90modem",
+                    server="binmodem",
+                    mode="v32bis",
+                ),
+            )
 
     def test_binmodem_hangup_evidence(self):
         native = {
