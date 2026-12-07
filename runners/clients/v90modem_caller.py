@@ -13,7 +13,7 @@ from dmodem import (
     wait_device,
     stop_process,
 )
-from v90modem import open_pty
+from v90modem import open_pty, native_mode
 
 
 def caller_environment(mode):
@@ -52,7 +52,7 @@ class V90ModemCaller:
         self.answerer_port = answerer_port
 
         if mode not in (
-            "v32", "v32bis", "v34", "v90", "v92",
+            "v22bis", "v32", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
@@ -95,7 +95,7 @@ class V90ModemCaller:
             "--rtp-port", "0",
             "--control-link", str(self.control_path),
             "--data-link", str(self.data_path),
-            "--mode", self.mode,
+            "--mode", native_mode(self.mode),
             "--auto-answer", "0",
             "--connect-timeout", str(self.handshake),
             "--exit-after-call",

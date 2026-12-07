@@ -41,6 +41,7 @@ MODES = (
     "b212",
     "v23c",
     "v22",
+    "v22bis",
     "v22-1200",
     "v32",
     "v32bis",
@@ -52,6 +53,11 @@ MODES = (
     "x2-symm",
     "k56",
 )
+
+
+def native_mode(mode):
+    """Translate canonical names to upstream mode names."""
+    return "v22" if mode == "v22bis" else mode
 
 
 def open_pty(path):
@@ -331,7 +337,7 @@ def run(args):
             ),
             "--control-link", str(control_path),
             "--data-link", str(data_path),
-            "--mode", args.mode,
+            "--mode", native_mode(args.mode),
             "--auto-answer", "0",
             "--connect-timeout", str(connect_timeout),
             "--exit-after-call",

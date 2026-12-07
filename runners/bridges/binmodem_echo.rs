@@ -214,7 +214,32 @@ fn configure(
     answerer: bool,
 ) -> Result<(), String> {
     command(modem, "ATE0Q0V1")?;
-    command(modem, &format!("AT+MS={mode}"))?;
+
+    // With an unspecified maximum rate, the upstream
+    // V.8 menu can also offer V.32bis for V22B.
+    // Preserve V.8 negotiation, but cap this selection
+    // at the maximum V.22bis line rate.
+    let selection = if mode == "V22B" {
+        "V22B,1,0,2400"
+    } else {
+        mode
+    };
+
+    command(modem, &format!("AT+MS={selection}"))?;
+
+    if mode == "V22B" {
+        let response = command(modem, "AT+MS?")?;
+
+        if !response.lines().any(
+            |line| line.trim() == "+MS: V22B,1,0,2400"
+        ) {
+            return Err(format!(
+                "Unexpected V.22bis selection: {response:?}"
+            ));
+        }
+
+        eprintln!("MODEMLAB_V22BIS_CEILING 2400");
+    }
 
     let expected = match (policy, answerer) {
         ("auto", _) => None,

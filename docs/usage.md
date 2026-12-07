@@ -363,6 +363,46 @@ All 55 Python and native regression tests, nine V.32
 calls and two V.32bis/V.32terbo reference calls passed.
 All eleven packet captures completed without kernel drops.
 
+### V.22bis interoperability
+
+All sixteen software originator/answerer combinations
+completed verified binary transfers in the V.22 family.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | 2400 | 2400 | 2400 | 1200 |
+| D-Modem | 2400 | 2400 | 2400 | 2400 |
+| libv90modem | 2400 | 2400 | 2400 | 2400 |
+| BinModem | 2400 | 2400 | 2400 | 2400 |
+
+Rates are symmetric line rates in bit/s.
+
+The canonical ModemLab mode is v22bis. The v90modem
+adapter translates it to the native v22 identifier,
+preserving the existing native-mode alias.
+
+The initial BinModem self-pair negotiated V.32bis
+instead of V.22bis because its unrestricted maximum
+rate allowed V.32bis in its V.8 menu.
+
+The adapter now selects AT+MS=V22B,1,0,2400 and verifies
+the native AT+MS? response before starting a call.
+Both repeated self-pair calls then negotiated 2400 bit/s.
+
+The v90modem-to-BinModem route consistently negotiates
+1200 bit/s within the V.22 family. Two repeated calls
+completed verified transfers at approximately 933 bit/s
+of application payload, with LAPM and V.42bis.
+
+The final validation passed 57 Python and native
+regression tests, eleven live calls, eleven complete
+packet captures and all answerer archives.
+
+The libv90modem V.34 and V.92 reference calls also
+passed without root in the preceding matrix experiment,
+completing unprivileged validation of all four software
+originator implementations.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
