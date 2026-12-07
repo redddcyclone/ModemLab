@@ -14,6 +14,7 @@ import time
 from pathlib import Path
 
 from dmodem import stop_process
+from binmodem import MODES as NATIVE_MODES
 from socket_dte import SocketDTE
 
 
@@ -35,12 +36,13 @@ class BinModemCaller:
         self.handshake = handshake
         self.data_timeout = data_timeout
 
-        if mode not in ("v34", "v90", "v92"):
+        if mode not in ("v32bis", "v34", "v90", "v92"):
             raise ValueError(
                 f"Unsupported BinModem caller mode: {mode}"
             )
 
         self.mode = mode
+        self.native_mode = NATIVE_MODES[mode]
 
         self.process = None
         self.port = None
@@ -135,7 +137,7 @@ class BinModemCaller:
             str(self.work / "data.sock"),
             str(self.work / "control.sock"),
             str(accounts),
-            self.mode.upper(),
+            self.native_mode,
             str(self.handshake + self.data_timeout + 45),
             str(self.data_timeout + 30),
             str(self.directory / "caller-native.json"),

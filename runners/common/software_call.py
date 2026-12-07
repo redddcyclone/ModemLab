@@ -40,16 +40,16 @@ PAIR_MODES = {
     ("v90modem", "dmodem"): ("v32bis", "v34", "v90", "v92"),
     ("dmodem", "libv90modem"): ("v32bis", "v34",),
     ("v90modem", "libv90modem"): ("v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v34",),
-    ("v90modem", "binmodem"): ("v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v34", "v90", "v92"),
-    ("binmodem", "libv90modem"): ("v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v32bis", "v34",),
+    ("v90modem", "binmodem"): ("v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v32bis", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v32bis", "v34", "v90", "v92"),
+    ("binmodem", "libv90modem"): ("v32bis", "v34", "v90", "v92"),
     ("libv90modem", "v90modem"): ("v32bis", "v34", "v90", "v92"),
     ("libv90modem", "libv90modem"): ("v32bis", "v34", "v90", "v92"),
     ("libv90modem", "dmodem"): ("v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "binmodem"): ("v34", "v90", "v92"),
+    ("libv90modem", "binmodem"): ("v32bis", "v34", "v90", "v92"),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)

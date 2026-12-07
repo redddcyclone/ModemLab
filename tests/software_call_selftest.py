@@ -654,7 +654,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v34", "v90", "v92"):
+        for mode in ("v32bis", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -665,6 +665,13 @@ class SoftwareTests(unittest.TestCase):
             )
 
             self.assertEqual(caller.mode, mode)
+
+            expected = (
+                "V32B" if mode == "v32bis"
+                else mode.upper()
+            )
+
+            self.assertEqual(caller.native_mode, expected)
 
         with self.assertRaises(ValueError):
             BinModemCaller(
@@ -889,13 +896,6 @@ class SoftwareTests(unittest.TestCase):
                         server=answerer,
                         mode="v32bis",
                     )
-
-                    if "binmodem" in (caller, answerer):
-                        with self.assertRaises(ValueError):
-                            build_software_plan(
-                                config(), options,
-                            )
-                        continue
 
                     plan = build_software_plan(
                         config(), options,
