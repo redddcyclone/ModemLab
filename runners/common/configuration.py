@@ -9,6 +9,27 @@ from pathlib import Path
 
 ROOT = Path(__file__).resolve().parents[2]
 
+SOFTWARE_BACKENDS = frozenset((
+    "dmodem", "v90modem", "binmodem", "libv90modem",
+))
+RESERVED_ORIGINATORS = SOFTWARE_BACKENDS | {"manual"}
+
+
+def originator_kind(config, name):
+    if (
+        name in RESERVED_ORIGINATORS
+        and name in config.get("modems", {})
+    ):
+        raise ValueError(
+            f"Physical modem name is reserved: {name}"
+        )
+    if name == "manual":
+        return "manual"
+    if name in SOFTWARE_BACKENDS:
+        return "software"
+    return "physical"
+
+
 
 def project_path(value):
     path = Path(value).expanduser()
@@ -72,6 +93,8 @@ def artifact_dir(config):
 
 
 def modem_config(config, name):
+    if name in RESERVED_ORIGINATORS:
+        raise ValueError(f"Reserved physical modem name: {name}")
     modems = config.get("modems", {})
 
     if name not in modems:

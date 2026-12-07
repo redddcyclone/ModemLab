@@ -19,6 +19,7 @@ from configuration import (
     config_path,
     load_config,
     modem_config,
+    RESERVED_ORIGINATORS,
 )
 
 
@@ -75,6 +76,8 @@ def check_config(config):
     print("\n===== MODEMS =====")
 
     for name, modem in modems.items():
+        if name in RESERVED_ORIGINATORS:
+            errors.append(f"Physical modem name is reserved: {name}")
         device = modem.get("serial") or "UNASSIGNED"
         baud = modem.get("baudrate", 115200)
 

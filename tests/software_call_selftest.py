@@ -1,0 +1,131 @@
+# SPDX-License-Identifier: MIT
+"""Software originator planning regressions."""
+
+import sys
+import unittest
+
+from pathlib import Path
+from types import SimpleNamespace
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "runners/common"))
+
+from configuration import originator_kind
+from software_call import build_software_plan
+from call_series import stop_reason, repeat_calls
+import serial_lease
+import orchestrator
+
+
+def config():
+    return {
+        "modems": {"courier": {}},
+        "servers": {
+            "dmodem": {"repository": "D-Modem"},
+            "v90modem": {"repository": "v90modem"},
+        },
+    }
+
+
+def args(**extra):
+    values = dict(
+        modem="dmodem", server="v90modem",
+        mode="v34", client_mode="auto",
+        startup_timeout=60, idle_timeout=30,
+        window=4096, seed=2026,
+    )
+    values.update(extra)
+    return SimpleNamespace(**values)
+
+
+class SoftwareTests(unittest.TestCase):
+
+    def test_classification(self):
+        self.assertEqual(originator_kind(config(), "courier"), "physical")
+        self.assertEqual(originator_kind(config(), "manual"), "manual")
+        for name in ("dmodem", "v90modem", "libv90modem", "binmodem"):
+            self.assertEqual(originator_kind(config(), name), "software")
+
+    def test_collision(self):
+        cfg = config()
+        cfg["modems"]["dmodem"] = {}
+        with self.assertRaises(ValueError):
+            originator_kind(cfg, "dmodem")
+
+    def test_plan(self):
+        plan = build_software_plan(config(), args(size="4K", rate="16K"))
+        self.assertEqual(plan["size"], 4096)
+        self.assertEqual(plan["rate_bps"], 16000)
+        self.assertEqual(plan["transport"], "direct_sip")
+        self.assertEqual(plan["client_mode"], "v34")
+
+    def test_invalid_options(self):
+        for extra in (
+            {"server": "dmodem"},
+            {"modem": "binmodem"},
+            {"mode": "v90"},
+            {"client_mode": "v92"},
+            {"error_control": "raw"},
+            {"error_control": "lapm"},
+            {"dial": "99#"},
+            {"peer_raw": True},
+            {"wait": 20},
+            {"online_diagnostics": True},
+            {"window": 0},
+            {"timeout": float("nan")},
+            {"handshake_timeout": 256},
+        ):
+            with self.subTest(extra=extra):
+                with self.assertRaises(ValueError):
+                    build_software_plan(config(), args(**extra))
+
+    def test_bridge_bypass(self):
+        with patch.object(serial_lease, "run_plain", return_value=0) as run:
+            self.assertEqual(serial_lease.managed("dmodem", ["test"]), 0)
+            run.assert_called_once_with(["test"])
+
+    def test_dispatch(self):
+        argv = ["lab", "dmodem", "v90modem", "--mode", "v34"]
+
+        with patch.object(sys, "argv", argv):
+            with patch.object(orchestrator, "load_config", return_value=config()):
+                with patch.object(
+                    orchestrator,
+                    "execute_one",
+                    return_value=({"success": True}, True, "test.tgz"),
+                ) as execute:
+                    self.assertEqual(orchestrator.main(), 0)
+
+        self.assertEqual(execute.call_args.args[1]["kind"], "software")
+
+    def test_repetition(self):
+        report = {
+            "kind": "software",
+            "success": True,
+            "hangup_confirmed": True,
+            "client": {"returncode": 0},
+            "server": {"returncode": 0},
+        }
+
+        self.assertIsNone(stop_reason(report, True))
+
+        result = repeat_calls(
+            2, 0,
+            lambda index: (report, True, "test.tgz"),
+            notify=lambda message: None,
+        )
+
+        self.assertTrue(result["success"])
+        self.assertEqual(result["passed"], 2)
+
+        report["success"] = False
+
+        self.assertEqual(
+            stop_reason(report, True),
+            "software_call_failed",
+        )
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

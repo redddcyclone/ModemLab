@@ -11,7 +11,7 @@ import time
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from configuration import ROOT, load_config
+from configuration import ROOT, load_config, RESERVED_ORIGINATORS
 from lab_cli import new_bundle, archive_bundle
 
 sys.path.insert(0, str(ROOT / "windows"))
@@ -277,7 +277,7 @@ def supervise(bridge, command, directory):
 def managed(name, command):
     if (
         not LOCAL.is_file()
-        or name == "manual"
+        or name in RESERVED_ORIGINATORS
         or "--help" in command
         or "-h" in command
     ):

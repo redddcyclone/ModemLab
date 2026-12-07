@@ -29,6 +29,17 @@ The orchestrator starts the server, initializes the physical
 modem, dials the configured route, transfers binary data,
 hangs up and collects results.
 
+## Direct software calls
+
+    ./lab run dmodem v90modem --mode v34 --size 64K
+
+Direct SIP calls require neither Asterisk nor physical modems.
+The initial supported pairing is D-Modem calling v90modem
+using V.34 and automatic error control.
+
+Other pairings and explicit RAW/LAPM are not yet supported.
+Repeated software calls stop on the first failed attempt.
+
 ## Benchmark parameters
 
 | Option | Meaning |

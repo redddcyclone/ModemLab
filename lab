@@ -120,6 +120,7 @@ Usage:
   ./lab selftest bridge
   ./lab selftest serial
   ./lab selftest call [OPTIONS]
+  ./lab selftest software
   ./lab server binmodem [MODE] [OPTIONS]
   ./lab server dmodem [MODE] [OPTIONS]
   ./lab server v90modem [MODE] [OPTIONS]
@@ -452,6 +453,12 @@ main() {
                     "$PYTHON" \
                         "$ROOT/tests/roundtrip_selftest.py"
                     ;;
+                software)
+                    local PYTHON
+                    PYTHON="$(find_python)" || return 1
+                    "$PYTHON" "$ROOT/tests/software_call_selftest.py"
+                    ;;
+
                 call)
                     shift 2
                     local PYTHON
@@ -495,7 +502,7 @@ main() {
                         "$ROOT/tests/profile_selftest.py"
                     ;;
                 *)
-                    echo "Usage: ./lab selftest {roundtrip|call|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics|windows-map|binmodem-echo|error-control}"
+                    echo "Usage: ./lab selftest {roundtrip|call|software|pcap|serial|client|profiles|orchestrator|repetition|diagnostics|online-diagnostics|windows-map|binmodem-echo|error-control}"
                     return 2
                     ;;
             esac

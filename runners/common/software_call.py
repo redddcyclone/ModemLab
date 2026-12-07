@@ -1,0 +1,435 @@
+# SPDX-License-Identifier: MIT
+"""Direct SIP software modem calls."""
+
+import json
+import math
+import os
+import signal
+import sys
+import time
+
+from pathlib import Path
+from types import SimpleNamespace
+
+from configuration import ROOT, project_path
+from error_control import select_policy
+from packet_capture import PacketCapture
+from roundtrip import transfer, parse_size, parse_rate
+
+sys.path.insert(0, str(ROOT / "runners/servers"))
+sys.path.insert(0, str(ROOT / "runners/clients"))
+
+from dmodem import free_udp_port
+from dmodem_caller import DModemCaller
+
+
+def build_software_plan(config, args):
+    pair = (args.modem, args.server)
+
+    if pair != ("dmodem", "v90modem"):
+        raise ValueError(
+            f"Unsupported software modem pairing: {pair}"
+        )
+
+    if args.mode != "v34":
+        raise ValueError("Software pairing currently supports V.34 only")
+
+    if args.client_mode not in ("auto", "v34"):
+        raise ValueError("Software caller currently supports V.34 only")
+
+    for name in ("dial", "wait", "online_diagnostics", "peer_raw"):
+        value = getattr(args, name, None)
+        if value is not None and value is not False:
+            raise ValueError(f"Unavailable software call option: {name}")
+
+    policy = select_policy(config, getattr(args, "error_control", None))
+
+    if policy != "auto":
+        raise ValueError("Explicit software RAW/LAPM is not implemented")
+
+    for backend in pair:
+        if not config.get("servers", {}).get(backend, {}).get("repository"):
+            raise ValueError(f"Repository not configured: {backend}")
+
+    settings = config.get("testing", {})
+
+    def setting(name, key, default):
+        value = getattr(args, name, None)
+        return value if value is not None else settings.get(key, default)
+
+    def positive(value):
+        value = float(value)
+        if not math.isfinite(value) or value <= 0:
+            raise ValueError("Invalid timeout")
+        return value
+
+    handshake = math.ceil(positive(
+        setting("handshake_timeout", "handshake_timeout", 90)
+    ))
+
+    if handshake > 255:
+        raise ValueError("Handshake timeout must be 1-255 seconds")
+
+    if args.window <= 0:
+        raise ValueError("Invalid transfer window")
+
+    return {
+        "kind": "software",
+        "transport": "direct_sip",
+        "modem": args.modem,
+        "server_name": args.server,
+        "server_mode": args.mode,
+        "client_mode": "v34",
+        "client_mode_requested": args.client_mode,
+        "listen_address": "127.0.0.1",
+        "error_control_policy": policy,
+        "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
+        "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
+        "timeout": positive(setting("timeout", "data_timeout", 3600)),
+        "handshake_timeout": handshake,
+        "startup_timeout": positive(args.startup_timeout),
+        "idle_timeout": positive(args.idle_timeout),
+        "window": args.window,
+        "seed": args.seed,
+    }
+
+
+def make_direct_config(
+    directory, config, answerer_port, handshake_timeout
+):
+    repository = project_path(
+        config["servers"]["v90modem"]["repository"]
+    )
+
+    path = directory / "direct-config.toml"
+
+    def quoted(value):
+        return json.dumps(str(value))
+
+    content = "\n".join([
+        "[lab]",
+        'name = "ModemLab direct SIP call"',
+        "artifact_dir = " + quoted(
+            directory / "server"
+        ),
+        "",
+        "[asterisk]",
+        'host = "127.0.0.1"',
+        "port = 5060",
+        "",
+        "[servers.v90modem]",
+        "repository = " + quoted(repository),
+        'extension = "selftest"',
+        f"sip_port = {answerer_port}",
+        'listen_address = "127.0.0.1"',
+        "rtp_port = 0",
+        "",
+        "[testing]",
+        f"handshake_timeout = {handshake_timeout}",
+        "",
+        "[capture]",
+        "audio = true",
+        "",
+    ])
+
+    path.write_text(content, encoding="utf-8")
+
+    return path
+
+
+def supervise_software(config, plan, directory, child_factory):
+    privileged = os.geteuid() == 0
+    directory = Path(directory).resolve()
+
+    args = SimpleNamespace(
+        size=plan["size"],
+        rate=plan["rate_bps"],
+        timeout=plan["timeout"],
+        idle_timeout=plan["idle_timeout"],
+        window=plan["window"],
+        seed=plan["seed"],
+    )
+
+    repository = project_path(
+        config["servers"]["dmodem"]["repository"]
+    )
+
+    binary = repository / "build/dmodemd/dmodemd"
+
+    handshake = plan["handshake_timeout"]
+
+    answerer_port = free_udp_port()
+
+    answerer_config = make_direct_config(
+        directory, config,
+        answerer_port, handshake,
+    )
+
+    packet_capture = PacketCapture(
+        config,
+        directory,
+        loopback=True,
+    )
+
+    result = {
+        "kind": "software",
+        "transport": "direct_sip",
+        "caller": "dmodem",
+        "answerer": "v90modem",
+        "privileged": privileged,
+        "effective_uid": os.geteuid(),
+        "pty_discovery": (
+            "dev_link" if privileged
+            else "native_pty"
+        ),
+        "mode_requested": "v34",
+        "answerer_port": answerer_port,
+        "requested_bytes": args.size,
+        "requested_rate_bps": args.rate,
+        "connected": False,
+        "hangup_confirmed": False,
+        "data_success": False,
+        "success": False,
+    }
+
+    server = None
+    originator = None
+
+    started = time.monotonic()
+
+    try:
+        if not binary.is_file() or not os.access(binary, os.X_OK):
+            raise RuntimeError(
+                "D-Modem binary unavailable; run ./lab build dmodem"
+            )
+
+        packet_capture.start()
+
+        command = [
+            sys.executable,
+            str(ROOT / "runners/servers/v90modem.py"),
+            "v34",
+            "--seconds", str(handshake + 120),
+            "--hold", str(math.ceil(args.timeout + 30)),
+            "--error-control", "auto",
+        ]
+
+        server = child_factory(
+            directory,
+            "server",
+            command,
+            show=False,
+            env_overrides={
+                "MODEMLAB_CONFIG": str(answerer_config),
+                "MODEMLAB_PCAP": "0",
+                "MODEMLAB_LIVE_LOG": "0",
+            },
+        )
+
+        print(f"Answerer SIP port: {answerer_port}", flush=True)
+
+        server.ready(
+            "[OK] SIP and both PTYs ready",
+            plan["startup_timeout"],
+        )
+
+        result["server_ready"] = True
+        print("[OK] v90modem answerer ready", flush=True)
+
+        caller_port = free_udp_port()
+
+        result["caller_port"] = caller_port
+
+        originator = DModemCaller(
+            binary,
+            directory,
+            caller_port,
+            handshake,
+        )
+
+        device = originator.start()
+        result["caller_pty"] = str(device)
+
+        originator.initialize()
+
+        print(
+            "\n===== DIALING =====",
+            flush=True,
+        )
+
+        uri = (
+            "sip:v90modem@"
+            f"127.0.0.1:{answerer_port}"
+        )
+
+        result["connect"] = originator.dial(uri)
+
+        result["connected"] = True
+
+        print(
+            "\n===== BINARY ROUNDTRIP =====",
+            flush=True,
+        )
+
+        def progress(state):
+            print(
+                f"TX={state['sent_bytes']} "
+                f"RX={state['received_bytes']} "
+                f"verified={state['verified_bytes']}"
+                f"/{args.size}",
+                flush=True,
+            )
+
+        rt = transfer(
+            originator.port,
+            args.size,
+            rate_bps=args.rate,
+            window=args.window,
+            timeout=args.timeout,
+            idle_timeout=args.idle_timeout,
+            seed=args.seed,
+            progress=progress,
+        )
+
+        result["roundtrip"] = rt
+        result["data_success"] = rt["success"]
+
+        print(
+            json.dumps(rt, indent=2),
+            flush=True,
+        )
+
+        if rt["status"] != "interrupted":
+            try:
+                originator.hangup()
+
+                result["hangup_method"] = "pty_hupcl"
+                result["hangup_requested"] = True
+
+                # Wait for the answerer to observe the disconnect
+                # before stopping the caller process.
+                if not server.wait(timeout=15):
+                    raise RuntimeError("Answerer disconnect timeout")
+
+                result["answerer_disconnected"] = True
+            except Exception as exc:
+                result["hangup_error"] = str(exc)
+                print(f"[WARNING] Hangup: {exc}")
+
+    except KeyboardInterrupt:
+        result["interrupted"] = True
+        print("\n[INFO] Interrupted", flush=True)
+
+    except Exception as exc:
+        result["error"] = str(exc)
+        print(f"[ERROR] {exc}", flush=True)
+
+    finally:
+        if originator is not None:
+            originator.close(result)
+
+        result["server"] = {}
+
+        try:
+            if server is not None:
+                server.stop("software_cleanup", grace=20)
+        except Exception as exc:
+            result["answerer_stop_error"] = str(exc)
+
+        if server is not None:
+            result["answerer_returncode"] = server.process.poll()
+            result["answerer_forced"] = server.forced
+
+        try:
+            if server is None:
+                raise RuntimeError("Answerer not started")
+
+            result["server"] = server.report()
+
+            if result["server"].get("bundle_error"):
+                raise RuntimeError(result["server"]["bundle_error"])
+
+            if result["server"].get("console_error"):
+                raise RuntimeError(result["server"]["console_error"])
+
+            answer = result["server"]["result"]
+            result["answerer_result"] = answer
+
+            caller_native_log = (
+                directory / "caller.log"
+            ).read_text(errors="replace")
+
+            result["hupcl_observed"] = (
+                "closed with HUPCL: hanging up"
+                in caller_native_log
+            )
+
+            result["hangup_confirmed"] = (
+                result.get("hangup_requested", False)
+                and result.get("answerer_disconnected", False)
+                and result["hupcl_observed"]
+                and answer.get("connected", False)
+                and answer.get("data_end_reason") in (
+                    "no_carrier", "server_exited",
+                )
+                and answer.get("returncode") == 0
+            )
+
+            result["answerer_byte_match"] = (
+                answer.get("rx_bytes")
+                == answer.get("tx_bytes")
+                == args.size
+            )
+
+        except Exception as exc:
+            result["answerer_result_error"] = str(exc)
+
+        result["success"] = (
+            result["data_success"]
+            and result["hangup_confirmed"]
+            and result.get("answerer_byte_match", False)
+            and result.get(
+                "answerer_result", {}
+            ).get("success", False)
+            and result.get("caller_returncode") == 0
+            and result.get("answerer_returncode") == 0
+            and not result.get("interrupted", False)
+            and not any(
+                key == "error"
+                or key.endswith("_error")
+                for key in result
+            )
+        )
+
+        result["elapsed_seconds"] = round(
+            time.monotonic() - started, 3
+        )
+
+        result["capture"] = packet_capture.stop()
+
+
+    result["client"] = {
+        "returncode": result.get("caller_returncode"),
+        "forced": bool(
+            result.get("caller_stop_error")
+            or result.get("caller_returncode") == -signal.SIGKILL
+        ),
+        "result": {
+            key: result[key]
+            for key in (
+                "connected", "connect", "roundtrip",
+                "data_success", "hangup_requested",
+                "hangup_confirmed", "hangup_error",
+                "interrupted", "error",
+            )
+            if key in result
+        },
+    }
+
+    if result.get("answerer_forced"):
+        result["server"]["forced"] = True
+
+    if result["client"]["forced"] or result["server"].get("forced"):
+        result["success"] = False
+
+    return result

@@ -27,6 +27,15 @@ def stop_reason(report, archived):
     if not archived:
         return "archive_failure"
 
+    if report.get("kind") == "software":
+        if not report.get("success"):
+            return "software_call_failed"
+        if not report.get("hangup_confirmed"):
+            return "software_hangup_not_confirmed"
+        if client.get("returncode") != 0 or server.get("returncode") != 0:
+            return "software_process_failure"
+        return None
+
     c = client.get("result", {})
     s = server.get("result", {})
 

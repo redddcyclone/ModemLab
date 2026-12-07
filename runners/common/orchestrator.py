@@ -12,7 +12,7 @@ import tarfile
 import time
 from pathlib import Path
 
-from configuration import ROOT, load_config, modem_config, dial_number
+from configuration import ROOT, load_config, modem_config, dial_number, originator_kind
 from lab_cli import new_bundle, archive_bundle
 from live_log import LiveLog
 from modem_profiles import resolve_modem
@@ -38,7 +38,7 @@ FAILURE_CLEANUP_GRACE = 30
 
 
 class Child:
-    def __init__(self, directory, role, command, show):
+    def __init__(self, directory, role, command, show, env_overrides=None):
         self.directory = directory / role
         self.directory.mkdir()
         self.log = directory / (role + "-console.log")
@@ -50,6 +50,9 @@ class Child:
             PYTHONUNBUFFERED="1",
             MODEMLAB_ARTIFACT_DIR=str(self.directory),
         )
+
+        if env_overrides:
+            env.update(env_overrides)
 
         with self.log.open("wb") as stream:
             self.process = subprocess.Popen(
@@ -927,17 +930,26 @@ def supervise_manual(
 
 def execute_one(config, plan):
     manual = plan.get("kind") == "manual"
+    software = plan.get("kind") == "software"
 
-    directory = new_bundle(
-        config,
-        "manual-call" if manual else "call",
+    prefix = (
+        "sip-call-selftest" if plan.get("selftest")
+        else "software-call" if software
+        else "manual-call" if manual
+        else "call"
     )
+
+    directory = new_bundle(config, prefix)
 
     (directory / "plan.json").write_text(
         json.dumps(plan, indent=2) + "\n"
     )
 
-    if manual:
+    if software:
+        from software_call import supervise_software
+        report = supervise_software(config, plan, directory, Child)
+
+    elif manual:
         report = supervise_manual(
             directory, plan
         )
@@ -1093,7 +1105,7 @@ def main():
 
     parser.add_argument(
         "modem",
-        help="Physical modem name or 'manual'",
+        help="Physical modem, software backend or manual",
     )
 
     parser.add_argument("server")
@@ -1191,10 +1203,14 @@ def main():
 
         config = load_config()
 
-        if args.modem == "manual":
-            plan = build_manual_plan(
-                config, args
-            )
+        kind = originator_kind(config, args.modem)
+
+        if kind == "manual":
+            plan = build_manual_plan(config, args)
+
+        elif kind == "software":
+            from software_call import build_software_plan
+            plan = build_software_plan(config, args)
 
         else:
             if args.wait is not None:
