@@ -32,12 +32,20 @@ class LibV90Caller:
     def __init__(
         self, library, directory, sip_port,
         handshake, data_timeout,
+        mode="v34",
     ):
         self.library = Path(library)
         self.directory = Path(directory)
         self.sip_port = sip_port
         self.handshake = handshake
         self.data_timeout = data_timeout
+
+        if mode not in ("v34", "v90", "v92"):
+            raise ValueError(
+                f"Unsupported libv90modem caller mode: {mode}"
+            )
+
+        self.mode = mode
 
         self.port = None
         self.native_socket = None
@@ -359,7 +367,7 @@ class LibV90Caller:
 
                 command = [
                     str(self.bridge),
-                    "v34", "auto",
+                    self.mode, "auto",
                     "--originate", str(fd),
                 ]
 

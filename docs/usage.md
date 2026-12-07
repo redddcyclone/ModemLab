@@ -208,6 +208,51 @@ Eight V.92 requests negotiated V.90 instead.
 No V.92 training was observed in the originating native
 logs of these eight V.92 requests.
 
+### libv90modem PCM interoperability
+
+The libv90modem analogue originator uses the public linear
+receive API with decoded PCMU samples, while preserving
+native G.711 transmit codewords.
+
+| Answerer | Requested V.90 | Requested V.92 |
+| --- | --- | --- |
+| v90modem | DIL failure | V.92 48000/28000 |
+| D-Modem | V.90 33333/31200 | V.92 48000/37333 |
+| libv90modem | V.90 33333/28800 | V.92 48000/38666-40000 |
+| BinModem | V.90 33333/31200 | V.90 fallback |
+
+Rates are downstream/upstream in bit/s.
+
+Fourteen of sixteen libv90modem PCM attempts completed
+verified binary transfers. Twelve negotiated the requested
+modulation, two negotiated V.90 fallback, and two failed
+during V.90 Phase 3 with V90A_ERR_DIL.
+
+The two DIL failures toward v90modem were reproduced
+in a subsequent failure-finalization experiment.
+
+After a confirmed SIP BYE, the supervisor allows the
+answerer to finish naturally before interrupting it.
+The failure-finalization experiment passed all 55
+regression tests and preserved all five answerer archives,
+including the two failed negotiations.
+
+A failed negotiation remains a failed call even when
+both native DSP processes return zero.
+
+### D-Modem PCM role limitations
+
+The pinned D-Modem upstream documents that dmodemd
+always operates as the digital modem on SIP calls.
+Its analogue V.90/V.92 implementation is available on
+hardware modem lines, not the current SIP transport.
+
+Consequently, V.90/V.92 analogue origination from D-Modem
+is not exposed by the direct software call planner.
+
+The upstream also implements V.91 digital-to-digital
+operation, which is distinct from V.90 and V.92.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

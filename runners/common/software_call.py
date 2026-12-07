@@ -46,10 +46,10 @@ PAIR_MODES = {
     ("binmodem", "binmodem"): ("v34", "v90", "v92"),
     ("binmodem", "dmodem"): ("v34", "v90", "v92"),
     ("binmodem", "libv90modem"): ("v34", "v90", "v92"),
-    ("libv90modem", "v90modem"): ("v34",),
-    ("libv90modem", "libv90modem"): ("v34",),
-    ("libv90modem", "dmodem"): ("v34",),
-    ("libv90modem", "binmodem"): ("v34",),
+    ("libv90modem", "v90modem"): ("v34", "v90", "v92"),
+    ("libv90modem", "libv90modem"): ("v34", "v90", "v92"),
+    ("libv90modem", "dmodem"): ("v34", "v90", "v92"),
+    ("libv90modem", "binmodem"): ("v34", "v90", "v92"),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -256,6 +256,37 @@ def make_direct_config(
     return path
 
 
+def finish_software_answerer(server, result):
+    """Preserve the answerer's natural failure finalization."""
+
+    if server is None:
+        return
+
+    if server.process.poll() is not None:
+        return
+
+    # A confirmed BYE means the remote endpoint has already
+    # received the release. It may still be stopping its DSP,
+    # writing result.json or compressing the child bundle.
+    if result.get("caller_sip_bye_confirmed") is True:
+        print(
+            "[INFO] SIP released; allowing answerer "
+            "finalization before sending signals",
+            flush=True,
+        )
+
+        completed = server.wait(timeout=20)
+
+        result["answerer_release_grace_completed"] = (
+            completed
+        )
+
+        if completed:
+            return
+
+    server.stop("software_cleanup", grace=20)
+
+
 def supervise_software(config, plan, directory, child_factory):
     privileged = os.geteuid() == 0
     directory = Path(directory).resolve()
@@ -426,6 +457,7 @@ def supervise_software(config, plan, directory, child_factory):
                 caller_port,
                 handshake,
                 args.timeout,
+                mode=plan["client_mode"],
             )
         else:
             originator = V90ModemCaller(
@@ -537,8 +569,7 @@ def supervise_software(config, plan, directory, child_factory):
         result["server"] = {}
 
         try:
-            if server is not None:
-                server.stop("software_cleanup", grace=20)
+            finish_software_answerer(server, result)
         except Exception as exc:
             result["answerer_stop_error"] = str(exc)
 

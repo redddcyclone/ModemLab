@@ -8,7 +8,7 @@ import unittest
 
 from pathlib import Path
 from types import SimpleNamespace
-from unittest.mock import patch
+from unittest.mock import Mock, patch
 
 ROOT = Path(__file__).resolve().parents[1]
 sys.path.insert(0, str(ROOT / "runners/common"))
@@ -17,6 +17,7 @@ from configuration import originator_kind
 from software_call import (
     build_software_plan,
     answerer_hangup_evidence,
+    finish_software_answerer,
 )
 from v90modem_caller import caller_environment
 from socket_dte import SocketDTE
@@ -514,18 +515,62 @@ class SoftwareTests(unittest.TestCase):
                 self.assertEqual(plan["server_name"], answerer)
                 self.assertEqual(plan["client_mode"], "v34")
 
-    def test_libv90modem_originator_unsupported_mode(self):
-        for mode in ("v90", "v92"):
-            with self.subTest(mode=mode):
-                with self.assertRaises(ValueError):
-                    build_software_plan(
+    def test_libv90modem_pcm_originator_matrix(self):
+        for answerer in (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        ):
+            for mode in ("v90", "v92"):
+                with self.subTest(
+                    answerer=answerer,
+                    mode=mode,
+                ):
+                    plan = build_software_plan(
                         config(),
                         args(
                             modem="libv90modem",
-                            server="v90modem",
+                            server=answerer,
                             mode=mode,
                         ),
                     )
+
+                    self.assertEqual(
+                        plan["modem"], "libv90modem"
+                    )
+                    self.assertEqual(
+                        plan["server_name"], answerer
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], mode
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], mode
+                    )
+
+    def test_libv90modem_caller_mode_parameter(self):
+        from libv90modem_caller import LibV90Caller
+
+        for mode in ("v34", "v90", "v92"):
+            caller = LibV90Caller(
+                ROOT / "unused",
+                ROOT,
+                15060,
+                90,
+                120,
+                mode=mode,
+            )
+
+            self.assertEqual(caller.mode, mode)
+
+        with self.assertRaises(ValueError):
+            LibV90Caller(
+                ROOT / "unused",
+                ROOT,
+                15060,
+                90,
+                120,
+                mode="unsupported",
+            )
 
     def test_complete_v34_software_matrix(self):
         backends = (
@@ -630,6 +675,88 @@ class SoftwareTests(unittest.TestCase):
                 120,
                 mode="unsupported",
             )
+
+    def test_answerer_release_grace_completed(self):
+        server = Mock()
+        server.process.poll.return_value = None
+        server.wait.return_value = True
+
+        result = {
+            "caller_sip_bye_confirmed": True,
+            "success": False,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_called_once_with(timeout=20)
+        server.stop.assert_not_called()
+
+        self.assertTrue(
+            result["answerer_release_grace_completed"]
+        )
+
+        # Successful finalization does not turn a failed
+        # modem negotiation into a successful call.
+        self.assertFalse(result["success"])
+
+    def test_answerer_release_grace_timeout(self):
+        server = Mock()
+        server.process.poll.return_value = None
+        server.wait.return_value = False
+
+        result = {
+            "caller_sip_bye_confirmed": True,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_called_once_with(timeout=20)
+
+        server.stop.assert_called_once_with(
+            "software_cleanup",
+            grace=20,
+        )
+
+        self.assertFalse(
+            result["answerer_release_grace_completed"]
+        )
+
+    def test_answerer_cleanup_without_confirmed_bye(self):
+        server = Mock()
+        server.process.poll.return_value = None
+
+        result = {
+            "caller_sip_bye_confirmed": False,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_not_called()
+
+        server.stop.assert_called_once_with(
+            "software_cleanup",
+            grace=20,
+        )
+
+        self.assertNotIn(
+            "answerer_release_grace_completed",
+            result,
+        )
+
+    def test_answerer_already_finished(self):
+        server = Mock()
+        server.process.poll.return_value = 1
+
+        result = {
+            "caller_sip_bye_confirmed": True,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_not_called()
+        server.stop.assert_not_called()
+
+        finish_software_answerer(None, result)
 
     def test_invalid_options(self):
         for extra in (

@@ -409,6 +409,22 @@ int main(int argc, char **argv)
         return 2;
     }
 
+    const int pcm_originator = originator &&
+        (!strcmp(mode, "v90") || !strcmp(mode, "v92"));
+
+    if (pcm_originator) {
+        cfg.modulations =
+            V90M_MOD_V34 |
+            V90M_MOD_V90 |
+            V90M_OPT_NEG_EVENTS;
+
+        if (!strcmp(mode, "v92"))
+            cfg.modulations |= V90M_MOD_V92;
+
+        fprintf(stderr,
+                "MODEMLAB_PCM_RX linear-decoded-pcmu\n");
+    }
+
     v90m_ec_cfg_default(&ecc, originator);
 
     if (!strcmp(ec_policy, "lapm")) {
@@ -439,7 +455,20 @@ int main(int argc, char **argv)
             v90m_version(), mode, cfg.modulations);
 
     while (fread(rx, 1, BLOCK, stdin) == BLOCK) {
-        err = v90m_process_g711(modem, rx, tx, BLOCK);
+        if (pcm_originator) {
+            int16_t linear_rx[BLOCK];
+
+            for (size_t i = 0; i < BLOCK; ++i)
+                linear_rx[i] = v90m_g711_decode(0, rx[i]);
+
+            err = v90m_process_lin_rx(
+                modem, linear_rx, tx, BLOCK
+            );
+        } else {
+            err = v90m_process_g711(
+                modem, rx, tx, BLOCK
+            );
+        }
 
         if (err != V90M_OK) {
             fprintf(stderr, "DSP error: %d\n", err);
