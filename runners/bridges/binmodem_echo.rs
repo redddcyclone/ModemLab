@@ -8,6 +8,8 @@
 //! No changes to the upstream modem implementation are required.
 
 use modem::{Modem, State};
+use std::io::{Read, Write, ErrorKind};
+use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
 use std::process::ExitCode;
 use std::time::{Duration, Instant};
@@ -27,6 +29,150 @@ struct Counters {
     tx: u64,
     peak_queue: usize,
 }
+
+// The originating DTE has separate binary and control
+// channels. No Hayes result code enters the DATA stream.
+
+struct CallerIo {
+    uri: String,
+    data: UnixStream,
+    control: UnixStream,
+    pending: Vec<u8>,
+    hangup_requested: bool,
+}
+
+impl CallerIo {
+    fn open(
+        uri: String,
+        data_path: &Path,
+        control_path: &Path,
+    ) -> Result<Self, String> {
+        if !uri.starts_with("sip:") {
+            return Err("Invalid SIP destination".into());
+        }
+
+        let data = UnixStream::connect(data_path)
+            .map_err(|e| format!("DATA socket: {e}"))?;
+
+        let control = UnixStream::connect(control_path)
+            .map_err(|e| format!("Control socket: {e}"))?;
+
+        data.set_nonblocking(true)
+            .map_err(|e| e.to_string())?;
+
+        control.set_nonblocking(true)
+            .map_err(|e| e.to_string())?;
+
+        Ok(Self {
+            uri,
+            data,
+            control,
+            pending: Vec::new(),
+            hangup_requested: false,
+        })
+    }
+
+    fn pump(
+        &mut self,
+        modem: &mut Modem,
+        counters: &mut Counters,
+    ) -> Result<(), String> {
+        let output = modem.take_dte();
+
+        if modem.state() == State::Data {
+            if self.pending.len().saturating_add(output.len())
+                > MAX_QUEUE
+            {
+                return Err("Caller output queue exceeded".into());
+            }
+
+            counters.rx += output.len() as u64;
+            self.pending.extend(output);
+        } else if !output.is_empty() {
+            eprintln!(
+                "terminal: {:?}",
+                String::from_utf8_lossy(&output)
+            );
+        }
+
+        if !self.pending.is_empty() {
+            match self.data.write(&self.pending) {
+                Ok(0) => {
+                    return Err("DATA socket closed".into());
+                }
+                Ok(n) => {
+                    self.pending.drain(..n);
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+
+        let mut control = [0u8; 1];
+
+        match self.control.read(&mut control) {
+            Ok(0) => {
+                return Err("Control socket closed".into());
+            }
+            Ok(_) if control[0] == b'H' => {
+                if modem.state() != State::Data
+                    || self.hangup_requested
+                {
+                    return Err("Invalid hangup request".into());
+                }
+
+                if !self.pending.is_empty() {
+                    return Err(
+                        "Hangup requested with pending DATA".into()
+                    );
+                }
+
+                self.hangup_requested = true;
+
+                eprintln!("MODEMLAB_ORIGINATOR_HANGUP");
+
+                modem.hang_up();
+            }
+            Ok(_) => {
+                return Err("Unknown control command".into());
+            }
+            Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+            Err(e) => return Err(e.to_string()),
+        }
+
+        if modem.state() == State::Data
+            && !self.hangup_requested
+        {
+            let room = MAX_QUEUE.saturating_sub(modem.queued());
+            let mut buffer = [0u8; 4096];
+            let count = room.min(buffer.len());
+
+            if count > 0 {
+                match self.data.read(&mut buffer[..count]) {
+                    Ok(0) => {
+                        return Err("DATA socket closed".into());
+                    }
+                    Ok(n) => {
+                        for &byte in &buffer[..n] {
+                            modem.feed_dte(byte);
+                        }
+
+                        counters.tx += n as u64;
+                    }
+                    Err(e) if e.kind() == ErrorKind::WouldBlock => {}
+                    Err(e) => return Err(e.to_string()),
+                }
+            }
+        }
+
+        counters.peak_queue = counters.peak_queue
+            .max(modem.queued())
+            .max(self.pending.len());
+
+        Ok(())
+    }
+}
+
 
 fn type_at(modem: &mut Modem, command: &str) {
     for byte in command.bytes() {
@@ -212,13 +358,14 @@ fn run(
     hold: f64,
     result_path: &Path,
     record: Option<&Path>,
+    mut caller: Option<CallerIo>,
 ) -> Result<bool, String> {
     let mut modem = Modem::new(FS);
 
     let policy = std::env::var("MODEMLAB_BINMODEM_EC")
         .unwrap_or_else(|_| "auto".to_owned());
 
-    configure(&mut modem, mode, &policy, true)?;
+    configure(&mut modem, mode, &policy, caller.is_none())?;
 
     let accounts = sip::Account::load(accounts)
         .map_err(|e| format!("{e}"))?;
@@ -271,13 +418,28 @@ fn run(
     let mut termination = "runtime_timeout";
     let mut failure: Option<String> = None;
 
-    eprintln!("MODEMLAB_ECHO_READY");
+    if let Some(originator) = caller.as_ref() {
+        eprintln!("MODEMLAB_ORIGINATOR_READY");
+
+        type_at(
+            &mut modem,
+            &format!("ATD {}", originator.uri),
+        );
+
+        let destination = modem.take_dial_request()
+            .ok_or("Native modem rejected dial request")?;
+
+        line.dial(&destination);
+    } else {
+        eprintln!("MODEMLAB_ECHO_READY");
+    }
 
     loop {
         for text in line.poll() {
             note(&text);
 
-            if !answered
+            if caller.is_none()
+                && !answered
                 && over_at.is_none()
                 && text.contains("ATA to answer")
             {
@@ -423,10 +585,14 @@ fn run(
             break;
         }
 
-        if let Err(error) = echo_data(
-            &mut modem,
-            &mut counters,
-        ) {
+        let dte_result = match caller.as_mut() {
+            Some(originator) => {
+                originator.pump(&mut modem, &mut counters)
+            }
+            None => echo_data(&mut modem, &mut counters),
+        };
+
+        if let Err(error) = dte_result {
             note(&error);
 
             failure = Some(error);
@@ -560,10 +726,19 @@ fn run(
 
     let connected = connected_at.is_some();
 
+    let caller_hangup_ok = caller.as_ref().map_or(
+        true,
+        |originator| {
+            originator.hangup_requested
+                && originator.pending.is_empty()
+        },
+    );
+
     let success = connected
         && termination == "call_ended"
         && failure.is_none()
-        && counters.rx == counters.tx;
+        && counters.rx == counters.tx
+        && caller_hangup_ok;
 
     let connect_json = if connected {
         format!("{connect:?}")
@@ -814,12 +989,34 @@ fn selftest() -> Result<bool, String> {
 }
 
 fn main_result() -> Result<bool, String> {
-    let args: Vec<String> =
+    let mut args: Vec<String> =
         std::env::args().skip(1).collect();
 
     if args.len() == 1 && args[0] == "--selftest" {
         return selftest();
     }
+
+    let caller = if args.first().map(String::as_str)
+        == Some("--originate")
+    {
+        if args.len() != 9 && args.len() != 10 {
+            return Err(
+                "Usage: --originate URI DATA_SOCKET CONTROL_SOCKET                  ACCOUNTS MODE SECONDS HOLD RESULT [WAV]".into()
+            );
+        }
+
+        let originator = CallerIo::open(
+            args[1].clone(),
+            Path::new(&args[2]),
+            Path::new(&args[3]),
+        )?;
+
+        args.drain(..4);
+
+        Some(originator)
+    } else {
+        None
+    };
 
     if args.len() != 5 && args.len() != 6 {
         return Err(
@@ -859,6 +1056,7 @@ fn main_result() -> Result<bool, String> {
         hold,
         Path::new(&args[4]),
         args.get(5).map(|s| Path::new(s)),
+        caller,
     )
 }
 

@@ -2,6 +2,7 @@
 """Software originator planning regressions."""
 
 import os
+import socket
 import sys
 import unittest
 
@@ -18,6 +19,7 @@ from software_call import (
     answerer_hangup_evidence,
 )
 from v90modem_caller import caller_environment
+from binmodem_caller import SocketDTE
 from call_series import stop_reason, repeat_calls
 import serial_lease
 import orchestrator
@@ -403,10 +405,51 @@ class SoftwareTests(unittest.TestCase):
                     )
                 )
 
+    def test_binmodem_originator(self):
+        for answerer in ("v90modem", "binmodem"):
+            plan = build_software_plan(
+                config(),
+                args(
+                    modem="binmodem",
+                    server=answerer,
+                    mode="v34",
+                ),
+            )
+
+            self.assertEqual(plan["modem"], "binmodem")
+            self.assertEqual(plan["server_name"], answerer)
+
+    def test_socket_dte_binary(self):
+        left, right = socket.socketpair()
+
+        try:
+            port = SocketDTE(left)
+
+            payload = bytes(range(256)) + b"+++"
+
+            self.assertEqual(port.write(payload), len(payload))
+            self.assertEqual(right.recv(4096), payload)
+
+            right.sendall(payload)
+
+            self.assertEqual(port.in_waiting, len(payload))
+            self.assertEqual(port.read(4096), payload)
+            self.assertEqual(port.in_waiting, 0)
+            self.assertEqual(port.read(4096), b"")
+
+            right.close()
+
+            with self.assertRaises(ConnectionError):
+                port.read(4096)
+
+        finally:
+            left.close()
+            right.close()
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},
-            {"modem": "binmodem"},
+            {"modem": "libv90modem"},
             {"mode": "v90"},
             {"client_mode": "v92"},
             {"error_control": "raw"},

@@ -92,6 +92,18 @@ including binary integrity and confirmed remote hangup.
 The BinModem SIP implementation binds wildcard IPv4 sockets.
 Use a trusted laboratory network, even for direct local calls.
 
+BinModem can also originate direct software calls:
+
+    ./lab run binmodem v90modem --mode v34 --size 64K
+    ./lab run binmodem binmodem --mode v34 --size 64K
+
+The native adapter exposes separate private Unix sockets
+for binary DTE traffic and hangup control. The common Python
+roundtrip engine verifies payload integrity and throughput.
+
+Both originating pairings passed three V.34 calls each,
+including 64 KiB paced and unpaced transfers.
+
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.
 
