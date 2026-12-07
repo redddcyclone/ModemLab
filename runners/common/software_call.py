@@ -42,10 +42,10 @@ PAIR_MODES = {
     ("v90modem", "libv90modem"): ("v34", "v90", "v92"),
     ("dmodem", "binmodem"): ("v34",),
     ("v90modem", "binmodem"): ("v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v34",),
-    ("binmodem", "binmodem"): ("v34",),
-    ("binmodem", "dmodem"): ("v34",),
-    ("binmodem", "libv90modem"): ("v34",),
+    ("binmodem", "v90modem"): ("v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v34", "v90", "v92"),
+    ("binmodem", "libv90modem"): ("v34", "v90", "v92"),
     ("libv90modem", "v90modem"): ("v34",),
     ("libv90modem", "libv90modem"): ("v34",),
     ("libv90modem", "dmodem"): ("v34",),
@@ -417,6 +417,7 @@ def supervise_software(config, plan, directory, child_factory):
                 caller_port,
                 handshake,
                 args.timeout,
+                mode=plan["client_mode"],
             )
         elif caller_name == "libv90modem":
             originator = LibV90Caller(

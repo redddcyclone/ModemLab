@@ -572,6 +572,65 @@ class SoftwareTests(unittest.TestCase):
                         plan["error_control_policy"], "auto",
                     )
 
+    def test_binmodem_pcm_originator_matrix(self):
+        for answerer in (
+            "v90modem",
+            "dmodem",
+            "libv90modem",
+            "binmodem",
+        ):
+            for mode in ("v90", "v92"):
+                with self.subTest(
+                    answerer=answerer,
+                    mode=mode,
+                ):
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem="binmodem",
+                            server=answerer,
+                            mode=mode,
+                        ),
+                    )
+
+                    self.assertEqual(
+                        plan["modem"], "binmodem"
+                    )
+                    self.assertEqual(
+                        plan["server_name"], answerer
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], mode
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], mode
+                    )
+
+    def test_binmodem_caller_mode_parameter(self):
+        from binmodem_caller import BinModemCaller
+
+        for mode in ("v34", "v90", "v92"):
+            caller = BinModemCaller(
+                ROOT / "unused",
+                ROOT,
+                15060,
+                90,
+                120,
+                mode=mode,
+            )
+
+            self.assertEqual(caller.mode, mode)
+
+        with self.assertRaises(ValueError):
+            BinModemCaller(
+                ROOT / "unused",
+                ROOT,
+                15060,
+                90,
+                120,
+                mode="unsupported",
+            )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

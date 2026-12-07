@@ -187,6 +187,27 @@ Observed V.92 limitations:
 Successful fallback is not validated compatibility with the
 originally requested modulation.
 
+### BinModem PCM interoperability
+
+BinModem can originate V.90 and V.92 requests toward
+all four software answerers.
+
+| Answerer | Requested V.90 | Requested V.92 |
+| --- | --- | --- |
+| v90modem | V.90 56000/31200 | V.90 fallback |
+| D-Modem | V.90 56000/33600 | V.90 fallback |
+| libv90modem | V.90 56000/26400 | V.90 fallback |
+| BinModem | V.90 56000/31200 | V.90 fallback |
+
+Rates are downstream/upstream in bit/s.
+
+All seventeen calls completed verified binary transfers
+and confirmed hangup. Eight V.90 attempts negotiated V.90.
+Eight V.92 requests negotiated V.90 instead.
+
+No V.92 training was observed in the originating native
+logs of these eight V.92 requests.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

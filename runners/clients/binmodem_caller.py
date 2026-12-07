@@ -27,12 +27,20 @@ class BinModemCaller:
         sip_port,
         handshake,
         data_timeout,
+        mode="v34",
     ):
         self.binary = Path(binary)
         self.directory = Path(directory)
         self.sip_port = sip_port
         self.handshake = handshake
         self.data_timeout = data_timeout
+
+        if mode not in ("v34", "v90", "v92"):
+            raise ValueError(
+                f"Unsupported BinModem caller mode: {mode}"
+            )
+
+        self.mode = mode
 
         self.process = None
         self.port = None
@@ -62,7 +70,7 @@ class BinModemCaller:
 
     def initialize(self):
         # Initialization occurs in the native adapter:
-        # E0, Q1, S2=255 and explicit V.34 selection.
+        # E0, Q1, S2=255 and explicit modulation selection.
         pass
 
     def accept(self, listener):
@@ -127,7 +135,7 @@ class BinModemCaller:
             str(self.work / "data.sock"),
             str(self.work / "control.sock"),
             str(accounts),
-            "V34",
+            self.mode.upper(),
             str(self.handshake + self.data_timeout + 45),
             str(self.data_timeout + 30),
             str(self.directory / "caller-native.json"),
