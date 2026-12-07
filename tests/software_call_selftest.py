@@ -654,7 +654,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v32bis", "v32terbo", "v34", "v90", "v92"):
+        for mode in ("v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -832,10 +832,12 @@ class SoftwareTests(unittest.TestCase):
         from dmodem_caller import DModemCaller
         from dmodem import MODES
 
+        self.assertEqual(MODES["v32"], "32")
         self.assertEqual(MODES["v91"], "91")
         self.assertEqual(MODES["v32terbo"], "232")
 
         for mode, expected in (
+            ("v32", "AT+MS=32,0"),
             ("v32bis", "AT+MS=132,0"),
             ("v32terbo", "AT+MS=232"),
             ("v34", "AT+MS=34,0"),
@@ -959,6 +961,43 @@ class SoftwareTests(unittest.TestCase):
                     self.assertEqual(
                         plan["server_mode"], "v32terbo",
                     )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_v32_software_matrix(self):
+        supported = {
+            "v90modem", "dmodem", "binmodem",
+        }
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v32",
+                    )
+
+                    if not {caller, answerer} <= supported:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(config(), options)
+                        continue
+
+                    plan = build_software_plan(config(), options)
+
+                    self.assertEqual(plan["kind"], "software")
+                    self.assertEqual(plan["transport"], "direct_sip")
+                    self.assertEqual(plan["client_mode"], "v32")
+                    self.assertEqual(plan["server_mode"], "v32")
                     self.assertEqual(
                         plan["error_control_policy"], "auto",
                     )

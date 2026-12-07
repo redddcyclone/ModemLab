@@ -338,6 +338,31 @@ affecting verified application data integrity.
 
 No upstream modifications were required.
 
+### V.32 interoperability
+
+All nine combinations of v90modem, D-Modem and
+BinModem were validated at 9600 bit/s in both directions.
+
+| Originator / Answerer | v90modem | D-Modem | BinModem |
+| --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS |
+| D-Modem | PASS | PASS | PASS |
+| BinModem | PASS | PASS | PASS |
+
+The caller and answerer explicitly select V.32.
+Native DSP evidence confirms the V.32 family at 9600 bit/s.
+
+The libv90modem public API shares its V.32 and V.32bis
+modulation mask. A 9600 bit/s ceiling alone does not
+exclude the V.32bis-specific 7200 bit/s rate. Explicit
+V.32-only selection is therefore not exposed for that
+backend.
+
+The validation was performed without root on WSL2.
+All 55 Python and native regression tests, nine V.32
+calls and two V.32bis/V.32terbo reference calls passed.
+All eleven packet captures completed without kernel drops.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

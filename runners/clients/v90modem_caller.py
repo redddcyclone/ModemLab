@@ -51,7 +51,9 @@ class V90ModemCaller:
         self.handshake = handshake
         self.answerer_port = answerer_port
 
-        if mode not in ("v32bis", "v34", "v90", "v92"):
+        if mode not in (
+            "v32", "v32bis", "v34", "v90", "v92",
+        ):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
         self.mode = mode
