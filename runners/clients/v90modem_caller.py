@@ -1,0 +1,256 @@
+# SPDX-License-Identifier: MIT
+"""v90modem software originator using separate control and data PTYs."""
+
+import os
+import subprocess
+import time
+
+from pathlib import Path
+
+from dmodem import (
+    at_command,
+    read_line,
+    wait_device,
+    stop_process,
+)
+from v90modem import open_pty
+
+
+class V90ModemCaller:
+    """Own the native SIP caller and its two DTE interfaces."""
+
+    def __init__(
+        self, binary, directory, sip_port,
+        handshake, answerer_port,
+    ):
+        self.binary = Path(binary)
+        self.directory = Path(directory)
+
+        self.sip_port = sip_port
+        self.handshake = handshake
+        self.answerer_port = answerer_port
+
+        self.control_path = self.directory / "caller-control.pty"
+        self.data_path = self.directory / "caller-data.pty"
+
+        self.process = None
+        self.control = None
+        self.port = None
+
+        self.log = None
+        self.transcript = None
+
+        self.hangup_sent = False
+        self.hangup_observed = False
+
+    def start(self):
+        env = os.environ.copy()
+
+        for key in list(env):
+            if key.startswith((
+                "ME_", "VPCM_", "V90_", "V92_",
+            )):
+                env.pop(key, None)
+
+        media = self.directory / "caller-media"
+        media.mkdir()
+
+        env["VPCM_G711_TAP_DIR"] = str(media)
+
+        command = [
+            str(self.binary),
+            "--username", "modemlab-caller",
+            "--sip-server", f"127.0.0.1:{self.answerer_port}",
+            "--no-register",
+            "--bind-addr", "127.0.0.1",
+            "--local-port", str(self.sip_port),
+            "--rtp-port", "0",
+            "--control-link", str(self.control_path),
+            "--data-link", str(self.data_path),
+            "--mode", "v34",
+            "--auto-answer", "0",
+            "--connect-timeout", str(self.handshake),
+            "--exit-after-call",
+            "--verbose",
+        ]
+
+        import json
+
+        (self.directory / "caller-command.json").write_text(
+            json.dumps(command, indent=2) + "\n",
+            encoding="utf-8",
+        )
+
+        self.log = (
+            self.directory / "caller.log"
+        ).open("wb")
+
+        self.transcript = (
+            self.directory / "caller-serial.log"
+        ).open("w", encoding="utf-8")
+
+        self.process = subprocess.Popen(
+            command,
+            cwd=str(self.directory),
+            env=env,
+            stdout=self.log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+        wait_device(self.process, self.control_path)
+        wait_device(self.process, self.data_path)
+
+        self.control = open_pty(self.control_path)
+        self.port = open_pty(self.data_path)
+
+        self.control.reset_input_buffer()
+        self.port.reset_input_buffer()
+
+        print(f"Caller control: {self.control_path}", flush=True)
+        print(f"Caller data: {self.data_path}", flush=True)
+
+        return self.data_path.resolve()
+
+    def initialize(self):
+        for command in (
+            "AT",
+            "ATE0Q0V1",
+            "ATS0=0",
+            "AT+MS?",
+        ):
+            at_command(
+                self.control,
+                command,
+                self.transcript,
+            )
+
+    def send_at(self, command):
+        print(f"> {command}", flush=True)
+
+        self.transcript.write(f"> {command}\n")
+        self.transcript.flush()
+
+        payload = command.encode("ascii") + b"\r"
+
+        if self.control.write(payload) != len(payload):
+            raise RuntimeError("Incomplete control write")
+
+    def response(self, deadline):
+        line = read_line(self.control, deadline)
+
+        if line is not None:
+            print(line, flush=True)
+
+            self.transcript.write(line + "\n")
+            self.transcript.flush()
+
+        return line
+
+    def dial(self, uri):
+        expected = f"sip:v90modem@127.0.0.1:{self.answerer_port}"
+
+        if uri != expected:
+            raise ValueError("Unexpected direct SIP destination")
+
+        # SpanDSP's Hayes parser expects a dial string,
+        # not a complete SIP URI.
+        self.send_at("ATD99")
+
+        deadline = time.monotonic() + self.handshake + 5
+
+        while time.monotonic() < deadline:
+            line = self.response(deadline)
+
+            if line is None:
+                break
+
+            if line.startswith("CONNECT"):
+                return line
+
+            if (
+                line in (
+                    "ERROR", "BUSY", "NO ANSWER",
+                    "NO CARRIER", "NO DIALTONE", "NO DIAL TONE",
+                )
+                or line.startswith("+CME ERROR")
+            ):
+                raise RuntimeError(line)
+
+        raise RuntimeError("Caller CONNECT timeout")
+
+    def hangup(self):
+        self.send_at("ATH")
+        self.hangup_sent = True
+
+        deadline = time.monotonic() + 5
+
+        while time.monotonic() < deadline:
+            line = self.response(deadline)
+
+            if line is None:
+                break
+
+            if line in ("OK", "NO CARRIER"):
+                self.hangup_observed = True
+                return
+
+            if line == "ERROR":
+                raise RuntimeError("Caller rejected ATH")
+
+        raise RuntimeError("Caller ATH response timeout")
+
+    def close(self, result):
+        result["caller_ath_observed"] = self.hangup_observed
+
+        if self.process is not None and self.hangup_sent:
+            try:
+                self.process.wait(timeout=8)
+                result["caller_natural_shutdown"] = True
+
+            except subprocess.TimeoutExpired:
+                result["caller_natural_shutdown"] = False
+                result["caller_shutdown_error"] = (
+                    "Native caller shutdown timeout"
+                )
+
+        try:
+            stop_process(self.process)
+
+        except Exception as exc:
+            result["caller_stop_error"] = str(exc)
+
+        if self.process is not None:
+            result["caller_returncode"] = self.process.returncode
+
+        for port in (self.control, self.port):
+            if port is not None:
+                try:
+                    port.close()
+
+                except Exception as exc:
+                    result["serial_close_error"] = str(exc)
+
+        self.control = None
+        self.port = None
+
+        for path in (self.control_path, self.data_path):
+            try:
+                if path.is_symlink():
+                    path.unlink()
+
+                elif path.exists():
+                    raise RuntimeError(
+                        f"Unexpected non-symlink PTY path: {path}"
+                    )
+
+            except Exception as exc:
+                result["caller_pty_cleanup_error"] = str(exc)
+
+        for stream in (self.transcript, self.log):
+            if stream is not None:
+                try:
+                    stream.close()
+
+                except Exception as exc:
+                    result["caller_stream_error"] = str(exc)

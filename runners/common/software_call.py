@@ -21,12 +21,24 @@ sys.path.insert(0, str(ROOT / "runners/clients"))
 
 from dmodem import free_udp_port
 from dmodem_caller import DModemCaller
+from v90modem_caller import V90ModemCaller
+
+
+CALLER_BINARIES = {
+    "dmodem": "build/dmodemd/dmodemd",
+    "v90modem": "sip_v90_modem",
+}
+
+SUPPORTED_PAIRS = frozenset((
+    ("dmodem", "v90modem"),
+    ("v90modem", "v90modem"),
+))
 
 
 def build_software_plan(config, args):
     pair = (args.modem, args.server)
 
-    if pair != ("dmodem", "v90modem"):
+    if pair not in SUPPORTED_PAIRS:
         raise ValueError(
             f"Unsupported software modem pairing: {pair}"
         )
@@ -150,11 +162,13 @@ def supervise_software(config, plan, directory, child_factory):
         seed=plan["seed"],
     )
 
+    caller_name = plan["modem"]
+
     repository = project_path(
-        config["servers"]["dmodem"]["repository"]
+        config["servers"][caller_name]["repository"]
     )
 
-    binary = repository / "build/dmodemd/dmodemd"
+    binary = repository / CALLER_BINARIES[caller_name]
 
     handshake = plan["handshake_timeout"]
 
@@ -174,12 +188,13 @@ def supervise_software(config, plan, directory, child_factory):
     result = {
         "kind": "software",
         "transport": "direct_sip",
-        "caller": "dmodem",
+        "caller": caller_name,
         "answerer": "v90modem",
         "privileged": privileged,
         "effective_uid": os.geteuid(),
         "pty_discovery": (
-            "dev_link" if privileged
+            "split_pty" if caller_name == "v90modem"
+            else "dev_link" if privileged
             else "native_pty"
         ),
         "mode_requested": "v34",
@@ -200,7 +215,7 @@ def supervise_software(config, plan, directory, child_factory):
     try:
         if not binary.is_file() or not os.access(binary, os.X_OK):
             raise RuntimeError(
-                "D-Modem binary unavailable; run ./lab build dmodem"
+                f"{caller_name} binary unavailable; run ./lab build {caller_name}"
             )
 
         packet_capture.start()
@@ -240,12 +255,21 @@ def supervise_software(config, plan, directory, child_factory):
 
         result["caller_port"] = caller_port
 
-        originator = DModemCaller(
-            binary,
-            directory,
-            caller_port,
-            handshake,
-        )
+        if caller_name == "dmodem":
+            originator = DModemCaller(
+                binary,
+                directory,
+                caller_port,
+                handshake,
+            )
+        else:
+            originator = V90ModemCaller(
+                binary,
+                directory,
+                caller_port,
+                handshake,
+                answerer_port,
+            )
 
         device = originator.start()
         result["caller_pty"] = str(device)
@@ -303,7 +327,10 @@ def supervise_software(config, plan, directory, child_factory):
             try:
                 originator.hangup()
 
-                result["hangup_method"] = "pty_hupcl"
+                result["hangup_method"] = (
+                    "pty_hupcl" if caller_name == "dmodem"
+                    else "control_ath"
+                )
                 result["hangup_requested"] = True
 
                 # Wait for the answerer to observe the disconnect
@@ -359,15 +386,26 @@ def supervise_software(config, plan, directory, child_factory):
                 directory / "caller.log"
             ).read_text(errors="replace")
 
-            result["hupcl_observed"] = (
-                "closed with HUPCL: hanging up"
-                in caller_native_log
-            )
+            if caller_name == "dmodem":
+                result["hupcl_observed"] = (
+                    "closed with HUPCL: hanging up"
+                    in caller_native_log
+                )
+                hangup_evidence = result["hupcl_observed"]
+
+            else:
+                hangup_evidence = bool(
+                    result.get("caller_ath_observed")
+                    and result.get("caller_natural_shutdown")
+                    and result.get("caller_returncode") == 0
+                )
+
+            result["caller_hangup_evidence"] = hangup_evidence
 
             result["hangup_confirmed"] = (
                 result.get("hangup_requested", False)
                 and result.get("answerer_disconnected", False)
-                and result["hupcl_observed"]
+                and hangup_evidence
                 and answer.get("connected", False)
                 and answer.get("data_end_reason") in (
                     "no_carrier", "server_exited",

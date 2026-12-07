@@ -34,8 +34,12 @@ hangs up and collects results.
     ./lab run dmodem v90modem --mode v34 --size 64K
 
 Direct SIP calls require neither Asterisk nor physical modems.
-The initial supported pairing is D-Modem calling v90modem
-using V.34 and automatic error control.
+Supported software pairings:
+
+    ./lab run dmodem v90modem --mode v34
+    ./lab run v90modem v90modem --mode v34
+
+Both pairings support V.34 and automatic error control.
 
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.

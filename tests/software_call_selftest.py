@@ -60,6 +60,16 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(plan["transport"], "direct_sip")
         self.assertEqual(plan["client_mode"], "v34")
 
+    def test_v90modem_originator_plan(self):
+        plan = build_software_plan(
+            config(),
+            args(modem="v90modem"),
+        )
+        self.assertEqual(plan["kind"], "software")
+        self.assertEqual(plan["modem"], "v90modem")
+        self.assertEqual(plan["server_name"], "v90modem")
+        self.assertEqual(plan["client_mode"], "v34")
+
     def test_invalid_options(self):
         for extra in (
             {"server": "dmodem"},
