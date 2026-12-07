@@ -38,8 +38,12 @@ Supported software pairings:
 
     ./lab run dmodem v90modem --mode v34
     ./lab run v90modem v90modem --mode v34
+    ./lab run dmodem dmodem --mode v34
+    ./lab run v90modem dmodem --mode v34
 
-D-Modem originating calls currently supports V.34.
+All four pairings are validated at V.34.
+D-Modem as a direct answerer uses bounded binary echo and
+requires NO CARRIER after the complete requested payload.
 
 The v90modem self-pair supports V.34, V.90 and V.92
 with automatic error control:

@@ -174,7 +174,7 @@ class V90ModemCaller:
         return line
 
     def dial(self, uri):
-        expected = f"sip:v90modem@127.0.0.1:{self.answerer_port}"
+        expected = f"sip:99@127.0.0.1:{self.answerer_port}"
 
         if uri != expected:
             raise ValueError("Unexpected direct SIP destination")

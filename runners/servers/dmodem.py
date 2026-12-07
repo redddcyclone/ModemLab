@@ -562,6 +562,13 @@ def run(args):
 
         env = os.environ.copy()
 
+        if server.get("direct_sip", False):
+            for key in list(env):
+                if key.startswith(("SIP_", "DMODEM_")):
+                    env.pop(key, None)
+
+            env["SIP_SRTP"] = "no"
+
         env.update({
             "SIP_LOGIN": "anonymous",
             "SIP_PORT": str(port_number),

@@ -156,9 +156,38 @@ class SoftwareTests(unittest.TestCase):
                 ),
             )
 
+    def test_dmodem_answerer(self):
+        for caller in ("dmodem", "v90modem"):
+            with self.subTest(caller=caller):
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem=caller,
+                        server="dmodem",
+                        mode="v34",
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], caller)
+                self.assertEqual(plan["server_name"], "dmodem")
+                self.assertEqual(plan["client_mode"], "v34")
+
+    def test_dmodem_answerer_pcm_not_enabled(self):
+        for mode in ("v90", "v92"):
+            with self.subTest(mode=mode):
+                with self.assertRaises(ValueError):
+                    build_software_plan(
+                        config(),
+                        args(
+                            modem="v90modem",
+                            server="dmodem",
+                            mode=mode,
+                        ),
+                    )
+
     def test_invalid_options(self):
         for extra in (
-            {"server": "dmodem"},
+            {"server": "libv90modem"},
             {"modem": "binmodem"},
             {"mode": "v90"},
             {"client_mode": "v92"},

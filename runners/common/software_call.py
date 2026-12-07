@@ -29,10 +29,27 @@ CALLER_BINARIES = {
     "v90modem": "sip_v90_modem",
 }
 
-SUPPORTED_PAIRS = frozenset((
-    ("dmodem", "v90modem"),
-    ("v90modem", "v90modem"),
-))
+PAIR_MODES = {
+    ("dmodem", "v90modem"): ("v34",),
+    ("v90modem", "v90modem"): ("v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v34",),
+    ("v90modem", "dmodem"): ("v34",),
+}
+
+SUPPORTED_PAIRS = frozenset(PAIR_MODES)
+
+ANSWERERS = {
+    "v90modem": {
+        "ready": "[OK] SIP and both PTYs ready",
+        "sip_user": "v90modem",
+        "bounded_echo": False,
+    },
+    "dmodem": {
+        "ready": "[OK] PTY and SIP ready",
+        "sip_user": "anonymous",
+        "bounded_echo": True,
+    },
+}
 
 
 def build_software_plan(config, args):
@@ -43,11 +60,7 @@ def build_software_plan(config, args):
             f"Unsupported software modem pairing: {pair}"
         )
 
-    allowed_modes = (
-        ("v34", "v90", "v92")
-        if args.modem == "v90modem"
-        else ("v34",)
-    )
+    allowed_modes = PAIR_MODES[pair]
 
     if args.mode not in allowed_modes:
         raise ValueError(
@@ -127,10 +140,14 @@ def build_software_plan(config, args):
 
 
 def make_direct_config(
-    directory, config, answerer_port, handshake_timeout
+    directory, config, answerer_port, handshake_timeout,
+    answerer_name,
 ):
+    if answerer_name not in ANSWERERS:
+        raise ValueError("Unsupported software answerer")
+
     repository = project_path(
-        config["servers"]["v90modem"]["repository"]
+        config["servers"][answerer_name]["repository"]
     )
 
     path = directory / "direct-config.toml"
@@ -149,11 +166,13 @@ def make_direct_config(
         'host = "127.0.0.1"',
         "port = 5060",
         "",
-        "[servers.v90modem]",
+        f"[servers.{answerer_name}]",
         "repository = " + quoted(repository),
         'extension = "selftest"',
         f"sip_port = {answerer_port}",
         'listen_address = "127.0.0.1"',
+        'accept_from = "127.0.0.1"',
+        "direct_sip = true",
         "rtp_port = 0",
         "",
         "[testing]",
@@ -183,6 +202,8 @@ def supervise_software(config, plan, directory, child_factory):
     )
 
     caller_name = plan["modem"]
+    answerer_name = plan["server_name"]
+    answerer = ANSWERERS[answerer_name]
 
     repository = project_path(
         config["servers"][caller_name]["repository"]
@@ -197,6 +218,7 @@ def supervise_software(config, plan, directory, child_factory):
     answerer_config = make_direct_config(
         directory, config,
         answerer_port, handshake,
+        answerer_name,
     )
 
     packet_capture = PacketCapture(
@@ -209,7 +231,7 @@ def supervise_software(config, plan, directory, child_factory):
         "kind": "software",
         "transport": "direct_sip",
         "caller": caller_name,
-        "answerer": "v90modem",
+        "answerer": answerer_name,
         "privileged": privileged,
         "effective_uid": os.geteuid(),
         "pty_discovery": (
@@ -244,14 +266,22 @@ def supervise_software(config, plan, directory, child_factory):
 
         command = [
             sys.executable,
-            str(ROOT / "runners/servers/v90modem.py"),
+            str(ROOT / "runners/servers" / (answerer_name + ".py")),
             plan["server_mode"],
             "--seconds", str(handshake + 120),
             "--hold", str(math.ceil(args.timeout + 30)),
             "--error-control", "auto",
         ]
 
-        if plan["server_mode"] == "v92":
+        if answerer["bounded_echo"]:
+            command.extend([
+                "--expected-bytes", str(args.size),
+            ])
+
+        if (
+            answerer_name == "v90modem"
+            and plan["server_mode"] == "v92"
+        ):
             command.append("--pcm-upstream")
 
         server = child_factory(
@@ -269,12 +299,15 @@ def supervise_software(config, plan, directory, child_factory):
         print(f"Answerer SIP port: {answerer_port}", flush=True)
 
         server.ready(
-            "[OK] SIP and both PTYs ready",
+            answerer["ready"],
             plan["startup_timeout"],
         )
 
         result["server_ready"] = True
-        print("[OK] v90modem answerer ready", flush=True)
+        print(
+            f"[OK] {answerer_name} answerer ready",
+            flush=True,
+        )
 
         caller_port = free_udp_port()
 
@@ -307,10 +340,14 @@ def supervise_software(config, plan, directory, child_factory):
             flush=True,
         )
 
-        uri = (
-            "sip:v90modem@"
-            f"127.0.0.1:{answerer_port}"
+        sip_user = (
+            "99" if caller_name == "v90modem"
+            else answerer["sip_user"]
         )
+
+        uri = f"sip:{sip_user}@127.0.0.1:{answerer_port}"
+
+        result["dial_uri"] = uri
 
         result["connect"] = originator.dial(uri)
 
@@ -428,14 +465,25 @@ def supervise_software(config, plan, directory, child_factory):
 
             result["caller_hangup_evidence"] = hangup_evidence
 
+            if answerer["bounded_echo"]:
+                remote_hangup = bool(
+                    answer.get("hangup_observed")
+                    and answer.get("data_end_reason") == "no_carrier"
+                    and answer.get("expected_bytes") == args.size
+                )
+            else:
+                remote_hangup = answer.get("data_end_reason") in (
+                    "no_carrier", "server_exited",
+                )
+
+            result["answerer_hangup_evidence"] = remote_hangup
+
             result["hangup_confirmed"] = (
                 result.get("hangup_requested", False)
                 and result.get("answerer_disconnected", False)
                 and hangup_evidence
                 and answer.get("connected", False)
-                and answer.get("data_end_reason") in (
-                    "no_carrier", "server_exited",
-                )
+                and remote_hangup
                 and answer.get("returncode") == 0
             )
 
