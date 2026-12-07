@@ -1,0 +1,325 @@
+# SPDX-License-Identifier: MIT
+"""D-Modem software originator lifecycle."""
+
+import os
+import pwd
+import shutil
+import subprocess
+import sys
+import tempfile
+import termios
+import time
+from pathlib import Path
+
+import serial
+
+sys.path.insert(
+    0,
+    str(Path(__file__).resolve().parents[1] / "servers"),
+)
+
+from dmodem import (
+    allocate_device,
+    wait_device,
+    wait_native_pty,
+    stop_process,
+)
+
+
+def read_reply(port, transcript, timeout, connect=False):
+    deadline = time.monotonic() + timeout
+    buffer = bytearray()
+
+    while time.monotonic() < deadline:
+        byte = port.read(1)
+
+        if not byte:
+            continue
+
+        buffer.extend(byte)
+
+        if byte != b"\n":
+            continue
+
+        line = buffer.decode(
+            "ascii", errors="replace"
+        ).strip()
+
+        buffer.clear()
+
+        if not line:
+            continue
+
+        print(line, flush=True)
+        transcript.write(line + "\n")
+        transcript.flush()
+
+        if connect and line.startswith("CONNECT"):
+            return line
+
+        if not connect and line == "OK":
+            return line
+
+        if (
+            line in (
+                "ERROR",
+                "BUSY",
+                "NO ANSWER",
+                "NO DIALTONE",
+                "NO DIAL TONE",
+            )
+            or line.startswith("NO CARRIER")
+            or line.startswith("+CME ERROR")
+        ):
+            raise RuntimeError(line)
+
+    raise RuntimeError("AT response timeout")
+
+
+def at(port, command, transcript, timeout=5, connect=False):
+    print(f"> {command}", flush=True)
+
+    transcript.write(f"> {command}\n")
+    transcript.flush()
+
+    port.write(command.encode("ascii") + b"\r")
+
+    return read_reply(
+        port, transcript, timeout, connect
+    )
+
+
+def hangup(port, transcript):
+    """Hang up by closing the D-Modem PTY with HUPCL."""
+
+    attributes = termios.tcgetattr(port.fileno())
+
+    attributes[2] |= termios.HUPCL
+
+    termios.tcsetattr(
+        port.fileno(),
+        termios.TCSANOW,
+        attributes,
+    )
+
+    current = termios.tcgetattr(port.fileno())
+
+    if not current[2] & termios.HUPCL:
+        raise RuntimeError(
+            "Unable to enable PTY HUPCL"
+        )
+
+    message = "> CLOSE PTY (HUPCL)"
+
+    print(message, flush=True)
+
+    transcript.write(message + "\\n")
+    transcript.flush()
+
+    port.close()
+
+
+
+class DModemCaller:
+    """Own the resources of one independent SIP originator."""
+
+    def __init__(
+        self, binary, directory, sip_port, handshake
+    ):
+        self.binary = Path(binary)
+        self.directory = Path(directory)
+        self.sip_port = sip_port
+        self.handshake = handshake
+
+        self.privileged = os.geteuid() == 0
+
+        self.work = None
+        self.process = None
+        self.port = None
+        self.device = None
+        self.log = None
+        self.transcript = None
+
+    def start(self):
+        name, device = allocate_device()
+
+        self.work = Path(tempfile.mkdtemp(
+            prefix="modemlab-caller-"
+        ))
+
+        if self.privileged:
+            nobody = pwd.getpwnam("nobody")
+
+            os.chown(
+                self.work,
+                nobody.pw_uid,
+                nobody.pw_gid,
+            )
+
+        env = {
+            key: value
+            for key, value in os.environ.items()
+            if not key.startswith((
+                "SIP_", "DMODEM_",
+            ))
+        }
+
+        env.update({
+            "SIP_LOGIN": "anonymous",
+            "SIP_PORT": str(self.sip_port),
+            "SIP_LISTEN_ADDR": "127.0.0.1",
+            "SIP_ACCEPT_FROM": "127.0.0.1",
+            "SIP_TCP": "no",
+            "SIP_RED": "no",
+            "SIP_T38": "no",
+            "SIP_SRTP": "no",
+            "SIP_LOG_LEVEL": "4",
+            "DMODEM_NVRAM": "none",
+            "DMODEM_REC": str(self.work / "audio"),
+        })
+
+        self.log = (
+            self.directory / "caller.log"
+        ).open("wb")
+
+        self.transcript = (
+            self.directory / "caller-serial.log"
+        ).open("w", encoding="utf-8")
+
+        command = [
+            str(self.binary),
+            "-d9",
+            "--nvram", "none",
+            "--perm", "0600",
+        ]
+
+        if not self.privileged:
+            command.extend([
+                "--group", "",
+                "--nortpriority",
+            ])
+
+        command.append(name)
+
+        print(
+            "Caller startup: "
+            + (
+                "privileged" if self.privileged
+                else "unprivileged"
+            ),
+            flush=True,
+        )
+
+        self.process = subprocess.Popen(
+            command,
+            cwd=str(self.work),
+            env=env,
+            stdout=self.log,
+            stderr=subprocess.STDOUT,
+            start_new_session=True,
+        )
+
+        if self.privileged:
+            wait_device(self.process, device)
+        else:
+            device = wait_native_pty(
+                self.process,
+                self.directory / "caller.log",
+                name,
+            )
+
+        self.device = device
+
+        print(
+            f"Caller PTY: {device}",
+            flush=True,
+        )
+
+        self.port = serial.Serial(
+            str(device),
+            baudrate=115200,
+            timeout=0.1,
+            write_timeout=10,
+            rtscts=False,
+            xonxoff=False,
+        )
+
+        self.port.reset_input_buffer()
+
+        return device
+
+    def initialize(self):
+        # Preserve the currently validated V.34 baseline.
+        for command in (
+            "AT",
+            "ATE0Q0V1",
+            "ATX3",
+            "AT+MS=34,0",
+            "AT+MS?",
+            "ATS0=0",
+            f"ATS7={self.handshake}",
+        ):
+            at(
+                self.port,
+                command,
+                self.transcript,
+            )
+
+    def dial(self, uri):
+        return at(
+            self.port,
+            "ATD" + uri,
+            self.transcript,
+            timeout=self.handshake + 5,
+            connect=True,
+        )
+
+    def hangup(self):
+        hangup(self.port, self.transcript)
+        self.port = None
+
+    def close(self, result):
+        if self.port is not None:
+            try:
+                self.port.close()
+            except Exception as exc:
+                result["serial_close_error"] = str(exc)
+            finally:
+                self.port = None
+
+        try:
+            stop_process(self.process)
+        except Exception as exc:
+            result["caller_stop_error"] = str(exc)
+
+        if self.process is not None:
+            result["caller_returncode"] = (
+                self.process.returncode
+            )
+
+        if self.work is not None:
+            try:
+                for item in self.work.iterdir():
+                    if (
+                        item.is_file()
+                        and not item.is_symlink()
+                    ):
+                        shutil.copy2(
+                            item,
+                            self.directory
+                            / ("caller-" + item.name),
+                        )
+
+                shutil.rmtree(self.work)
+                self.work = None
+
+            except Exception as exc:
+                result["runtime_cleanup_error"] = str(exc)
+                result["runtime_directory"] = str(self.work)
+
+        for stream in (self.transcript, self.log):
+            if stream is not None:
+                try:
+                    stream.close()
+                except Exception as exc:
+                    result["caller_stream_error"] = str(exc)

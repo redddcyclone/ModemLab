@@ -3,19 +3,14 @@
 import argparse
 import json
 import os
-import pwd
 import re
-import shutil
 import signal
 import subprocess
 import sys
 import tarfile
-import tempfile
-import termios
 import time
 from pathlib import Path
 
-import serial
 
 ROOT = Path(__file__).resolve().parents[1]
 
@@ -26,105 +21,13 @@ from configuration import load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
-from dmodem import (
-    allocate_device,
-    free_udp_port,
-    wait_device,
-    stop_process,
+from dmodem import free_udp_port
+
+sys.path.insert(
+    0, str(ROOT / "runners/clients")
 )
 
-
-def read_reply(port, transcript, timeout, connect=False):
-    deadline = time.monotonic() + timeout
-    buffer = bytearray()
-
-    while time.monotonic() < deadline:
-        byte = port.read(1)
-
-        if not byte:
-            continue
-
-        buffer.extend(byte)
-
-        if byte != b"\n":
-            continue
-
-        line = buffer.decode(
-            "ascii", errors="replace"
-        ).strip()
-
-        buffer.clear()
-
-        if not line:
-            continue
-
-        print(line, flush=True)
-        transcript.write(line + "\n")
-        transcript.flush()
-
-        if connect and line.startswith("CONNECT"):
-            return line
-
-        if not connect and line == "OK":
-            return line
-
-        if (
-            line in (
-                "ERROR",
-                "BUSY",
-                "NO ANSWER",
-                "NO DIALTONE",
-                "NO DIAL TONE",
-            )
-            or line.startswith("NO CARRIER")
-            or line.startswith("+CME ERROR")
-        ):
-            raise RuntimeError(line)
-
-    raise RuntimeError("AT response timeout")
-
-
-def at(port, command, transcript, timeout=5, connect=False):
-    print(f"> {command}", flush=True)
-
-    transcript.write(f"> {command}\n")
-    transcript.flush()
-
-    port.write(command.encode("ascii") + b"\r")
-
-    return read_reply(
-        port, transcript, timeout, connect
-    )
-
-
-def hangup(port, transcript):
-    """Hang up by closing the D-Modem PTY with HUPCL."""
-
-    attributes = termios.tcgetattr(port.fileno())
-
-    attributes[2] |= termios.HUPCL
-
-    termios.tcsetattr(
-        port.fileno(),
-        termios.TCSANOW,
-        attributes,
-    )
-
-    current = termios.tcgetattr(port.fileno())
-
-    if not current[2] & termios.HUPCL:
-        raise RuntimeError(
-            "Unable to enable PTY HUPCL"
-        )
-
-    message = "> CLOSE PTY (HUPCL)"
-
-    print(message, flush=True)
-
-    transcript.write(message + "\\n")
-    transcript.flush()
-
-    port.close()
+from dmodem_caller import DModemCaller
 
 
 def wait_server(process, log, timeout=20):
@@ -233,10 +136,7 @@ def make_test_config(
 
 
 def run(args):
-    if os.geteuid() != 0:
-        raise RuntimeError(
-            "Run the call self-test with sudo"
-        )
+    privileged = os.geteuid() == 0
 
     config = load_config()
 
@@ -280,6 +180,12 @@ def run(args):
     result = {
         "caller": "dmodem",
         "answerer": "v90modem",
+        "privileged": privileged,
+        "effective_uid": os.geteuid(),
+        "pty_discovery": (
+            "dev_link" if privileged
+            else "native_pty"
+        ),
         "mode_requested": "v34",
         "answerer_port": answerer_port,
         "requested_bytes": args.size,
@@ -291,11 +197,7 @@ def run(args):
     }
 
     server = None
-    caller = None
-    port = None
-    work = None
-    transcript = None
-    caller_log = None
+    originator = None
     server_log = None
 
     started = time.monotonic()
@@ -304,6 +206,8 @@ def run(args):
         packet_capture.start()
 
         server_env = os.environ.copy()
+        # Keep answerer artifacts inside this call bundle.
+        server_env.pop("MODEMLAB_ARTIFACT_DIR", None)
 
         # The parent owns the capture for both modems.
         server_env["MODEMLAB_PCAP"] = "0"
@@ -355,106 +259,29 @@ def run(args):
 
         result["caller_port"] = caller_port
 
-        name, device = allocate_device()
+        originator = DModemCaller(
+            binary,
+            directory,
+            caller_port,
+            handshake,
+        )
 
+        device = originator.start()
         result["caller_pty"] = str(device)
 
-        nobody = pwd.getpwnam("nobody")
-
-        work = Path(tempfile.mkdtemp(
-            prefix="modemlab-caller-"
-        ))
-
-        os.chown(
-            work, nobody.pw_uid, nobody.pw_gid
-        )
-
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith((
-                "SIP_", "DMODEM_",
-            ))
-        }
-
-        env.update({
-            "SIP_LOGIN": "anonymous",
-            "SIP_PORT": str(caller_port),
-            "SIP_LISTEN_ADDR": "127.0.0.1",
-            "SIP_ACCEPT_FROM": "127.0.0.1",
-            "SIP_TCP": "no",
-            "SIP_RED": "no",
-            "SIP_T38": "no",
-            "SIP_SRTP": "no",
-            "SIP_LOG_LEVEL": "4",
-            "DMODEM_NVRAM": "none",
-            "DMODEM_REC": str(work / "audio"),
-        })
-
-        caller_log = (
-            directory / "caller.log"
-        ).open("wb")
-
-        transcript = (
-            directory / "caller-serial.log"
-        ).open("w", encoding="utf-8")
-
-        caller = subprocess.Popen(
-            [
-                str(binary),
-                "-d9",
-                "--nvram", "none",
-                "--perm", "0600",
-                name,
-            ],
-            cwd=str(work),
-            env=env,
-            stdout=caller_log,
-            stderr=subprocess.STDOUT,
-            start_new_session=True,
-        )
-
-        wait_device(caller, device)
-
-        port = serial.Serial(
-            str(device),
-            baudrate=115200,
-            timeout=0.1,
-            write_timeout=10,
-            rtscts=False,
-            xonxoff=False,
-        )
-
-        port.reset_input_buffer()
-
-        for command in (
-            "AT",
-            "ATE0Q0V1",
-            "ATX3",
-            "AT+MS=34,0",
-            "AT+MS?",
-            "ATS0=0",
-            f"ATS7={handshake}",
-        ):
-            at(port, command, transcript)
+        originator.initialize()
 
         print(
             "\n===== DIALING =====",
             flush=True,
         )
 
-        dial = (
-            "ATDsip:v90modem@"
+        uri = (
+            "sip:v90modem@"
             f"127.0.0.1:{answerer_port}"
         )
 
-        result["connect"] = at(
-            port,
-            dial,
-            transcript,
-            timeout=handshake + 5,
-            connect=True,
-        )
+        result["connect"] = originator.dial(uri)
 
         result["connected"] = True
 
@@ -473,7 +300,7 @@ def run(args):
             )
 
         rt = transfer(
-            port,
+            originator.port,
             args.size,
             rate_bps=args.rate,
             window=args.window,
@@ -493,8 +320,7 @@ def run(args):
 
         if rt["status"] != "interrupted":
             try:
-                hangup(port, transcript)
-                port = None
+                originator.hangup()
 
                 result["hangup_method"] = "pty_hupcl"
                 result["hangup_requested"] = True
@@ -517,38 +343,8 @@ def run(args):
         print(f"[ERROR] {exc}", flush=True)
 
     finally:
-        if port is not None:
-            try:
-                port.close()
-            except Exception as exc:
-                result["serial_close_error"] = str(exc)
-
-        try:
-            stop_process(caller)
-        except Exception as exc:
-            result["caller_stop_error"] = str(exc)
-
-        if caller is not None:
-            result["caller_returncode"] = caller.returncode
-
-        if work is not None:
-            try:
-                for item in work.iterdir():
-                    if item.is_file() and not item.is_symlink():
-                        shutil.copy2(
-                            item,
-                            directory / ("caller-" + item.name),
-                        )
-
-                shutil.rmtree(work)
-
-            except Exception as exc:
-                result["runtime_cleanup_error"] = str(exc)
-                result["runtime_directory"] = str(work)
-
-        for stream in (transcript, caller_log):
-            if stream is not None:
-                stream.close()
+        if originator is not None:
+            originator.close(result)
 
         try:
             finish_server(server)

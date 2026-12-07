@@ -3,6 +3,7 @@
 import argparse
 import json
 import os
+import signal
 import subprocess
 import sys
 import time
@@ -463,7 +464,34 @@ def run(args):
         # Close the modem process before archiving
         # recordings and log files.
         try:
+            if (
+                process is not None
+                and not args.smoke
+                and result.get("data_end_reason") == "no_carrier"
+            ):
+                try:
+                    process.wait(timeout=5)
+                    result["natural_shutdown"] = True
+
+                except subprocess.TimeoutExpired:
+                    result["natural_shutdown"] = False
+                    result["shutdown_timeout"] = True
+                    result["success"] = False
+
+                    print(
+                        "[WARNING] Native shutdown timeout",
+                        flush=True,
+                    )
+
+            stop_requested = (
+                process is not None
+                and process.poll() is None
+            )
+
+            result["native_stop_requested"] = stop_requested
+
             stop_process(process)
+
         finally:
             live.stop()
 
@@ -472,6 +500,28 @@ def run(args):
 
         if process is not None:
             result["returncode"] = process.returncode
+
+            expected_smoke_stop = (
+                args.smoke
+                and result.get("native_stop_requested", False)
+                and process.returncode == -signal.SIGTERM
+            )
+
+            if (
+                process.returncode != 0
+                and not expected_smoke_stop
+            ):
+                result["success"] = False
+                result["native_process_error"] = (
+                    f"Unexpected native return code: "
+                    f"{process.returncode}"
+                )
+
+                print(
+                    "[ERROR] "
+                    + result["native_process_error"],
+                    flush=True,
+                )
 
         for port in (control, data):
             if port is not None:
