@@ -30,6 +30,7 @@ def config():
             "dmodem": {"repository": "D-Modem"},
             "v90modem": {"repository": "v90modem"},
             "libv90modem": {"repository": "libv90modem"},
+            "binmodem": {"repository": "BinModem"},
         },
     }
 
@@ -296,9 +297,115 @@ class SoftwareTests(unittest.TestCase):
                     expected,
                 )
 
+    def test_binmodem_answerer(self):
+        for caller in ("dmodem", "v90modem"):
+            with self.subTest(caller=caller):
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem=caller,
+                        server="binmodem",
+                        mode="v34",
+                    ),
+                )
+
+                self.assertEqual(plan["modem"], caller)
+                self.assertEqual(plan["server_name"], "binmodem")
+                self.assertEqual(plan["client_mode"], "v34")
+
+    def test_binmodem_answerer_pcm_not_enabled(self):
+        for mode in ("v90", "v92"):
+            with self.subTest(mode=mode):
+                with self.assertRaises(ValueError):
+                    build_software_plan(
+                        config(),
+                        args(
+                            modem="v90modem",
+                            server="binmodem",
+                            mode=mode,
+                        ),
+                    )
+
+    def test_binmodem_hangup_evidence(self):
+        native = {
+            "termination": "call_ended",
+            "connected": True,
+            "success": True,
+            "rx_bytes": 4096,
+            "tx_bytes": 4096,
+        }
+
+        result = {
+            "echo_ready_seen": True,
+            "sip_socket_observed": True,
+            "termination": "call_ended",
+            "native_echo": native,
+        }
+
+        self.assertTrue(
+            answerer_hangup_evidence(
+                "binmodem", result, 4096,
+            )
+        )
+
+        self.assertFalse(
+            answerer_hangup_evidence(
+                "binmodem", result, 65536,
+            )
+        )
+
+        for termination in (
+            "runtime_timeout",
+            "hold_timeout",
+            "echo_error",
+        ):
+            with self.subTest(termination=termination):
+                invalid = dict(
+                    result,
+                    termination=termination,
+                    native_echo=dict(
+                        native,
+                        termination=termination,
+                    ),
+                )
+
+                self.assertFalse(
+                    answerer_hangup_evidence(
+                        "binmodem", invalid, 4096,
+                    )
+                )
+
+        for key in (
+            "echo_ready_seen",
+            "sip_socket_observed",
+            "native_echo",
+        ):
+            with self.subTest(missing=key):
+                invalid = dict(result)
+                invalid.pop(key)
+
+                self.assertFalse(
+                    answerer_hangup_evidence(
+                        "binmodem", invalid, 4096,
+                    )
+                )
+
+        for key in ("success", "connected"):
+            with self.subTest(native_failure=key):
+                invalid = dict(
+                    result,
+                    native_echo=dict(native, **{key: False}),
+                )
+
+                self.assertFalse(
+                    answerer_hangup_evidence(
+                        "binmodem", invalid, 4096,
+                    )
+                )
+
     def test_invalid_options(self):
         for extra in (
-            {"server": "binmodem"},
+            {"server": "unknown-backend"},
             {"modem": "binmodem"},
             {"mode": "v90"},
             {"client_mode": "v92"},

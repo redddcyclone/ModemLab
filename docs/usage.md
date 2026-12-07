@@ -81,6 +81,17 @@ V.34 attempts with DX_ERR_B1 during Phase 4.
 The failing pairing remains available for interoperability
 research. It is not classified as validated compatibility.
 
+BinModem is also available as a direct software answerer:
+
+    ./lab run dmodem binmodem --mode v34 --size 64K
+    ./lab run v90modem binmodem --mode v34 --size 64K
+
+Both pairings passed three V.34 tests each at 33600 bit/s,
+including binary integrity and confirmed remote hangup.
+
+The BinModem SIP implementation binds wildcard IPv4 sockets.
+Use a trusted laboratory network, even for direct local calls.
+
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.
 

@@ -36,6 +36,8 @@ PAIR_MODES = {
     ("v90modem", "dmodem"): ("v34",),
     ("dmodem", "libv90modem"): ("v34",),
     ("v90modem", "libv90modem"): ("v34",),
+    ("dmodem", "binmodem"): ("v34",),
+    ("v90modem", "binmodem"): ("v34",),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -54,6 +56,11 @@ ANSWERERS = {
     "libv90modem": {
         "ready": "Waiting on extension ",
         "sip_user": "libv90modem",
+        "bounded_echo": False,
+    },
+    "binmodem": {
+        "ready": "[OK] SIP socket active",
+        "sip_user": "binmodem",
         "bounded_echo": False,
     },
 }
@@ -82,6 +89,20 @@ def answerer_hangup_evidence(name, result, size):
                 result.get("bye_received") is True
                 or result.get("dsp_end_reason") == 3
             )
+        )
+
+    if name == "binmodem":
+        native = result.get("native_echo") or {}
+
+        return bool(
+            result.get("echo_ready_seen") is True
+            and result.get("sip_socket_observed") is True
+            and result.get("termination") == "call_ended"
+            and native.get("termination") == "call_ended"
+            and native.get("connected") is True
+            and native.get("success") is True
+            and native.get("rx_bytes") == size
+            and native.get("tx_bytes") == size
         )
 
     raise ValueError(f"Unsupported answerer: {name}")
@@ -307,6 +328,15 @@ def supervise_software(config, plan, directory, child_factory):
             "--hold", str(math.ceil(args.timeout + 30)),
             "--error-control", "auto",
         ]
+
+        if answerer_name == "binmodem":
+            command.append("--echo")
+
+            seconds_index = command.index("--seconds") + 1
+
+            command[seconds_index] = str(
+                math.ceil(handshake + args.timeout + 120)
+            )
 
         if answerer["bounded_echo"]:
             command.extend([
