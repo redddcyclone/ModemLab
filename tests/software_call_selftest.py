@@ -449,7 +449,12 @@ class SoftwareTests(unittest.TestCase):
             right.close()
 
     def test_libv90modem_originator(self):
-        for answerer in ("v90modem", "libv90modem"):
+        for answerer in (
+            "v90modem",
+            "libv90modem",
+            "dmodem",
+            "binmodem",
+        ):
             with self.subTest(answerer=answerer):
                 plan = build_software_plan(
                     config(),
@@ -475,6 +480,51 @@ class SoftwareTests(unittest.TestCase):
                             server="v90modem",
                             mode=mode,
                         ),
+                    )
+
+    def test_complete_v34_software_matrix(self):
+        backends = (
+            "v90modem",
+            "dmodem",
+            "libv90modem",
+            "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem=caller,
+                            server=answerer,
+                            mode="v34",
+                        ),
+                    )
+
+                    self.assertEqual(
+                        plan["kind"], "software",
+                    )
+                    self.assertEqual(
+                        plan["transport"], "direct_sip",
+                    )
+                    self.assertEqual(
+                        plan["modem"], caller,
+                    )
+                    self.assertEqual(
+                        plan["server_name"], answerer,
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "v34",
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], "v34",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
                     )
 
     def test_invalid_options(self):

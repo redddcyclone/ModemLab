@@ -123,14 +123,40 @@ software originators. The libv90modem caller waits for the
 native error-control layer to become ready before transferring
 payload data.
 
-Both originating pairings passed three V.34 calls each,
-including 64 KiB paced and unpaced transfers.
+All four libv90modem originating routes are validated at V.34,
+including 64 KiB paced and unpaced transfers:
+
+    ./lab run libv90modem dmodem --mode v34
+    ./lab run libv90modem binmodem --mode v34
 
 The libv90modem originator currently terminates calls with
 a confirmed SIP BYE and clean DSP shutdown. This does not
 claim a native modem-protocol cleardown.
 
-Other pairings and explicit RAW/LAPM are not yet supported.
+### V.34 software interoperability matrix
+
+All sixteen originating and answering combinations are implemented
+and tested on the pinned upstream revisions.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS | PASS |
+| D-Modem | PASS | PASS | FAIL | PASS |
+| libv90modem | PASS | PASS | PASS | PASS |
+| BinModem | PASS | PASS | PASS | PASS |
+
+Fifteen combinations completed verified binary transfers and
+confirmed hangup. D-Modem originating toward libv90modem
+failed during V.34 Phase 4 with DX_ERR_B1.
+
+The opposite direction, libv90modem originating toward D-Modem,
+is validated. Compatibility is therefore directional.
+
+These observations describe the pinned revisions and tested
+configuration, not a universal compatibility guarantee.
+
+Other modulation pairings and explicit software RAW/LAPM
+are not yet supported.
 Repeated software calls stop on the first failed attempt.
 
 ## Benchmark parameters
