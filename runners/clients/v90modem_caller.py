@@ -31,6 +31,9 @@ def caller_environment(mode):
     if mode in ("v90", "v92"):
         env["ME_V90_ROLE"] = "analogue"
 
+    if mode == "v92":
+        env["ME_V92_PCM_UPSTREAM"] = "1"
+
     return env
 
 

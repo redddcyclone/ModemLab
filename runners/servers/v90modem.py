@@ -189,6 +189,11 @@ def run(args):
 
     server = config["servers"]["v90modem"]
 
+    pcm_upstream = getattr(args, "pcm_upstream", False)
+
+    if pcm_upstream and args.mode != "v92":
+        raise ValueError("PCM upstream requires V.92")
+
     repository = project_path(
         server["repository"]
     )
@@ -247,6 +252,7 @@ def run(args):
         **policy_fields(args.error_control),
         "revision": revision,
         "mode_requested": args.mode,
+        "pcm_upstream_requested": pcm_upstream,
         "extension": server["extension"],
         "sip_port": sip_port,
         "smoke_test": args.smoke,
@@ -303,6 +309,10 @@ def run(args):
                 "ME_", "VPCM_", "V90_", "V92_",
             )):
                 env.pop(key, None)
+
+        if pcm_upstream:
+            env["ME_V90_ROLE"] = "digital"
+            env["ME_V92_PCM_UPSTREAM"] = "1"
 
         if config.get("capture", {}).get("audio", True):
             media_directory = directory / "media"
@@ -584,6 +594,12 @@ def main():
     parser.add_argument(
         "--smoke",
         action="store_true",
+    )
+
+    parser.add_argument(
+        "--pcm-upstream",
+        action="store_true",
+        help="Explicitly offer experimental V.92 PCM upstream",
     )
 
     add_option(parser)

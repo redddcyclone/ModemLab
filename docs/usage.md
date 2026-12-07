@@ -39,7 +39,28 @@ Supported software pairings:
     ./lab run dmodem v90modem --mode v34
     ./lab run v90modem v90modem --mode v34
 
-Both pairings support V.34 and automatic error control.
+D-Modem originating calls currently supports V.34.
+
+The v90modem self-pair supports V.34, V.90 and V.92
+with automatic error control:
+
+    ./lab run v90modem v90modem --mode v90 --size 64K
+    ./lab run v90modem v90modem --mode v92 --size 64K
+
+Direct V.92 calls explicitly enable experimental PCM upstream
+in both endpoints.
+
+Validated negotiated rates on the pinned upstream revision:
+
+| Mode | Downstream | Upstream |
+| --- | ---: | ---: |
+| V.34 | 33600 | 33600 |
+| V.90 | 56000 | 31200 |
+| V.92 | 56000 | 48000 |
+
+These results describe direct software calls over local SIP,
+not interoperability with physical analogue telephone lines.
+Requested modulation does not prohibit upstream fallback.
 
 Other pairings and explicit RAW/LAPM are not yet supported.
 Repeated software calls stop on the first failed attempt.

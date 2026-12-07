@@ -114,6 +114,27 @@ class SoftwareTests(unittest.TestCase):
                 "digital",
             )
 
+    def test_pcm_upstream_environment(self):
+        with patch.dict(
+            os.environ,
+            {"ME_V92_PCM_UPSTREAM": "0"},
+        ):
+            self.assertEqual(
+                caller_environment("v92")["ME_V92_PCM_UPSTREAM"],
+                "1",
+            )
+
+            for mode in ("v34", "v90"):
+                self.assertNotIn(
+                    "ME_V92_PCM_UPSTREAM",
+                    caller_environment(mode),
+                )
+
+            self.assertEqual(
+                os.environ["ME_V92_PCM_UPSTREAM"],
+                "0",
+            )
+
     def test_pcm_modes(self):
         for mode in ("v90", "v92"):
             with self.subTest(mode=mode):

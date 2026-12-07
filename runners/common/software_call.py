@@ -219,6 +219,7 @@ def supervise_software(config, plan, directory, child_factory):
         ),
         "mode_requested": plan["server_mode"],
         "caller_mode_requested": plan["client_mode"],
+        "pcm_upstream_requested": plan["server_mode"] == "v92",
         "answerer_port": answerer_port,
         "requested_bytes": args.size,
         "requested_rate_bps": args.rate,
@@ -249,6 +250,9 @@ def supervise_software(config, plan, directory, child_factory):
             "--hold", str(math.ceil(args.timeout + 30)),
             "--error-control", "auto",
         ]
+
+        if plan["server_mode"] == "v92":
+            command.append("--pcm-upstream")
 
         server = child_factory(
             directory,
