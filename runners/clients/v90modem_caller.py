@@ -21,7 +21,7 @@ class V90ModemCaller:
 
     def __init__(
         self, binary, directory, sip_port,
-        handshake, answerer_port,
+        handshake, answerer_port, mode="v34",
     ):
         self.binary = Path(binary)
         self.directory = Path(directory)
@@ -29,6 +29,11 @@ class V90ModemCaller:
         self.sip_port = sip_port
         self.handshake = handshake
         self.answerer_port = answerer_port
+
+        if mode not in ("v34", "v90", "v92"):
+            raise ValueError(f"Unsupported caller mode: {mode}")
+
+        self.mode = mode
 
         self.control_path = self.directory / "caller-control.pty"
         self.data_path = self.directory / "caller-data.pty"
@@ -67,7 +72,7 @@ class V90ModemCaller:
             "--rtp-port", "0",
             "--control-link", str(self.control_path),
             "--data-link", str(self.data_path),
-            "--mode", "v34",
+            "--mode", self.mode,
             "--auto-answer", "0",
             "--connect-timeout", str(self.handshake),
             "--exit-after-call",

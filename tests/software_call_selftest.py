@@ -70,6 +70,27 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(plan["server_name"], "v90modem")
         self.assertEqual(plan["client_mode"], "v34")
 
+    def test_pcm_modes(self):
+        for mode in ("v90", "v92"):
+            with self.subTest(mode=mode):
+                plan = build_software_plan(
+                    config(),
+                    args(modem="v90modem", mode=mode),
+                )
+                self.assertEqual(plan["server_mode"], mode)
+                self.assertEqual(plan["client_mode"], mode)
+
+    def test_pcm_mode_mismatch(self):
+        with self.assertRaises(ValueError):
+            build_software_plan(
+                config(),
+                args(
+                    modem="v90modem",
+                    mode="v90",
+                    client_mode="v34",
+                ),
+            )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "dmodem"},

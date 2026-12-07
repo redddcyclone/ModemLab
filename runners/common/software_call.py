@@ -43,11 +43,31 @@ def build_software_plan(config, args):
             f"Unsupported software modem pairing: {pair}"
         )
 
-    if args.mode != "v34":
-        raise ValueError("Software pairing currently supports V.34 only")
+    allowed_modes = (
+        ("v34", "v90", "v92")
+        if args.modem == "v90modem"
+        else ("v34",)
+    )
 
-    if args.client_mode not in ("auto", "v34"):
-        raise ValueError("Software caller currently supports V.34 only")
+    if args.mode not in allowed_modes:
+        raise ValueError(
+            f"Unsupported software server mode: {args.mode}"
+        )
+
+    client_mode = (
+        args.mode if args.client_mode == "auto"
+        else args.client_mode
+    )
+
+    if client_mode not in allowed_modes:
+        raise ValueError(
+            f"Unsupported software caller mode: {client_mode}"
+        )
+
+    if client_mode != args.mode:
+        raise ValueError(
+            "Mixed software modulation requests are not implemented yet"
+        )
 
     for name in ("dial", "wait", "online_diagnostics", "peer_raw"):
         value = getattr(args, name, None)
@@ -91,7 +111,7 @@ def build_software_plan(config, args):
         "modem": args.modem,
         "server_name": args.server,
         "server_mode": args.mode,
-        "client_mode": "v34",
+        "client_mode": client_mode,
         "client_mode_requested": args.client_mode,
         "listen_address": "127.0.0.1",
         "error_control_policy": policy,
@@ -197,7 +217,8 @@ def supervise_software(config, plan, directory, child_factory):
             else "dev_link" if privileged
             else "native_pty"
         ),
-        "mode_requested": "v34",
+        "mode_requested": plan["server_mode"],
+        "caller_mode_requested": plan["client_mode"],
         "answerer_port": answerer_port,
         "requested_bytes": args.size,
         "requested_rate_bps": args.rate,
@@ -223,7 +244,7 @@ def supervise_software(config, plan, directory, child_factory):
         command = [
             sys.executable,
             str(ROOT / "runners/servers/v90modem.py"),
-            "v34",
+            plan["server_mode"],
             "--seconds", str(handshake + 120),
             "--hold", str(math.ceil(args.timeout + 30)),
             "--error-control", "auto",
@@ -269,6 +290,7 @@ def supervise_software(config, plan, directory, child_factory):
                 caller_port,
                 handshake,
                 answerer_port,
+                mode=plan["client_mode"],
             )
 
         device = originator.start()
