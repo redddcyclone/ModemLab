@@ -49,6 +49,7 @@ MODES = {
     "v32terbo": "232",
     "hst": "HST",
     "v26ter": "V26T",
+    "v26bis": "V26B",
     "x2": "X2",
     "k56": "56",
 }

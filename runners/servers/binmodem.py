@@ -45,6 +45,7 @@ MODES = {
     "v23c": "V23C",
     "hst": "HST",
     "v26ter": "V26T",
+    "v26bis": "V26B",
 }
 
 

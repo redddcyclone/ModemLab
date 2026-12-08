@@ -1130,6 +1130,7 @@ class SoftwareTests(unittest.TestCase):
             ("v32terbo", "AT+MS=232"),
             ("hst", "AT+MS=HST"),
             ("v26ter", "AT+MS=V26T"),
+            ("v26bis", "AT+MS=V26B"),
             ("v34", "AT+MS=34,0"),
             ("v91", "AT+MS=91"),
         ):
@@ -2426,6 +2427,96 @@ class SoftwareTests(unittest.TestCase):
 
                 self.assertFalse(
                     b212_raw_profile(a, b, "v26ter")
+                )
+
+    def test_v26bis_software_matrix(self):
+        supported = {"dmodem", "binmodem"}
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v26bis",
+                    )
+
+                    if not {caller, answerer} <= supported:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["kind"], "software",
+                    )
+                    self.assertEqual(
+                        plan["transport"], "direct_sip",
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], "v26bis",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "v26bis",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_v26bis_native_callers(self):
+        from dmodem_caller import DModemCaller
+        from binmodem_caller import BinModemCaller
+        from dmodem import MODES as DMODES
+        from binmodem import MODES as BMODES
+
+        self.assertEqual(DMODES["v26bis"], "V26B")
+        self.assertEqual(BMODES["v26bis"], "V26B")
+
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["v26bis"],
+            "AT+MS=V26B",
+        )
+
+        caller = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="v26bis",
+        )
+
+        self.assertEqual(caller.native_mode, "V26B")
+
+        for a in ("dmodem", "binmodem"):
+            self.assertEqual(
+                native_software_ec_policy(a, "v26bis"),
+                "auto",
+            )
+
+            for b in ("dmodem", "binmodem"):
+                self.assertTrue(
+                    requires_answerer_data_ready(
+                        a, b, "v26bis",
+                    )
+                )
+
+                self.assertFalse(
+                    v22_raw_profile(a, b, "v26bis")
+                )
+
+                self.assertFalse(
+                    b212_raw_profile(a, b, "v26bis")
                 )
 
     def test_invalid_options(self):

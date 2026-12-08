@@ -1037,6 +1037,75 @@ are not aliases for v26ter.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.26bis interoperability
+
+The canonical v26bis mode selects the native V26B
+carrier in D-Modem and BinModem.
+
+    ./lab run dmodem dmodem --mode v26bis --size 128 --window 128
+    ./lab run binmodem binmodem --mode v26bis --size 128 --window 128
+
+The pinned implementations use different duplex
+arrangements.
+
+D-Modem implements fixed asymmetric channels:
+the caller transmits at 75 bit/s and receives
+at 2400 bit/s, with reversed rates at the answerer.
+
+BinModem implements switched-carrier half-duplex
+operation at 2400 bit/s. The two endpoints take
+turns transmitting on the same carrier.
+
+Its CONNECT 2400/2400 report describes the rates
+available in either direction, not simultaneous
+full-duplex transmission.
+
+| Originator / Answerer | D-Modem | BinModem |
+| --- | --- | --- |
+| D-Modem | PASS | Caller training timeout |
+| BinModem | Answerer training timeout | PASS |
+
+Both self-pairs transferred 128 bytes with matching
+SHA-256, exact byte counts and clean native teardown.
+
+Useful roundtrip throughput was 55.91 bit/s for
+D-Modem and 624.23 bit/s for BinModem.
+
+Automatic native EC policy is retained. The native
+V.26bis implementations operate without error
+correction. All four routes require positive
+answerer DATA readiness before application transfer.
+
+The D-Modem caller could not acquire the BinModem
+answerer's synchronization signal and timed out in
+native handshake state 4.
+
+The D-Modem answerer could not acquire the expected
+backward channel from the BinModem caller and
+timed out in native handshake state 3.
+
+These observations are consistent with the
+different native duplex arrangements.
+
+Neither cross-backend call transferred application
+bytes. In the latter call, the BinModem originator
+was terminated with SIGTERM after the answerer
+exited before DATA readiness. Its native final
+JSON report was unavailable. The parent and
+answerer archives were preserved.
+
+All 106 regression tests and three reference calls
+passed. All seven observations preserved complete
+answerer archives and packet captures without
+kernel drops or truncation.
+
+The existing roundtrip mechanism demonstrated
+half-duplex operation without a new transfer
+engine, using a bounded 128-byte window.
+
+The initial matrix validates the 2400 bit/s
+variant only. No upstream source was modified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
