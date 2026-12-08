@@ -813,6 +813,56 @@ All four upstream repositories remain pinned and
 unmodified. No native failures, unexpected data or
 capture errors are suppressed.
 
+### Symmetric x2 interoperability
+
+The canonical x2-symm mode selects the symmetric
+digital-to-digital x2 variant. It is distinct from
+ordinary asymmetric x2.
+
+    ./lab run v90modem v90modem --mode x2-symm --size 64K
+
+The pinned v90modem implementation supports both
+roles. Only its self-pair is exposed in this matrix.
+
+Both endpoints negotiated 64000 bit/s in both
+directions using the ordinary direct PCMU transport.
+
+Native evidence includes:
+
+    X2 symmetric enter DATA: 64000 bit/s
+
+Both calls established V.42 LAPM, transferred exact
+binary payloads with matching SHA-256, preserved
+complete answerer archives and finished with clean
+native teardown.
+
+| Payload per direction | Useful bit/s per direction | Aggregate bit/s |
+| --- | --- | --- |
+| 4096 bytes | 23416.32 | 46832.65 |
+| 65536 bytes | 35284.97 | 70569.94 |
+
+Both symmetric x2 captures had zero kernel drops
+and zero truncated packets.
+
+Validation passed 99 regression tests and three
+previous-modulation reference transfers.
+
+The BinModem K56flex self-pair recheck passed with
+a complete capture, resolving the outstanding need
+for a clean capture observation on that route.
+
+The v90modem K56flex reference independently
+reported four capture kernel drops despite exact
+payload verification and clean teardown. That
+capture remains a failed capture-quality check.
+
+The initial validation uses PCMU only. PCMA and
+physical symmetric x2 interoperability are outside
+this software matrix.
+
+All four upstream repositories remain pinned and
+unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

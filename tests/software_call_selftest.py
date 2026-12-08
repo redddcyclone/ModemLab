@@ -2124,6 +2124,95 @@ class SoftwareTests(unittest.TestCase):
             caller_environment("k56"),
         )
 
+    def test_x2_symmetric_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller, answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="x2-symm",
+                    )
+
+                    if caller != "v90modem" or answerer != "v90modem":
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "x2-symm",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "x2-symm",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "x2-symm",
+                        ),
+                        "auto",
+                    )
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, "x2-symm",
+                        )
+                    )
+
+    def test_x2_symmetric_native_caller(self):
+        from v90modem import native_mode
+        from v90modem_caller import V90ModemCaller
+        from binmodem_caller import BinModemCaller
+
+        self.assertEqual(
+            native_mode("x2-symm"), "x2-symm",
+        )
+
+        caller = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="x2-symm",
+        )
+
+        self.assertEqual(caller.mode, "x2-symm")
+
+        with patch.dict(os.environ, {
+            "ME_MODE": "v92",
+            "ME_V90_ROLE": "analogue",
+            "ME_V92_PCM_UPSTREAM": "1",
+            "ME_X2_CONTROL_LAW": "alaw",
+        }):
+            env = caller_environment("x2-symm")
+
+            for key in (
+                "ME_MODE",
+                "ME_V90_ROLE",
+                "ME_V92_PCM_UPSTREAM",
+                "ME_X2_CONTROL_LAW",
+            ):
+                self.assertNotIn(key, env)
+
+        with self.assertRaises(ValueError):
+            BinModemCaller(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode="x2-symm",
+            )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},
