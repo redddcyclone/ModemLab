@@ -36,7 +36,7 @@ CALLER_BINARIES = {
 PAIR_MODES = {
     ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
     ("v90modem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm"),
-    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v91"),
+    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v91", "vfc", "pep"),
     ("v90modem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
     ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "hst",),
     ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "x2", "k56"),

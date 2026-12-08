@@ -1131,6 +1131,8 @@ class SoftwareTests(unittest.TestCase):
             ("hst", "AT+MS=HST"),
             ("v26ter", "AT+MS=V26T"),
             ("v26bis", "AT+MS=V26B"),
+            ("vfc", "AT+MS=VFC,0"),
+            ("pep", "AT+MS=PEP,0"),
             ("v34", "AT+MS=34,0"),
             ("v91", "AT+MS=91"),
         ):
@@ -2673,6 +2675,73 @@ class SoftwareTests(unittest.TestCase):
                 native_software_ec_policy("binmodem", mode),
                 "auto",
             )
+
+    def test_vfc_pep_software_matrix(self):
+        from dmodem import MODES
+
+        self.assertEqual(MODES["vfc"], "VFC,0")
+        self.assertEqual(MODES["pep"], "PEP,0")
+
+        backends = (
+            "dmodem", "v90modem",
+            "libv90modem", "binmodem",
+        )
+
+        for mode in ("vfc", "pep"):
+            for caller in backends:
+                for answerer in backends:
+                    with self.subTest(
+                        mode=mode,
+                        caller=caller,
+                        answerer=answerer,
+                    ):
+                        options = args(
+                            modem=caller,
+                            server=answerer,
+                            mode=mode,
+                        )
+
+                        if caller != "dmodem" or answerer != "dmodem":
+                            with self.assertRaises(ValueError):
+                                build_software_plan(
+                                    config(), options,
+                                )
+                            continue
+
+                        plan = build_software_plan(
+                            config(), options,
+                        )
+
+                        self.assertEqual(
+                            plan["client_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["server_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["error_control_policy"], "auto",
+                        )
+                        self.assertEqual(
+                            native_software_ec_policy(
+                                caller, mode,
+                            ),
+                            "auto",
+                        )
+                        self.assertFalse(
+                            requires_answerer_data_ready(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            v22_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            b212_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
 
     def test_invalid_options(self):
         for extra in (

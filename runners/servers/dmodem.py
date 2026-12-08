@@ -50,6 +50,8 @@ MODES = {
     "hst": "HST",
     "v26ter": "V26T",
     "v26bis": "V26B",
+    "vfc": "VFC,0",
+    "pep": "PEP,0",
     "x2": "X2",
     "k56": "56",
 }

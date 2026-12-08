@@ -1225,6 +1225,64 @@ interoperability are outside this validation.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.Fast Class and PEP
+
+The D-Modem self-pair supports native V.FC and
+the D-Modem implementation of Telebit's PEP
+over direct SIP/RTP.
+
+    ./lab run dmodem dmodem --mode vfc --size 16K
+    ./lab run dmodem dmodem --mode pep --size 16K
+
+Both profiles disable modulation automode through
+their native AT selections:
+
+- V.FC: AT+MS=VFC,0
+- PEP: AT+MS=PEP,0
+
+Native automatic error control remains enabled.
+
+| Mode | Payload bytes | Useful bit/s per direction |
+| --- | --- | --- |
+| V.FC | 4096 | 19052.00 |
+| V.FC | 16384 | 22755.78 |
+| PEP | 4096 | 4025.97 |
+| PEP | 16384 | 4410.41 |
+
+Both V.FC calls negotiated symmetric 26400 bit/s,
+V.42, FCS-32 and V.44 compression.
+
+Both PEP calls returned CONNECT FAST at both
+endpoints. Native teardown diagnostics reported
+8992/8992 bit/s. Internal datapump diagnostics
+reported directional line rates of 22622 bit/s,
+509 active carriers and adaptive duplex operation.
+
+The internal line rates are not simultaneous
+full-duplex user data rates.
+
+PEP established V.42 with FCS-32 and D-Modem's
+Zstandard compression extension.
+
+The PEP implementation follows documented Telebit
+physical-layer characteristics, but uses its own
+packet format, loading records and turn mechanisms
+where the original protocol remains unknown.
+
+This is D-Modem-to-D-Modem validation, not proven
+interoperability with original Telebit hardware.
+
+All four calls completed exact binary roundtrips
+with matching SHA-256, confirmed hangup and
+complete packet captures.
+
+All 111 regression tests passed. Three earlier
+modulation references also passed: V.34, V.26ter
+and V.33.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
