@@ -1557,6 +1557,59 @@ at 19200 bit/s, not all lower ZyX rates.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.cvm
+
+The D-Modem self-pair supports the experimental
+V.cvm protocol over direct G.711 SIP/RTP.
+
+    ./lab run dmodem dmodem --mode vcvm --size 1K
+    ./lab run dmodem dmodem --mode vcvm --size 4K
+
+Both endpoints select AT+MS=VCVM.
+
+Both calls negotiated the native N200 profile,
+with all sixteen tones, 8-DPSK and amplitude rings.
+
+The raw modulation rate was 4000 bit/s.
+After the 7/8 channel code, the native datapump
+reported 3500 bit/s in each direction.
+
+The native V.42 link established FCS-32 and
+the Zstandard compression extension.
+
+The V.cvm-specific preset dictionary 56434d01
+(3660 octets) was selected in both directions.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 1024 | 1329.89 |
+| 4096 | 2367.59 |
+
+Caller dial-to-CONNECT times were approximately
+30.48 seconds in both calls.
+
+Native diagnostics confirmed V.cvm negotiation
+and phase 4, without modulation fallback.
+
+Both calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+All 117 regression tests passed, together with
+ZyX, V.FC and V.34 reference calls.
+
+V.cvm is an experimental protocol proposed by
+the D-Modem author, not an approved ITU-T
+Recommendation.
+
+These results validate V.cvm over G.711.
+AMR, AMR-WB, EVS, actual mobile networks and
+parametric voice-codec modulation profiles
+remain outside this validation.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

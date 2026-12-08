@@ -149,6 +149,7 @@ class DModemCaller:
         "v32bis": "AT+MS=132,0",
         "v32terbo": "AT+MS=232",
         "zyx": "AT+MS=ZYX",
+        "vcvm": "AT+MS=VCVM",
         "hst": "AT+MS=HST",
         "v26ter": "AT+MS=V26T",
         "v26bis": "AT+MS=V26B",

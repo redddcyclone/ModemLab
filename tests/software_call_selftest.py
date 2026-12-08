@@ -1129,6 +1129,7 @@ class SoftwareTests(unittest.TestCase):
             ("v32bis", "AT+MS=132,0"),
             ("v32terbo", "AT+MS=232"),
             ("zyx", "AT+MS=ZYX"),
+            ("vcvm", "AT+MS=VCVM"),
             ("hst", "AT+MS=HST"),
             ("v26ter", "AT+MS=V26T"),
             ("v26bis", "AT+MS=V26B"),
@@ -3194,6 +3195,76 @@ class SoftwareTests(unittest.TestCase):
                     self.assertFalse(
                         b212_raw_profile(
                             caller, answerer, "zyx",
+                        )
+                    )
+
+    def test_vcvm_software_matrix(self):
+        from dmodem import MODES
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(MODES["vcvm"], "VCVM")
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["vcvm"],
+            "AT+MS=VCVM",
+        )
+
+        backends = (
+            "dmodem", "binmodem",
+            "v90modem", "libv90modem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="vcvm",
+                    )
+
+                    if caller != "dmodem" or answerer != "dmodem":
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "vcvm",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "vcvm",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"],
+                        "auto",
+                    )
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "vcvm",
+                        ),
+                        "auto",
+                    )
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, "vcvm",
+                        )
+                    )
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "vcvm",
+                        )
+                    )
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, "vcvm",
                         )
                     )
 
