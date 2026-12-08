@@ -34,17 +34,17 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34",),
-    ("v90modem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v91"),
-    ("v90modem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
     ("dmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34",),
     ("v90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34",),
-    ("v90modem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
+    ("v90modem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
     ("binmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
     ("libv90modem", "v90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
     ("libv90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
@@ -256,6 +256,23 @@ def make_direct_config(
     return path
 
 
+V22_RAW_PAIRS = frozenset({
+    ("v90modem", "v90modem"),
+    ("v90modem", "binmodem"),
+    ("dmodem", "v90modem"),
+    ("dmodem", "binmodem"),
+})
+
+
+def v22_raw_profile(caller, answerer, mode):
+    """Use native RAW on V.22 routes requiring it."""
+
+    return (
+        mode == "v22-1200"
+        and (caller, answerer) in V22_RAW_PAIRS
+    )
+
+
 def native_software_ec_policy(backend, mode):
     """Native adapter policy under automatic software EC.
 
@@ -271,7 +288,10 @@ def native_software_ec_policy(backend, mode):
 
 
 def requires_answerer_data_ready(caller, answerer, mode):
-    """Coordinate local DATA readiness for V.21 routes."""
+    """Coordinate local DATA readiness when required."""
+
+    if v22_raw_profile(caller, answerer, mode):
+        return True
 
     return (
         mode == "v21"
@@ -488,6 +508,16 @@ def supervise_software(config, plan, directory, child_factory):
             answerer_name, plan["server_mode"],
         )
 
+        pair_raw = v22_raw_profile(
+            caller_name,
+            answerer_name,
+            plan["client_mode"],
+        )
+
+        if pair_raw:
+            caller_policy = "raw"
+            answerer_policy = "raw"
+
         result["adapter_error_control_requests"] = {
             "caller": caller_policy,
             "answerer": answerer_policy,
@@ -504,6 +534,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if answerer_name == "binmodem":
             command.append("--echo")
+
+            if pair_raw:
+                command.append("--peer-raw")
 
             seconds_index = command.index("--seconds") + 1
 
@@ -599,7 +632,12 @@ def supervise_software(config, plan, directory, child_factory):
 
         originator.initialize()
 
-        if caller_policy == "raw":
+        if pair_raw:
+            result["caller_native_ec"] = (
+                originator.configure_native_raw()
+            )
+
+        elif caller_policy == "raw":
             result["caller_native_ec"] = (
                 originator.configure_v21_raw()
             )
@@ -629,8 +667,8 @@ def supervise_software(config, plan, directory, child_factory):
             connected_at - dial_started, 6
         )
 
-        # V.21 local CONNECT does not necessarily
-        # establish that the remote DTE is ready.
+        # Local CONNECT does not necessarily establish
+        # that the remote DTE is ready.
         # Coordinate the validated local adapters
         # without consuming DATA or adding fixed delays.
         if requires_answerer_data_ready(

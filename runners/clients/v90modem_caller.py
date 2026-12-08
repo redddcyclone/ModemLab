@@ -56,7 +56,8 @@ class V90ModemCaller:
         self.answerer_port = answerer_port
 
         if mode not in (
-            "v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92",
+            "v21", "v22bis", "v22-1200",
+            "v32", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
@@ -166,6 +167,11 @@ class V90ModemCaller:
             raise ValueError(
                 "V.21 RAW profile requires V.21 mode"
             )
+
+        return self.configure_native_raw()
+
+    def configure_native_raw(self):
+        """Configure native RAW and verify AT readback."""
 
         self.native_ec = policy_fields("raw")
 

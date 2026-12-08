@@ -457,6 +457,62 @@ and packet captures were preserved.
 All four upstream repositories remained unmodified
 at their pinned revisions.
 
+### V.22 at 1200 bit/s
+
+The canonical mode v22-1200 selects the V.22 family
+at 1200 bit/s in both directions.
+
+    ./lab run v90modem binmodem --mode v22-1200 --size 512
+    ./lab run dmodem dmodem --mode v22-1200 --size 512
+
+All nine selectable direct software routes passed.
+
+| Originator / Answerer | v90modem | D-Modem | BinModem |
+| --- | --- | --- | --- |
+| v90modem | RAW | AUTO | RAW |
+| D-Modem | RAW | AUTO | RAW |
+| BinModem | AUTO | AUTO | AUTO |
+
+The v90modem adapter uses its native v22-1200 mode.
+D-Modem uses AT+MS=V22,0,1200,1200.
+BinModem uses AT+MS=V22B,0,1200,1200, with exact
+native selection readback.
+
+BinModem reports its V.22bis datapump family even
+when operating at 1200 bit/s. The negotiated rate
+and native datapump evidence are verified independently.
+
+The public libv90modem API does not currently expose
+an exclusive V.22 1200 selection. It is therefore
+excluded from this explicit-rate software matrix.
+
+Under automatic software policy, the four RAW
+routes in the table use explicit native RAW on both
+endpoints and wait for positive answerer DATA readiness.
+The other five routes retain automatic native EC.
+
+These profiles do not change the public software
+error-control policy or other modulation profiles.
+
+Final unprivileged validation passed 80 regressions,
+all nine routes with 512-byte payloads, two additional
+self-pair calls with 256 and 1024 bytes, and four
+reference calls. All fifteen calls preserved complete
+answerer archives and packet captures.
+
+An earlier self-pair observation contained three
+surplus answerer bytes after a verified payload.
+It did not recur in the three traced final self-pair
+calls. Its origin remains unconfirmed.
+
+No byte filtering, tolerance or native process failure
+suppression is used. An earlier intermittent V.34
+answerer SIGSEGV also did not recur in the two final
+V.34 reference calls.
+
+All four upstream repositories remain pinned and
+unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

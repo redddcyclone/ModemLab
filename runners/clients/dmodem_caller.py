@@ -13,6 +13,11 @@ from pathlib import Path
 
 import serial
 
+from error_control import (
+    configure_at, policy_fields,
+    observe_lines, require_match,
+)
+
 sys.path.insert(
     0,
     str(Path(__file__).resolve().parents[1] / "servers"),
@@ -26,7 +31,10 @@ from dmodem import (
 )
 
 
-def read_reply(port, transcript, timeout, connect=False):
+def read_reply(
+    port, transcript, timeout,
+    connect=False, lines=None,
+):
     deadline = time.monotonic() + timeout
     buffer = bytearray()
 
@@ -54,6 +62,9 @@ def read_reply(port, transcript, timeout, connect=False):
         transcript.write(line + "\n")
         transcript.flush()
 
+        if lines is not None:
+            lines.append(line)
+
         if connect and line.startswith("CONNECT"):
             return line
 
@@ -76,7 +87,10 @@ def read_reply(port, transcript, timeout, connect=False):
     raise RuntimeError("AT response timeout")
 
 
-def at(port, command, transcript, timeout=5, connect=False):
+def at(
+    port, command, transcript,
+    timeout=5, connect=False, lines=None,
+):
     print(f"> {command}", flush=True)
 
     transcript.write(f"> {command}\n")
@@ -85,7 +99,8 @@ def at(port, command, transcript, timeout=5, connect=False):
     port.write(command.encode("ascii") + b"\r")
 
     return read_reply(
-        port, transcript, timeout, connect
+        port, transcript, timeout, connect,
+        lines=lines,
     )
 
 
@@ -126,6 +141,7 @@ class DModemCaller:
     MODULATION_COMMANDS = {
         "v21": "AT+MS=V21,0",
         "v22bis": "AT+MS=V22B,0",
+        "v22-1200": "AT+MS=V22,0,1200,1200",
         "v32": "AT+MS=32,0",
         "v32bis": "AT+MS=132,0",
         "v32terbo": "AT+MS=232",
@@ -157,6 +173,7 @@ class DModemCaller:
         self.device = None
         self.log = None
         self.transcript = None
+        self.native_ec = None
 
     def start(self):
         name, device = allocate_device()
@@ -284,20 +301,62 @@ class DModemCaller:
                 self.transcript,
             )
 
+    def configure_native_raw(self):
+        """Configure native RAW and verify AT readback."""
+
+        self.native_ec = policy_fields("raw")
+
+        def command(text):
+            lines = []
+
+            at(
+                self.port,
+                text,
+                self.transcript,
+                lines=lines,
+            )
+
+            return lines
+
+        configure_at(
+            command,
+            "raw",
+            self.native_ec,
+        )
+
+        return self.native_ec
+
     def dial(self, uri):
-        return at(
+        lines = []
+
+        connect = at(
             self.port,
             "ATD" + uri,
             self.transcript,
             timeout=self.handshake + 5,
             connect=True,
+            lines=lines,
         )
+
+        if self.native_ec is not None:
+            observe_lines(
+                self.native_ec, lines,
+            )
+
+            require_match(self.native_ec)
+
+        return connect
 
     def hangup(self):
         hangup(self.port, self.transcript)
         self.port = None
 
     def close(self, result):
+        if self.native_ec is not None:
+            result["caller_native_ec"] = dict(
+                self.native_ec
+            )
+
         if self.port is not None:
             try:
                 self.port.close()

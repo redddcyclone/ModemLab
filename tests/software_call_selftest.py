@@ -21,6 +21,7 @@ from software_call import (
     finish_software_answerer,
     wait_answerer_data,
     native_software_ec_policy,
+    v22_raw_profile,
     requires_answerer_data_ready,
 )
 from v90modem_caller import caller_environment
@@ -658,7 +659,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
+        for mode in ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -672,6 +673,7 @@ class SoftwareTests(unittest.TestCase):
 
             expected = {
                 "v22bis": "V22B",
+                "v22-1200": "V22B,0,1200,1200",
                 "v32bis": "V32B",
                 "v32terbo": "V32T",
             }.get(mode, mode.upper())
@@ -1105,6 +1107,9 @@ class SoftwareTests(unittest.TestCase):
 
         self.assertEqual(MODES["v21"], "V21")
         self.assertEqual(MODES["v22bis"], "V22B")
+        self.assertEqual(
+            MODES["v22-1200"], "V22,0,1200,1200",
+        )
         self.assertEqual(MODES["v32"], "32")
         self.assertEqual(MODES["v91"], "91")
         self.assertEqual(MODES["v32terbo"], "232")
@@ -1112,6 +1117,7 @@ class SoftwareTests(unittest.TestCase):
         for mode, expected in (
             ("v21", "AT+MS=V21,0"),
             ("v22bis", "AT+MS=V22B,0"),
+            ("v22-1200", "AT+MS=V22,0,1200,1200"),
             ("v32", "AT+MS=32,0"),
             ("v32bis", "AT+MS=132,0"),
             ("v32terbo", "AT+MS=232"),
@@ -1391,6 +1397,147 @@ class SoftwareTests(unittest.TestCase):
             mode="v21",
         )
         self.assertEqual(caller.native_mode, "V21")
+
+    def test_v22_1200_software_matrix(self):
+        supported = {
+            "v90modem", "dmodem", "binmodem",
+        }
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v22-1200",
+                    )
+
+                    if not {caller, answerer} <= supported:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "v22-1200",
+                    )
+
+                    self.assertEqual(
+                        plan["server_mode"], "v22-1200",
+                    )
+
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_v22_1200_native_modes(self):
+        from v90modem import native_mode, MODES
+        from v90modem_caller import V90ModemCaller
+        from binmodem_caller import BinModemCaller
+
+        self.assertIn("v22-1200", MODES)
+
+        self.assertEqual(
+            native_mode("v22-1200"), "v22-1200",
+        )
+
+        self.assertEqual(native_mode("v22bis"), "v22")
+        self.assertEqual(native_mode("v22"), "v22")
+
+        caller = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="v22-1200",
+        )
+
+        self.assertEqual(caller.mode, "v22-1200")
+
+        caller = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="v22-1200",
+        )
+
+        self.assertEqual(
+            caller.native_mode,
+            "V22B,0,1200,1200",
+        )
+
+        self.assertTrue(
+            requires_answerer_data_ready(
+                "v90modem", "binmodem", "v22-1200",
+            )
+        )
+
+        self.assertFalse(
+            requires_answerer_data_ready(
+                "binmodem", "v90modem", "v22-1200",
+            )
+        )
+
+        self.assertEqual(
+            native_software_ec_policy(
+                "v90modem", "v22-1200",
+            ),
+            "auto",
+        )
+
+    def test_v22_raw_profile_scope(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        expected = {
+            ("v90modem", "v90modem"),
+            ("v90modem", "binmodem"),
+            ("dmodem", "v90modem"),
+            ("dmodem", "binmodem"),
+        }
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller, answerer=answerer,
+                ):
+                    self.assertEqual(
+                        v22_raw_profile(
+                            caller, answerer,
+                            "v22-1200",
+                        ),
+                        (caller, answerer) in expected,
+                    )
+
+                    self.assertEqual(
+                        requires_answerer_data_ready(
+                            caller, answerer, "v22-1200",
+                        ),
+                        (caller, answerer) in expected,
+                    )
+
+                    for mode in (
+                        "v21", "v22bis", "v32bis",
+                        "v34", "v90", "v92",
+                    ):
+                        self.assertFalse(
+                            v22_raw_profile(
+                                caller, answerer,
+                                mode,
+                            )
+                        )
 
     def test_invalid_options(self):
         for extra in (

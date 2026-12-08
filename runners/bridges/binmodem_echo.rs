@@ -20,7 +20,8 @@ const MAX_QUEUE: usize = 1024 * 1024;
 
 const MODES: &[&str] = &[
     "V90", "V92", "X2", "K56", "V34",
-    "V32", "V32B", "V32T", "V22B", "V21", "HST",
+    "V32", "V32B", "V32T", "V22B",
+    "V22B,0,1200,1200", "V21", "HST",
 ];
 
 #[derive(Default)]
@@ -239,6 +240,20 @@ fn configure(
         }
 
         eprintln!("MODEMLAB_V22BIS_CEILING 2400");
+    }
+
+    if mode == "V22B,0,1200,1200" {
+        let response = command(modem, "AT+MS?")?;
+
+        if !response.lines().any(
+            |line| line.trim() == "+MS: V22B,0,1200,1200"
+        ) {
+            return Err(format!(
+                "Unexpected V.22 1200 selection: {response:?}"
+            ));
+        }
+
+        eprintln!("MODEMLAB_V22_1200_SELECTION 1");
     }
 
     let expected = match (policy, answerer) {
