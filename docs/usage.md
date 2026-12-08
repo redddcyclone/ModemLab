@@ -2076,6 +2076,44 @@ profiles remain unchanged.
 All four upstream repositories remain pinned
 and unmodified.
 
+### LAPM compression profiles
+
+Four D-Modem self-pair calls independently validated
+the following compression configurations over V.34
+at 33600 bit/s with required LAPM and FCS-32.
+
+| Compression | +DS direction | +DS44 direction | +DSZ enabled | Useful bit/s per direction |
+| --- | --- | --- | --- | --- |
+| None | 0 | 0 | 0 | 28497.99 |
+| V.42bis | 3 | 0 | 0 | 28374.28 |
+| V.44 | 0 | 3 | 0 | 28371.00 |
+| Zstandard | 3 | 3 | 1 | 26971.92 |
+
+Each call transferred 16384 pseudo-random bytes
+in each direction with seed 2026 and a 4096-byte
+transfer window.
+
+Both endpoints verified the AT settings and
+negotiated the requested compression algorithm.
+All compressed profiles negotiated both directions.
+
+All four calls completed exact SHA-256-verified
+roundtrips, confirmed teardown and complete
+packet captures without kernel drops.
+
+All 123 existing regressions passed, together
+with 16 compression-specific configuration tests.
+
+The temporary configuration hook was restored.
+Compression selection is not exposed as a
+permanent CLI option by this experiment.
+
+These results validate negotiation and binary
+integrity, not compression ratios or performance
+on compressible application data.
+
+No upstream modifications were made.
+
 ## Benchmark parameters
 
 | Option | Meaning |
