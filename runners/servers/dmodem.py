@@ -53,6 +53,9 @@ MODES = {
     "vfc": "VFC,0",
     "pep": "PEP,0",
     "v29-fastpos": "V29FP,0,4800,9600",
+    "v22-fast": "V22,0,1200,1200",
+    "v22bis-fast": "V22B,0",
+    "b212-fast": "B212,0",
     "x2": "X2",
     "k56": "56",
 }
@@ -694,6 +697,35 @@ def run(args):
                 ):
                     at_command(
                         port, command, transcript
+                    )
+
+                if args.mode in (
+                    "v22-fast", "v22bis-fast", "b212-fast",
+                ):
+                    at_command(
+                        port, "ATS49=1", transcript,
+                    )
+
+                    lines = at_command(
+                        port, "ATS49?", transcript,
+                    )
+
+                    values = [
+                        int(line.strip())
+                        for line in lines
+                        if line.strip().isdigit()
+                    ]
+
+                    if values != [1]:
+                        raise RuntimeError(
+                            "FastConnect S49 readback mismatch"
+                        )
+
+                    result["fast_connect_s49"] = 1
+
+                    print(
+                        "[PASS] FastConnect S49=1 verified",
+                        flush=True,
                     )
 
                 configure_at(

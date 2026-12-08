@@ -154,6 +154,9 @@ class DModemCaller:
         "vfc": "AT+MS=VFC,0",
         "pep": "AT+MS=PEP,0",
         "v29-fastpos": "AT+MS=V29FP,0,4800,9600",
+        "v22-fast": "AT+MS=V22,0,1200,1200",
+        "v22bis-fast": "AT+MS=V22B,0",
+        "b212-fast": "AT+MS=B212,0",
         "v34": "AT+MS=34,0",
         "v91": "AT+MS=91",
     }
@@ -308,6 +311,38 @@ class DModemCaller:
                 self.port,
                 command,
                 self.transcript,
+            )
+
+        if self.mode in (
+            "v22-fast", "v22bis-fast", "b212-fast",
+        ):
+            at(
+                self.port, "ATS49=1",
+                self.transcript,
+            )
+
+            lines = []
+
+            at(
+                self.port, "ATS49?",
+                self.transcript,
+                lines=lines,
+            )
+
+            values = [
+                int(line.strip())
+                for line in lines
+                if line.strip().isdigit()
+            ]
+
+            if values != [1]:
+                raise RuntimeError(
+                    "FastConnect S49 readback mismatch"
+                )
+
+            print(
+                "[PASS] FastConnect S49=1 verified",
+                flush=True,
             )
 
     def configure_native_raw(self):

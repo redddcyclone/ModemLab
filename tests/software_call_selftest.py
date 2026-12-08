@@ -3001,6 +3001,131 @@ class SoftwareTests(unittest.TestCase):
             "auto",
         )
 
+    def test_fastconnect_profiles(self):
+        from dmodem import MODES
+        from dmodem_caller import DModemCaller
+
+        profiles = {
+            "v22-fast": "V22,0,1200,1200",
+            "v22bis-fast": "V22B,0",
+            "b212-fast": "B212,0",
+        }
+
+        backends = (
+            "dmodem", "binmodem",
+            "v90modem", "libv90modem",
+        )
+
+        for mode, selection in profiles.items():
+            self.assertEqual(MODES[mode], selection)
+            self.assertEqual(
+                DModemCaller.MODULATION_COMMANDS[mode],
+                "AT+MS=" + selection,
+            )
+
+            native = DModemCaller(
+                ROOT / "unused", ROOT, 15060, 90,
+                mode=mode,
+            )
+
+            def at_ok(*args, **kwargs):
+                if args[1] == "ATS49?":
+                    kwargs["lines"].extend(["001", "OK"])
+
+            with patch(
+                "dmodem_caller.at",
+                side_effect=at_ok,
+            ) as command:
+                native.initialize()
+
+            commands = [
+                call.args[1]
+                for call in command.call_args_list
+            ]
+
+            self.assertEqual(
+                commands,
+                [
+                    "AT", "ATE0Q0V1", "ATX3",
+                    "AT+MS=" + selection,
+                    "AT+MS?", "ATS0=0", "ATS7=90",
+                    "ATS49=1", "ATS49?",
+                ],
+            )
+
+            def at_bad(*args, **kwargs):
+                if args[1] == "ATS49?":
+                    kwargs["lines"].extend(["000", "OK"])
+
+            with patch(
+                "dmodem_caller.at",
+                side_effect=at_bad,
+            ):
+                with self.assertRaises(RuntimeError):
+                    native.initialize()
+
+            for caller in backends:
+                for answerer in backends:
+                    with self.subTest(
+                        mode=mode,
+                        caller=caller,
+                        answerer=answerer,
+                    ):
+                        options = args(
+                            modem=caller,
+                            server=answerer,
+                            mode=mode,
+                        )
+
+                        if caller != "dmodem" or answerer != "dmodem":
+                            with self.assertRaises(ValueError):
+                                build_software_plan(
+                                    config(), options,
+                                )
+                            continue
+
+                        plan = build_software_plan(
+                            config(), options,
+                        )
+
+                        self.assertEqual(
+                            plan["client_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["server_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["error_control_policy"],
+                            "auto",
+                        )
+                        self.assertEqual(
+                            native_software_ec_policy(
+                                caller, mode,
+                            ),
+                            "raw",
+                        )
+                        self.assertTrue(
+                            requires_answerer_data_ready(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            v22_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            b212_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
+
+        for mode in ("v22-1200", "v22bis", "b212"):
+            self.assertEqual(
+                native_software_ec_policy("dmodem", mode),
+                "auto",
+            )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

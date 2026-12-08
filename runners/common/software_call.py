@@ -36,7 +36,7 @@ CALLER_BINARIES = {
 PAIR_MODES = {
     ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
     ("v90modem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm"),
-    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v91", "vfc", "pep", "v29-fastpos"),
+    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v91", "vfc", "pep", "v29-fastpos", "v22-fast", "v22bis-fast", "b212-fast"),
     ("v90modem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
     ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "hst",),
     ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "x2", "k56"),
@@ -299,7 +299,10 @@ def native_software_ec_policy(backend, mode):
     public software error-control policy.
     """
 
-    if backend == "dmodem" and mode == "v29-fastpos":
+    if backend == "dmodem" and mode in (
+        "v29-fastpos",
+        "v22-fast", "v22bis-fast", "b212-fast",
+    ):
         return "raw"
 
     if backend == "v90modem" and mode in (
@@ -318,6 +321,7 @@ def requires_answerer_data_ready(caller, answerer, mode):
         "v26", "v26-altb", "v33",
         "varc", "varc-qam", "varc-pcm",
         "v29-fastpos",
+        "v22-fast", "v22bis-fast", "b212-fast",
     ):
         return True
 
@@ -676,7 +680,10 @@ def supervise_software(config, plan, directory, child_factory):
             )
 
         elif caller_policy == "raw":
-            if plan["client_mode"] in ("b103", "v23c", "v29-fastpos"):
+            if plan["client_mode"] in (
+                "b103", "v23c", "v29-fastpos",
+                "v22-fast", "v22bis-fast", "b212-fast",
+            ):
                 result["caller_native_ec"] = (
                     originator.configure_native_raw()
                 )

@@ -1449,6 +1449,70 @@ PEP and V.ARC/PCM references also passed.
 All four upstream repositories remain pinned
 and unmodified.
 
+### FastConnect profiles
+
+The D-Modem self-pair supports three asynchronous
+FastConnect profiles.
+
+    ./lab run dmodem dmodem --mode v22-fast --size 1K --window 1024
+    ./lab run dmodem dmodem --mode v22bis-fast --size 1K --window 1024
+    ./lab run dmodem dmodem --mode b212-fast --size 1K --window 1024
+
+Both endpoints select the corresponding carrier
+and enable S49=1 with verified register readback.
+
+S49=3, which uses HDLC flags during the handshake,
+is not exposed by these asynchronous profiles.
+
+The public error-control policy remains auto.
+Both adapters explicitly select native RAW,
+verify +ES=1,0,1 and observe +ER: NONE.
+
+Positive answerer DATA readiness is required.
+
+| Profile | Payload bytes | Useful bit/s per direction |
+| --- | --- | --- |
+| V.22 FastConnect | 128 | 754.55 |
+| V.22 FastConnect | 1024 | 928.87 |
+| V.22bis FastConnect | 128 | 1249.76 |
+| V.22bis FastConnect | 1024 | 1796.55 |
+| Bell 212A FastConnect | 128 | 755.85 |
+| Bell 212A FastConnect | 1024 | 928.87 |
+
+Measured caller dial-to-CONNECT times for
+the 1024-byte calls:
+
+| Carrier | Conventional seconds | FastConnect seconds |
+| --- | --- | --- |
+| V.22 | 10.740664 | 3.140981 |
+| V.22bis | 9.320840 | 3.720954 |
+| Bell 212A | 6.800604 | 3.141003 |
+
+The conventional references retain automatic
+native error control. These comparisons include
+the difference in error-control negotiation,
+not only the shortened carrier handshake.
+
+Native datapump logs confirmed fast connect
+without flags at both endpoints in all six calls.
+
+The actual carriers were V.22 at 1200 bit/s,
+V.22bis at 2400 bit/s and Bell 212A at 1200 bit/s.
+
+All six calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+All 115 regression tests passed, along with
+three conventional references and one FastPOS
+reference.
+
+This validates the D-Modem software self-pair,
+not interoperability with physical POS terminals.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
