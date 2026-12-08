@@ -15,6 +15,9 @@ import time
 from pathlib import Path
 
 from configuration import ROOT
+from error_control import (
+    policy_fields, observe, require_match,
+)
 from socket_dte import SocketDTE
 
 from libv90modem import (
@@ -41,13 +44,15 @@ class LibV90Caller:
         self.data_timeout = data_timeout
 
         if mode not in (
-            "v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92",
+            "v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(
                 f"Unsupported libv90modem caller mode: {mode}"
             )
 
         self.mode = mode
+        self.ec_policy = "auto"
+        self.native_ec = None
 
         self.port = None
         self.native_socket = None
@@ -116,6 +121,16 @@ class LibV90Caller:
     def initialize(self):
         pass
 
+    def configure_native_raw(self):
+        if self.mode != "b212":
+            raise ValueError(
+                "Native RAW originator profile requires Bell 212A"
+            )
+
+        self.ec_policy = "raw"
+        self.native_ec = policy_fields("raw")
+        return self.native_ec
+
     def dial(self, uri):
         match = re.fullmatch(
             r"sip:[a-zA-Z0-9_-]+@127\.0\.0\.1:(\d+)",
@@ -163,6 +178,31 @@ class LibV90Caller:
                     connect
                     and "MODEMLAB_DTE_READY" in text.splitlines()
                 ):
+                    if self.native_ec is not None:
+                        markers = (
+                            "MODEMLAB_EC_POLICY raw",
+                            "MODEMLAB_B212_RAW_TRANSPORT 1",
+                            "MODEMLAB_EC_PROTOCOL raw",
+                        )
+
+                        evidence = [
+                            line for line in markers
+                            if line in text.splitlines()
+                        ]
+
+                        self.native_ec[
+                            "error_control_applied"
+                        ] = len(evidence) == len(markers)
+
+                        observe(
+                            self.native_ec,
+                            "raw" if len(evidence) == len(markers)
+                            else "unknown",
+                            evidence,
+                        )
+
+                        require_match(self.native_ec)
+
                     value = "CONNECT " + connect.group(1)
                     print(value, flush=True)
                     return value
@@ -369,7 +409,7 @@ class LibV90Caller:
 
                 command = [
                     str(self.bridge),
-                    self.mode, "auto",
+                    self.mode, self.ec_policy,
                     "--originate", str(fd),
                 ]
 

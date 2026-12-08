@@ -21,7 +21,7 @@ const MAX_QUEUE: usize = 1024 * 1024;
 const MODES: &[&str] = &[
     "V90", "V92", "X2", "K56", "V34",
     "V32", "V32B", "V32T", "V22B",
-    "V22B,0,1200,1200", "V21", "B103", "HST",
+    "V22B,0,1200,1200", "V21", "B103", "B212", "HST",
 ];
 
 #[derive(Default)]

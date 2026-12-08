@@ -34,22 +34,22 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
-    ("v90modem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
-    ("v90modem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34",),
-    ("v90modem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
-    ("v90modem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "v90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "dmodem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "binmodem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34",),
+    ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
+    ("v90modem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -273,6 +273,24 @@ def v22_raw_profile(caller, answerer, mode):
     )
 
 
+B212_RAW_PAIRS = frozenset({
+    ("v90modem", "v90modem"),
+    ("dmodem", "v90modem"),
+    ("dmodem", "binmodem"),
+    ("libv90modem", "v90modem"),
+    ("binmodem", "v90modem"),
+})
+
+
+def b212_raw_profile(caller, answerer, mode):
+    """Use native RAW on validated Bell 212A routes."""
+
+    return (
+        mode == "b212"
+        and (caller, answerer) in B212_RAW_PAIRS
+    )
+
+
 def native_software_ec_policy(backend, mode):
     """Native adapter policy under automatic software EC.
 
@@ -295,7 +313,10 @@ def requires_answerer_data_ready(caller, answerer, mode):
     if mode == "b103":
         return True
 
-    if v22_raw_profile(caller, answerer, mode):
+    if (
+        v22_raw_profile(caller, answerer, mode)
+        or b212_raw_profile(caller, answerer, mode)
+    ):
         return True
 
     return (
@@ -513,7 +534,11 @@ def supervise_software(config, plan, directory, child_factory):
             answerer_name, plan["server_mode"],
         )
 
-        pair_raw = v22_raw_profile(
+        pair_raw = b212_raw_profile(
+            caller_name,
+            answerer_name,
+            plan["client_mode"],
+        ) or v22_raw_profile(
             caller_name,
             answerer_name,
             plan["client_mode"],

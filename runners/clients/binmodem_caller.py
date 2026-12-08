@@ -16,6 +16,9 @@ from pathlib import Path
 from dmodem import stop_process
 from binmodem import MODES as NATIVE_MODES
 from socket_dte import SocketDTE
+from error_control import (
+    policy_fields, observe, require_match,
+)
 
 
 class BinModemCaller:
@@ -37,7 +40,7 @@ class BinModemCaller:
         self.data_timeout = data_timeout
 
         if mode not in (
-            "v21", "b103", "v22bis", "v22-1200",
+            "v21", "b103", "b212", "v22bis", "v22-1200",
             "v32", "v32bis", "v32terbo", "v34", "v90", "v92",
         ):
             raise ValueError(
@@ -45,6 +48,8 @@ class BinModemCaller:
             )
 
         self.mode = mode
+        self.ec_policy = "auto"
+        self.native_ec = None
         self.native_mode = NATIVE_MODES[mode]
 
         self.process = None
@@ -77,6 +82,16 @@ class BinModemCaller:
         # Initialization occurs in the native adapter:
         # E0, Q1, S2=255 and explicit modulation selection.
         pass
+
+    def configure_native_raw(self):
+        if self.mode != "b212":
+            raise ValueError(
+                "Native RAW originator profile requires Bell 212A"
+            )
+
+        self.ec_policy = "raw"
+        self.native_ec = policy_fields("raw")
+        return self.native_ec
 
     def accept(self, listener):
         deadline = time.monotonic() + 10
@@ -159,7 +174,7 @@ class BinModemCaller:
             cwd=self.directory,
             env=dict(
                 os.environ,
-                MODEMLAB_BINMODEM_EC="auto",
+                MODEMLAB_BINMODEM_EC=self.ec_policy,
             ),
             stdin=subprocess.DEVNULL,
             stdout=self.log,
@@ -193,6 +208,41 @@ class BinModemCaller:
 
             if match:
                 connect = match.group(1)
+
+                if self.native_ec is not None:
+                    method = "MODEMLAB_EC_METHOD raw-originator-n0"
+
+                    protocol = re.search(
+                        r"^\[\s*[0-9.]+\] error control: ([^;\r\n]+)",
+                        text, re.MULTILINE,
+                    )
+
+                    # CONNECT and the native protocol report
+                    # are separate log records.
+                    if protocol is None:
+                        time.sleep(0.05)
+                        continue
+
+                    applied = (
+                        method in text.splitlines()
+                        and "+ES: 1,0,1" in text
+                    )
+
+                    self.native_ec[
+                        "error_control_applied"
+                    ] = applied
+
+                    observe(
+                        self.native_ec,
+                        "raw" if protocol.group(1).strip() == "off"
+                        else "unknown",
+                        [
+                            method,
+                            protocol.group(0),
+                        ],
+                    )
+
+                    require_match(self.native_ec)
 
                 print(connect, flush=True)
                 return connect

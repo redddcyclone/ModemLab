@@ -560,6 +560,68 @@ observation also recurred during Bell 103 development.
 Its origin remains unconfirmed and strict byte
 verification remains unchanged.
 
+### Bell 212A interoperability
+
+The canonical b212 mode selects Bell 212A at
+1200 bit/s in both directions.
+
+    ./lab run libv90modem v90modem --mode b212 --size 2K
+    ./lab run dmodem binmodem --mode b212 --size 512
+
+Thirteen of the sixteen selectable software routes
+completed verified binary transfers and clean teardown.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | RAW | AUTO | V.22 rejected | AUTO |
+| D-Modem | RAW | AUTO | V.22 rejected | RAW |
+| libv90modem | RAW | AUTO | AUTO | AUTO |
+| BinModem | RAW | AUTO | V.22 rejected | AUTO |
+
+Under automatic software EC policy, the five RAW
+routes use verified native RAW on both endpoints and
+positive answerer DATA readiness. Other Bell 212A
+routes retain their automatic EC behavior.
+
+D-Modem selects AT+MS=B212,0. Its native logs identify
+datapump 212 while using the shared V22 datapump name.
+The v90modem adapter uses its native b212 mode and
+BinModem selects B212.
+
+The libv90modem caller offers V90M_MOD_BELL212A.
+Its answerer requires V90M_MOD_V22 together with
+V90M_MOD_BELL212A to reach legacy negotiation.
+
+The adapter rejects any negotiated modulation other
+than Bell 212A at 1200 bit/s. Three originators
+reproducibly negotiate V.22 with that answerer and
+are rejected before application DATA is exposed.
+These calls remain unsuccessful.
+
+The libv90modem RAW originator uses the public
+asynchronous transport. The BinModem RAW originator
+uses the existing native N0 profile, verified AT
+readback and negotiated-protocol evidence.
+
+Final validation on WSL2 passed 91 regression tests,
+three earlier-modulation reference calls and two
+additional 2048-byte RAW transfers.
+
+The initial final matrix recorded one intermittent
+v90modem originator SIGSEGV after a complete verified
+payload and one capture with two kernel drops.
+Both observations remain failures of their respective
+strict checks.
+
+A targeted recheck on exactly the same source passed
+three additional calls per affected route, all six
+with exact byte counts, matching SHA-256, clean native
+teardown and complete captures without kernel drops.
+
+No native failures, unexpected carriers or surplus
+application bytes are suppressed. All four upstream
+repositories remain pinned and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

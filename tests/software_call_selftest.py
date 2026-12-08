@@ -22,6 +22,7 @@ from software_call import (
     wait_answerer_data,
     native_software_ec_policy,
     v22_raw_profile,
+    b212_raw_profile,
     requires_answerer_data_ready,
 )
 from v90modem_caller import caller_environment
@@ -659,7 +660,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
+        for mode in ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -1107,6 +1108,7 @@ class SoftwareTests(unittest.TestCase):
 
         self.assertEqual(MODES["v21"], "V21")
         self.assertEqual(MODES["b103"], "B103,0")
+        self.assertEqual(MODES["b212"], "B212,0")
         self.assertEqual(MODES["v22bis"], "V22B")
         self.assertEqual(
             MODES["v22-1200"], "V22,0,1200,1200",
@@ -1118,6 +1120,7 @@ class SoftwareTests(unittest.TestCase):
         for mode, expected in (
             ("v21", "AT+MS=V21,0"),
             ("b103", "AT+MS=B103,0"),
+            ("b212", "AT+MS=B212,0"),
             ("v22bis", "AT+MS=V22B,0"),
             ("v22-1200", "AT+MS=V22,0,1200,1200"),
             ("v32", "AT+MS=32,0"),
@@ -1630,6 +1633,172 @@ class SoftwareTests(unittest.TestCase):
                 ),
                 "raw" if backend == "v90modem" else "auto",
             )
+
+    def test_b212_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller, answerer=answerer,
+                ):
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem=caller,
+                            server=answerer,
+                            mode="b212",
+                        ),
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "b212",
+                    )
+
+                    self.assertEqual(
+                        plan["server_mode"], "b212",
+                    )
+
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+                    self.assertEqual(
+                        requires_answerer_data_ready(
+                            caller, answerer, "b212",
+                        ),
+                        b212_raw_profile(
+                            caller, answerer, "b212",
+                        ),
+                    )
+
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "b212",
+                        ),
+                        "auto",
+                    )
+
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "b212",
+                        )
+                    )
+
+    def test_b212_native_modes(self):
+        from v90modem import native_mode
+        from v90modem_caller import V90ModemCaller
+        from libv90modem_caller import LibV90Caller
+        from binmodem_caller import BinModemCaller
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(native_mode("b212"), "b212")
+
+        v90 = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="b212",
+        )
+
+        lib = LibV90Caller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="b212",
+        )
+
+        native = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="b212",
+        )
+
+        self.assertEqual(v90.mode, "b212")
+        self.assertEqual(lib.mode, "b212")
+        self.assertEqual(native.native_mode, "B212")
+
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["b212"],
+            "AT+MS=B212,0",
+        )
+
+    def test_b212_raw_profile_scope(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        expected = {
+            ("v90modem", "v90modem"),
+            ("dmodem", "v90modem"),
+            ("dmodem", "binmodem"),
+            ("libv90modem", "v90modem"),
+            ("binmodem", "v90modem"),
+        }
+
+        for caller in backends:
+            for answerer in backends:
+                self.assertEqual(
+                    b212_raw_profile(
+                        caller, answerer, "b212",
+                    ),
+                    (caller, answerer) in expected,
+                )
+
+                self.assertEqual(
+                    requires_answerer_data_ready(
+                        caller, answerer, "b212",
+                    ),
+                    (caller, answerer) in expected,
+                )
+
+                for mode in (
+                    "v21", "b103", "v22-1200",
+                    "v22bis", "v32bis", "v34",
+                    "v90", "v92",
+                ):
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, mode,
+                        )
+                    )
+
+    def test_b212_raw_native_callers(self):
+        from libv90modem_caller import LibV90Caller
+        from binmodem_caller import BinModemCaller
+
+        for cls in (LibV90Caller, BinModemCaller):
+            caller = cls(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode="b212",
+            )
+
+            self.assertEqual(caller.ec_policy, "auto")
+
+            fields = caller.configure_native_raw()
+
+            self.assertEqual(caller.ec_policy, "raw")
+            self.assertEqual(
+                fields["error_control_requested"], "raw",
+            )
+
+            self.assertFalse(
+                fields["error_control_applied"]
+            )
+
+            other = cls(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode="v34",
+            )
+
+            with self.assertRaises(ValueError):
+                other.configure_native_raw()
+
+            self.assertEqual(other.ec_policy, "auto")
 
     def test_invalid_options(self):
         for extra in (

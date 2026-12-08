@@ -24,6 +24,7 @@ static size_t pending_length;
 static const char *ec_policy = "auto";
 static int policy_error;
 static int bell103_answerer;
+static int bell212_requested;
 static unsigned long long received;
 static unsigned long long echoed;
 
@@ -153,6 +154,21 @@ static void on_event(void *user, v90m_event event)
 
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
+
+        if (bell212_requested &&
+            (state.modulation != V90M_CONN_BELL212A ||
+             state.tx_bps != 1200 ||
+             state.rx_bps != 1200)) {
+
+            fprintf(stderr,
+                    "MODEMLAB_B212_UNEXPECTED_CARRIER "
+                    "%s %d/%d\n",
+                    v90m_conn_name(state.modulation),
+                    state.tx_bps, state.rx_bps);
+
+            policy_error = 1;
+            break;
+        }
 
         if (bell103_answerer &&
             (state.modulation != V90M_CONN_BELL103 ||
@@ -312,8 +328,16 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
                     "MODEMLAB_B103_ANSWER_MASK v22\n");
         }
     } else if (!strcmp(mode, "b212")) {
-        cfg->modulations =
-            V90M_MOD_V22 | V90M_MOD_BELL212A;
+        bell212_requested = 1;
+
+        cfg->modulations = V90M_MOD_BELL212A;
+
+        if (!originator)
+            cfg->modulations |= V90M_MOD_V22;
+
+        fprintf(stderr,
+                "MODEMLAB_B212_PROFILE %s\n",
+                originator ? "originate" : "answer");
     } else {
         return -1;
     }
@@ -479,7 +503,10 @@ int main(int argc, char **argv)
     }
 
     if (strcmp(ec_policy, "auto") &&
-        strcmp(ec_policy, "lapm")) {
+        strcmp(ec_policy, "lapm") &&
+        !(originator &&
+          !strcmp(mode, "b212") &&
+          !strcmp(ec_policy, "raw"))) {
         fprintf(stderr, "Unsupported EC policy: %s\n",
                 ec_policy);
         return 2;
@@ -547,8 +574,11 @@ int main(int argc, char **argv)
      * Explicit EC policies and other modulations
      * retain their separate existing transport.
      */
-    if ((!strcmp(mode, "v21") || !strcmp(mode, "b103")) &&
-        !strcmp(ec_policy, "auto")) {
+    if (((!strcmp(mode, "v21") || !strcmp(mode, "b103")) &&
+         !strcmp(ec_policy, "auto")) ||
+        (originator &&
+         !strcmp(mode, "b212") &&
+         !strcmp(ec_policy, "raw"))) {
 
         async_dte = v90m_async_create(&err);
 
@@ -561,9 +591,11 @@ int main(int argc, char **argv)
         }
 
         fprintf(stderr, "%s\n",
-                !strcmp(mode, "b103")
-                    ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
-                    : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
+                !strcmp(mode, "b212")
+                    ? "MODEMLAB_B212_RAW_TRANSPORT 1"
+                    : !strcmp(mode, "b103")
+                        ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
+                        : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
     }
 
     modem = v90m_create(&cfg, &err);
