@@ -2173,6 +2173,73 @@ by these results.
 The temporary configuration hooks were restored.
 No upstream modifications were made.
 
+### MNP 10 and Enhanced Throughput Cellular
+
+Four D-Modem self-pair calls evaluated native MNP 10,
+the V.42-to-MNP-10 upgrade and cellular ETC.
+
+| Experiment | Carrier bit/s | Payload bytes | Useful bit/s per direction |
+| --- | --- | --- | --- |
+| Native MNP 10 | V.34 33600 | 65536 | 25826.74 |
+| V.42 to MNP 10 | V.34 33600 | 65536 | 26084.55 |
+| ETC landline control | V.32bis 14400 | 16384 | 12069.53 |
+| ETC cellular caller | V.32bis 12000 | 16384 | 9595.56 |
+
+Native MNP 10 used +ES=4,4,6, S113=3,
+S114=0, %C0 and -K0.
+
+The upgrade used +ES=3,2,4 and -K1.
+Both endpoints explicitly logged successful
+MNP parameter negotiation through V.42 XID,
+the upgrade and entry into MNP HDLC DATA.
+
+Both calls negotiated 36 available rate rungs,
+starting at 33600 bit/s.
+
+| Experiment | Caller LT frames | Answerer LT frames | Retransmissions | Rate shifts |
+| --- | --- | --- | --- | --- |
+| Native MNP 10 | 291 | 290 | 0 | 0 |
+| V.42 upgrade | 292 | 290 | 0 | 0 |
+
+The original automatic audit qualified three
+of four calls. Its upgrade check incorrectly
+required +ER: ALT, while both endpoints reported
++ER: LAPM despite running MNP 10 after XID.
+
+Independent review confirmed the upgrade and
+MNP data transfer through native bilateral
+protocol logs and LT frame counters.
+
+This reporting discrepancy must not be treated
+as reliable evidence of LAPM during upgraded DATA.
+
+The ETC control used an ordinary caller and
+the landline answerer profile &F6.
+
+The cellular experiment used caller &F5
+and answerer &F6. The latter detected the
+1500 Hz calling tone and activated ETC.
+
+Both cellular endpoints reported
+CONNECT 12000/LAPM/ETC/ZSTD.
+
+Negotiated LAPM N401 changed from 128/128
+octets in the control to 64/64 with ETC.
+
+All four calls completed exact binary roundtrips,
+clean teardown and complete packet captures.
+All four nested answerer archives matched.
+
+All 123 regressions and 52 experimental
+configuration tests passed.
+
+The temporary adapter hooks were restored.
+No upstream modifications were made.
+
+Rate adaptation under line degradation,
+actual rate shifts, physical cellular calls
+and the MNP 10EC data pump remain unvalidated.
+
 ## Benchmark parameters
 
 | Option | Meaning |
