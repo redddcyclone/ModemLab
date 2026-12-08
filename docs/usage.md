@@ -622,6 +622,69 @@ No native failures, unexpected carriers or surplus
 application bytes are suppressed. All four upstream
 repositories remain pinned and unmodified.
 
+### V.23 asymmetric interoperability
+
+The canonical v23c mode selects constant-carrier
+V.23 mode 2 with the default videotex direction.
+
+    ./lab run v90modem binmodem --mode v23c --size 128
+    ./lab run dmodem dmodem --mode v23c --size 128
+
+The originator transmits at 75 bit/s and receives
+at 1200 bit/s. The answerer transmits at 1200 bit/s
+and receives at 75 bit/s.
+
+Seven of nine selectable software routes passed.
+
+| Originator / Answerer | v90modem | D-Modem | BinModem |
+| --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS |
+| D-Modem | NO CARRIER | PASS | PASS |
+| BinModem | Answerer carrier timeout | PASS | PASS |
+
+The v90modem endpoints use verified native RAW.
+All nine routes coordinate positive answerer DATA
+readiness before transmitting application bytes.
+
+D-Modem selects AT+MS=V23C,0.
+BinModem selects its native V23C carrier.
+The libv90modem revision does not expose V.23.
+
+The ordinary binary echo benchmark is limited by
+the slower channel. With 8N1 framing, its theoretical
+payload limit is 60 bit/s per direction in the
+roundtrip measurement.
+
+Verified throughput for 128-byte payloads ranged
+from 58.46 to 59.12 bit/s. Native evidence confirms
+the asymmetric line rates independently of throughput.
+
+D-Modem calling v90modem does not enter its V.23
+datapump in the observed call. The answerer sends
+the 1300 Hz mark while receiving silence in the
+examined audio intervals.
+
+BinModem calling v90modem reports CONNECT
+1200/75 V.23 and transmits the 390 Hz backward
+channel mark. The v90modem answerer does not qualify
+that carrier and terminates without CONNECT.
+
+Neither failed route exposes application DATA.
+These are documented carrier-establishment
+limitations, not successful transfers.
+
+Validation passed 93 regressions, seven V.23 calls
+and three earlier-modulation references. All twelve
+observations preserved complete answerer archives
+and packet captures without kernel drops.
+
+Reverse channel assignment, V.23 mode 1 and
+switched-carrier half-duplex operation were not
+validated in this matrix.
+
+All four upstream repositories remain pinned and
+unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

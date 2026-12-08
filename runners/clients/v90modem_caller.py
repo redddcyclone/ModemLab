@@ -56,7 +56,7 @@ class V90ModemCaller:
         self.answerer_port = answerer_port
 
         if mode not in (
-            "v21", "b103", "b212", "v22bis", "v22-1200",
+            "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
             "v32", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(f"Unsupported caller mode: {mode}")

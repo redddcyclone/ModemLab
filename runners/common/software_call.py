@@ -34,17 +34,17 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
-    ("v90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
-    ("v90modem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
     ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34",),
     ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
-    ("v90modem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
+    ("v90modem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
     ("binmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
     ("libv90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
     ("libv90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
@@ -300,7 +300,7 @@ def native_software_ec_policy(backend, mode):
     """
 
     if backend == "v90modem" and mode in (
-        "v21", "b103",
+        "v21", "b103", "v23c",
     ):
         return "raw"
 
@@ -310,7 +310,7 @@ def native_software_ec_policy(backend, mode):
 def requires_answerer_data_ready(caller, answerer, mode):
     """Coordinate local DATA readiness when required."""
 
-    if mode == "b103":
+    if mode in ("b103", "v23c"):
         return True
 
     if (
@@ -668,7 +668,7 @@ def supervise_software(config, plan, directory, child_factory):
             )
 
         elif caller_policy == "raw":
-            if plan["client_mode"] == "b103":
+            if plan["client_mode"] in ("b103", "v23c"):
                 result["caller_native_ec"] = (
                     originator.configure_native_raw()
                 )

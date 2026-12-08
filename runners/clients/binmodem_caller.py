@@ -40,7 +40,7 @@ class BinModemCaller:
         self.data_timeout = data_timeout
 
         if mode not in (
-            "v21", "b103", "b212", "v22bis", "v22-1200",
+            "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
             "v32", "v32bis", "v32terbo", "v34", "v90", "v92",
         ):
             raise ValueError(
