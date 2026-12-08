@@ -454,6 +454,66 @@ verified. All five feature audits passed.
 
 No adapter or upstream source changes were required.
 
+### V.92 modem-on-hold
+
+Five D-Modem self-pair calls evaluated the native
+V.92 modem-on-hold procedure with PCM upstream.
+
+The trigger DSP_V92_MOH_REQ=3000:5 was isolated
+temporarily to the requesting endpoint.
+
+DSP_V92_MOH=5 granted a T1 of 60 seconds.
+DSP_V92_MOH=0 denied the request.
+
+All calls requested 65536 bytes in each direction
+and initially established V.92 at 56000/41333 bit/s.
+
+| Experiment | MOH response | Resumption | Verified bytes |
+| --- | --- | --- | --- |
+| Control | None | Normal DATA | 65536 |
+| Analogue request, granted | MHack | V.92 DATA | 65536 |
+| Analogue request, denied | MHnack | Failed | 8192 |
+| Digital request, granted | MHack | Failed | 10752 |
+| Digital request, denied | MHnack | Failed | 10752 |
+
+All four MOH transactions exchanged the requested
+MH signals. Three failed during subsequent recovery.
+
+The analogue-initiated granted hold resumed V.92
+with PCM upstream at the original rates, retaining
+the SIP session and completing an exact roundtrip
+without a second serial CONNECT.
+
+Transfer time increased from 14.179755 seconds
+in the control to 32.319559 seconds with MOH.
+
+Both denied requests exchanged MHnack and MHfrr.
+However, both endpoints transmitted ANSam during
+the fast reconnect procedure and eventually
+disconnected without resuming DATA.
+
+The granted digital-initiated request completed
+MHack, the five-second hold and detection of ANSam.
+Recovery failed during the subsequent training
+with a no-tone-B timeout at the analogue endpoint.
+
+These are limitations observed in the pinned
+D-Modem implementation, not validated MOH variants.
+
+All five answerer archives matched the embedded
+results. All five packet captures were complete,
+including the three failed calls.
+
+All 121 regression tests passed. Collection
+integrity passed independently of call success.
+
+The experimental adapter changes were restored.
+No upstream changes were made.
+
+Real call waiting, external telephone calls during
+hold and physical modem interoperability were
+not tested.
+
 ### V.91 digital-to-digital calls
 
 D-Modem supports direct digital V.91 calls:
