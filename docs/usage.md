@@ -980,6 +980,63 @@ interoperability limitations.
 
 No upstream implementation was modified.
 
+### V.26ter interoperability
+
+The canonical v26ter mode selects the full-duplex
+V.26 ter switched-network modulation, using echo
+cancellation on a shared 1800 Hz carrier.
+
+    ./lab run dmodem binmodem --mode v26ter --size 1K
+    ./lab run binmodem dmodem --mode v26ter --size 1K
+
+D-Modem and BinModem support both originating
+and answering roles using their native V26T
+carrier selections.
+
+All four selectable software routes completed
+verified binary transfers at 2400 bit/s in both
+directions.
+
+| Originator / Answerer | D-Modem | BinModem |
+| --- | --- | --- |
+| D-Modem | 1284.07 | 1575.47 |
+| BinModem | 1681.56 | 1501.87 |
+
+Values are useful roundtrip payload throughput
+in bit/s per direction, measured with 1024-byte
+payloads.
+
+All four calls established native V.42 error
+control. The D-Modem self-pair negotiated Zstandard
+compression; the other three negotiated V.44.
+
+Both cross-backend routes passed on their first
+observed attempts, without special RAW profiles,
+artificial DATA delays or DSP modifications.
+
+Native datapump and negotiated-carrier records
+confirm V.26ter independently of the CONNECT
+rate and requested mode.
+
+Validation passed 104 regression tests and three
+earlier-modulation references. All seven calls
+preserved complete answerer archives and packet
+captures without kernel drops or truncation.
+
+All payloads matched their SHA-256 references
+and exact byte counts. Native teardown completed
+normally in every call.
+
+The initial matrix validates 2400 bit/s only.
+Forced 1200 bit/s and physical-line interoperability
+are outside this validation.
+
+V.26 and V.26bis are separate modulations and
+are not aliases for v26ter.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
