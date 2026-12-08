@@ -23,6 +23,7 @@ const MODES: &[&str] = &[
     "V32", "V32B", "V32T", "V22B",
     "V22B,0,1200,1200", "V21", "B103", "B212", "V23C", "HST", "V26T", "V26B", "B202", "V23S",
     "V26", "V26ALTB", "V33", "HST96",
+    "VARC", "VARCQ", "VARCP",
 ];
 
 #[derive(Default)]
@@ -430,6 +431,7 @@ fn run(
 
     let mut counters = Counters::default();
 
+    let mut varc_transport_reported = false;
     let mut from_line = Vec::<f32>::with_capacity(4096);
     let mut from_network = Vec::<f32>::with_capacity(2048);
     let mut to_line = Vec::<f32>::with_capacity(4096);
@@ -554,41 +556,96 @@ fn run(
 
             to_line.clear();
 
-            // Same digital PCM path as upstream modem-sip.
-            // Do not scale exact G.711 or V.92 levels.
-            let network_levels = line.carries_network_levels();
-
-            modem.set_network_a_law(line.a_law());
-
-            if network_levels {
-                modem.give_network_levels(&levels);
-            }
-
-            for &sample in &from_line {
-                let sent = modem.step(
-                    f64::from(sample)
-                ) as f32;
-
-                let drive = if modem.exact_levels() {
-                    1.0
+            // V.ARC uses the network's own sample clock.
+            // Based on pinned BinModem modem-sip.rs.
+            if modem.varc_wanted().is_some() {
+                let rate = if line.linear() {
+                    modem.varc_exact_line(true);
+                    line.linear_rate()
                 } else {
-                    DRIVE
+                    modem.varc_codeword_line(Some(line.a_law()));
+                    8000.0
                 };
 
-                to_line.push(sent * drive);
-            }
-
-            match modem.take_network_levels() {
-                Some(levels) if network_levels => {
-                    let levels: Vec<f32> = levels
-                        .iter()
-                        .map(|level| *level as f32)
-                        .collect();
-
-                    line.transmit_exact(&levels);
+                if !varc_transport_reported {
+                    note(&format!(
+                        "MODEMLAB_VARC_TRANSPORT {} {rate}",
+                        if line.linear() {
+                            "linear"
+                        } else if line.a_law() {
+                            "alaw"
+                        } else {
+                            "mulaw"
+                        }
+                    ));
+                    varc_transport_reported = true;
                 }
 
-                _ => line.transmit(&to_line),
+                let mut exact: Vec<f32> =
+                    Vec::with_capacity(levels.len());
+
+                for &level in &levels {
+                    let mut out = [0.0];
+
+                    modem.varc_step(
+                        rate, &[level], &mut out
+                    );
+
+                    exact.push(out[0] as f32);
+                }
+
+                // Preserve exact codewords. Never apply DRIVE.
+                line.transmit_exact(&exact);
+
+                // The optional diagnostic WAV runs at the
+                // conventional local sample rate. Align its
+                // output samples to the local audio clock.
+                // This affects recording only, not RTP.
+                if !exact.is_empty() {
+                    for i in 0..from_line.len() {
+                        let index = i * exact.len()
+                            / from_line.len();
+
+                        to_line.push(exact[index]);
+                    }
+                }
+            } else {
+                // Same digital PCM path as upstream modem-sip.
+                // Do not scale exact G.711 or V.92 levels.
+                let network_levels = line.carries_network_levels();
+
+                modem.set_network_a_law(line.a_law());
+
+                if network_levels {
+                    modem.give_network_levels(&levels);
+                }
+
+                for &sample in &from_line {
+                    let sent = modem.step(
+                        f64::from(sample)
+                    ) as f32;
+
+                    let drive = if modem.exact_levels() {
+                        1.0
+                    } else {
+                        DRIVE
+                    };
+
+                    to_line.push(sent * drive);
+                }
+
+                match modem.take_network_levels() {
+                    Some(levels) if network_levels => {
+                        let levels: Vec<f32> = levels
+                            .iter()
+                            .map(|level| *level as f32)
+                            .collect();
+
+                        line.transmit_exact(&levels);
+                    }
+
+                    _ => line.transmit(&to_line),
+                }
             }
 
             if record.is_some() {
@@ -688,6 +745,13 @@ fn run(
                 );
 
                 note(&connect);
+
+                if modem.varc_wanted().is_some() {
+                    note(&format!(
+                        "MODEMLAB_VARC_NATIVE_ARQ {}",
+                        modem.error_controlled()
+                    ));
+                }
 
                 note(&format!(
                     "error control: {error_control}; \

@@ -2819,6 +2819,105 @@ class SoftwareTests(unittest.TestCase):
                         )
                     )
 
+    def test_varc_software_matrix(self):
+        from binmodem import MODES
+        from binmodem_caller import BinModemCaller
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        selections = {
+            "varc": "VARC",
+            "varc-qam": "VARCQ",
+            "varc-pcm": "VARCP",
+        }
+
+        for mode, selection in selections.items():
+            self.assertEqual(MODES[mode], selection)
+
+            native = BinModemCaller(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode=mode,
+            )
+
+            self.assertEqual(
+                native.native_mode, selection,
+            )
+
+            for caller in backends:
+                for answerer in backends:
+                    with self.subTest(
+                        mode=mode,
+                        caller=caller,
+                        answerer=answerer,
+                    ):
+                        options = args(
+                            modem=caller,
+                            server=answerer,
+                            mode=mode,
+                        )
+
+                        if caller != "binmodem" or answerer != "binmodem":
+                            with self.assertRaises(ValueError):
+                                build_software_plan(
+                                    config(), options,
+                                )
+                            continue
+
+                        plan = build_software_plan(
+                            config(), options,
+                        )
+
+                        self.assertEqual(
+                            plan["client_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["server_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["error_control_policy"], "auto",
+                        )
+                        self.assertEqual(
+                            native_software_ec_policy(
+                                caller, mode,
+                            ),
+                            "auto",
+                        )
+                        self.assertTrue(
+                            requires_answerer_data_ready(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            v22_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            b212_raw_profile(
+                                caller, answerer, mode,
+                            )
+                        )
+
+        # Legacy 2W aliases are deliberately not exposed.
+        for mode in (
+            "varc-2w",
+            "varc-qam-2w",
+            "varc-pcm-2w",
+        ):
+            with self.assertRaises(ValueError):
+                build_software_plan(
+                    config(),
+                    args(
+                        modem="binmodem",
+                        server="binmodem",
+                        mode=mode,
+                    ),
+                )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

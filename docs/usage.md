@@ -1325,6 +1325,74 @@ not physical interoperability with a 1986 Courier.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.ARC
+
+The BinModem self-pair supports three native
+V.ARC profiles over direct SIP/RTP.
+
+    ./lab run binmodem binmodem --mode varc --size 16K
+    ./lab run binmodem binmodem --mode varc-qam --size 16K
+    ./lab run binmodem binmodem --mode varc-pcm --size 16K
+
+Their native selections are VARC, VARCQ and VARCP.
+The legacy 2W selectors are not exposed separately:
+the pinned implementation detects echo automatically.
+
+The external Rust adapter follows the upstream
+modem-sip sample transport, selecting varc_step
+when the native modem activates V.ARC.
+
+The conventional modem sample path remains unchanged.
+
+All six V.ARC calls used PCMU at 8000 Hz.
+
+| Mode | Payload bytes | Useful bit/s per direction |
+| --- | --- | --- |
+| V.ARC/G.711 | 4096 | 17323.87 |
+| V.ARC/G.711 | 16384 | 26944.55 |
+| V.ARC/QAM | 4096 | 19890.29 |
+| V.ARC/QAM | 16384 | 27889.05 |
+| V.ARC/PCM | 4096 | 21955.87 |
+| V.ARC/PCM | 16384 | 30824.77 |
+
+Both VARC calls selected direct G.711 codeword
+transport at 48640 bit/s in each direction.
+
+The DMT waveform fallback was not exercised.
+
+Both QAM calls finished at 37000 bit/s in each
+direction. Initial rate reports were adaptive
+and could differ between endpoints.
+
+The 16384-byte PCM call initially reported
+41024 bit/s in each direction and finished
+at 53312 bit/s in both native endpoint results.
+
+All six calls confirmed V.ARC's own native ARQ.
+Generic error-control and compression fields
+do not describe V.ARC's internal link mechanisms.
+
+No particular compression algorithm was verified.
+
+All six calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+All 113 regression tests passed.
+
+Earlier V.33, HST96 and V.90 references also
+passed, including the asymmetric V.90 connection
+at 56000/31200 bit/s.
+
+V.ARC is a proprietary experimental protocol of
+BinModem, not an ITU-T Recommendation.
+
+These results validate the software self-pair,
+not operation over a physical analogue line.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
