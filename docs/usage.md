@@ -2114,6 +2114,65 @@ on compressible application data.
 
 No upstream modifications were made.
 
+### FCS-16 and MNP link validation
+
+Four calls validated FCS-16 negotiation and native
+MNP link and compression profiles.
+
+| Caller | Answerer | Carrier | Link and compression | Useful bit/s per direction |
+| --- | --- | --- | --- | --- |
+| D-Modem | libv90modem | V.90 56000/28800 | LAPM FCS-16, V.44 | 25600.62 |
+| D-Modem | D-Modem | V.34 33600 | MNP 4, none | 26111.93 |
+| D-Modem | D-Modem | V.34 33600 | MNP 4, MNP 5 | 22521.96 |
+| D-Modem | D-Modem | V.34 33600 | MNP 4, V.42bis | 26107.91 |
+
+The V.90 XID response did not accept FCS-32.
+The pinned D-Modem HDLC implementation therefore
+selected FCS-16 in both directions.
+
+This is negotiation-based FCS evidence, not an
+independent decoding of captured HDLC frames.
+
+All three MNP calls selected framing mode 3,
+window k=8, N401=256 and optimization flags 3.
+
+MNP was required with AT+ES=4,4,6.
+S113=0 disabled MNP 10 during these experiments.
+
+The compression selections were:
+
+- %C2 and S114=0: MNP without compression.
+- %C1 and S114=0: MNP 5 compression.
+- %C2 and S114=1: V.42bis over MNP.
+
+V.42bis was negotiated in both directions
+using LR parameter 14, N2=2048 and N7=32.
+
+The native LT frame counters were:
+
+| Profile | Caller sent | Answerer sent | Retransmissions |
+| --- | --- | --- | --- |
+| MNP 4 | 64 | 64 | 0 |
+| MNP 5 | 73 | 76 | 0 |
+| MNP with V.42bis | 65 | 65 | 0 |
+
+MNP 5 expanded the pseudo-random test data and
+required more frames than the uncompressed link.
+
+All four calls completed exact 16384-byte
+roundtrips with matching SHA-256, clean teardown
+and complete packet captures.
+
+All 123 existing regressions and 18 experimental
+configuration tests passed.
+
+Standalone MNP 2 and MNP 3, adaptive packet
+assembly, MNP 10 and ETC are not established
+by these results.
+
+The temporary configuration hooks were restored.
+No upstream modifications were made.
+
 ## Benchmark parameters
 
 | Option | Meaning |
