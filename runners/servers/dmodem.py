@@ -703,6 +703,33 @@ def run(args):
                         port, command, transcript
                     )
 
+                if args.mode in ("v90", "v92"):
+                    at_command(
+                        port, "ATS117=1", transcript,
+                    )
+
+                    lines = at_command(
+                        port, "ATS117?", transcript,
+                    )
+
+                    values = [
+                        int(line.strip())
+                        for line in lines
+                        if line.strip().isdigit()
+                    ]
+
+                    if values != [1]:
+                        raise RuntimeError(
+                            "PCM digital role S117 readback mismatch"
+                        )
+
+                    result["pcm_role_s117"] = 1
+
+                    print(
+                        "[PASS] PCM digital role S117=1 verified",
+                        flush=True,
+                    )
+
                 if args.mode in (
                     "v22-fast", "v22bis-fast", "b212-fast",
                 ):

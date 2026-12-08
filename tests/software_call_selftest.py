@@ -1082,7 +1082,7 @@ class SoftwareTests(unittest.TestCase):
                             ),
                         )
 
-    def test_dmodem_analogue_pcm_not_supported_over_sip(self):
+    def test_dmodem_analogue_pcm_software_matrix(self):
         for answerer in (
             "dmodem", "v90modem",
             "libv90modem", "binmodem",
@@ -1092,15 +1092,72 @@ class SoftwareTests(unittest.TestCase):
                     answerer=answerer,
                     mode=mode,
                 ):
-                    with self.assertRaises(ValueError):
-                        build_software_plan(
-                            config(),
-                            args(
-                                modem="dmodem",
-                                server=answerer,
-                                mode=mode,
-                            ),
-                        )
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem="dmodem",
+                            server=answerer,
+                            mode=mode,
+                        ),
+                    )
+
+                    self.assertEqual(plan["modem"], "dmodem")
+                    self.assertEqual(plan["server_name"], answerer)
+                    self.assertEqual(plan["client_mode"], mode)
+                    self.assertEqual(plan["server_mode"], mode)
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+                    self.assertEqual(
+                        native_software_ec_policy("dmodem", mode),
+                        "auto",
+                    )
+
+    def test_dmodem_pcm_role_readback(self):
+        from dmodem_caller import DModemCaller
+
+        for mode, selection in (
+            ("v90", "AT+MS=90"),
+            ("v92", "AT+MS=92"),
+        ):
+            with self.subTest(mode=mode):
+                native = DModemCaller(
+                    ROOT / "unused",
+                    ROOT, 15060, 90,
+                    mode=mode,
+                )
+
+                def at_ok(*args, **kwargs):
+                    if args[1] == "ATS117?":
+                        kwargs["lines"].extend(["002", "OK"])
+
+                with patch(
+                    "dmodem_caller.at",
+                    side_effect=at_ok,
+                ) as command:
+                    native.initialize()
+
+                self.assertEqual(
+                    [c.args[1] for c in command.call_args_list],
+                    [
+                        "AT", "ATE0Q0V1", "ATX3",
+                        selection, "AT+MS?",
+                        "ATS0=0", "ATS7=90",
+                        "ATS117=2", "ATS117?",
+                    ],
+                )
+
+                def at_bad(*args, **kwargs):
+                    if args[1] == "ATS117?":
+                        kwargs["lines"].extend(["001", "OK"])
+
+                with patch(
+                    "dmodem_caller.at",
+                    side_effect=at_bad,
+                ):
+                    with self.assertRaises(RuntimeError):
+                        native.initialize()
 
     def test_dmodem_native_mode_commands(self):
         from dmodem_caller import DModemCaller
@@ -1170,7 +1227,7 @@ class SoftwareTests(unittest.TestCase):
                     ],
                 )
 
-        for mode in ("v90", "v92", "unsupported"):
+        for mode in ("unsupported",):
             with self.assertRaises(ValueError):
                 DModemCaller(
                     ROOT / "unused",
@@ -3472,7 +3529,7 @@ class SoftwareTests(unittest.TestCase):
         for extra in (
             {"server": "unknown-backend"},
             {"modem": "unknown-originator"},
-            {"mode": "v90"},
+            {"mode": "unknown-modulation"},
             {"client_mode": "v92"},
             {"error_control": "raw"},
             {"error_control": "lapm"},

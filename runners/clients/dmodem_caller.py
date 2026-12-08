@@ -162,6 +162,8 @@ class DModemCaller:
         "v22bis-fast": "AT+MS=V22B,0",
         "b212-fast": "AT+MS=B212,0",
         "v34": "AT+MS=34,0",
+        "v90": "AT+MS=90",
+        "v92": "AT+MS=92",
         "v91": "AT+MS=91",
     }
 
@@ -300,8 +302,9 @@ class DModemCaller:
         return device
 
     def initialize(self):
-        # SIP uses the digital modem role. V.91 is
-        # explicitly requested for digital-to-digital calls.
+        # SIP can carry either native PCM role.
+        # V.90/V.92 use the analogue role explicitly.
+        # V.91 remains digital-to-digital.
         for command in (
             "AT",
             "ATE0Q0V1",
@@ -380,6 +383,36 @@ class DModemCaller:
 
             print(
                 "[PASS] DSVD configuration verified",
+                flush=True,
+            )
+
+        if self.mode in ("v90", "v92"):
+            at(
+                self.port, "ATS117=2",
+                self.transcript,
+            )
+
+            lines = []
+
+            at(
+                self.port, "ATS117?",
+                self.transcript,
+                lines=lines,
+            )
+
+            values = [
+                int(line.strip())
+                for line in lines
+                if line.strip().isdigit()
+            ]
+
+            if values != [2]:
+                raise RuntimeError(
+                    "PCM analogue role S117 readback mismatch"
+                )
+
+            print(
+                "[PASS] PCM analogue role S117=2 verified",
                 flush=True,
             )
 

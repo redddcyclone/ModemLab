@@ -261,6 +261,73 @@ separate ModemLab validation.
 
 V.91 remains a distinct digital-to-digital mode.
 
+### D-Modem analogue PCM origination
+
+The D-Modem caller supports V.90 and V.92 over SIP
+using the native analogue PCM role (S117=2).
+
+A D-Modem answerer explicitly selects the digital
+role (S117=1) for these profiles.
+
+Both adapters verify the S117 readback.
+
+    ./lab run dmodem dmodem --mode v90 --size 4K
+    ./lab run dmodem libv90modem --mode v92 --size 4K
+
+The initial matrix used full training with
+DSP_V90A=1, DSP_V92A=1, DSP_V92A_UP=1 and
+DSP_V92A_QC=0.
+
+| Answerer | V.90 | V.92 |
+| --- | --- | --- |
+| D-Modem | 56000/33600 | 56000/41333 |
+| libv90modem | 56000/28800 | 56000/44000 |
+| BinModem | 56000/31200 (capture incomplete) | V.90 fallback |
+| v90modem | 56000/31200 | B1u acquisition failure |
+
+Rates are downstream/upstream in bit/s.
+
+| Answerer | Mode | Useful bit/s per direction |
+| --- | --- | --- |
+| D-Modem | V.90 | 21534.99 |
+| D-Modem | V.92 | 26893.32 |
+| libv90modem | V.90 | 22186.93 |
+| libv90modem | V.92 | 30915.63 |
+| BinModem | V.90 | 19277.47 |
+| v90modem | V.90 | 21558.16 |
+
+All payloads were 4096 bytes.
+
+Six of eight candidate calls established the requested
+carrier and completed exact binary roundtrips.
+
+Five of those six also had complete packet captures.
+The BinModem V.90 call passed binary integrity and
+native carrier cross-checks, but tcpdump reported
+ten kernel-dropped packets. Capture revalidation is
+required before full qualification.
+
+The BinModem V.92 request completed a verified V.90
+fallback at 56000/31200 bit/s.
+
+The v90modem V.92 answerer failed to acquire B1u at
+48000 bit/s after two attempts and retraining.
+The caller reported a local CONNECT, but no payload
+was verified. This is a failed call, not a valid
+V.92 connection.
+
+All ten answerer archives matched the embedded
+answerer results. Nine of ten calls completed
+verified roundtrips, including both references.
+
+The collection audit reported failure solely because
+of the incomplete BinModem V.90 packet capture.
+
+Both V.91 and BinModem-to-D-Modem V.90 references
+passed. All 121 regression tests passed.
+
+The upstream repositories remain pinned and unchanged.
+
 ### V.91 digital-to-digital calls
 
 D-Modem supports direct digital V.91 calls:
