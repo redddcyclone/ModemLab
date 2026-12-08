@@ -513,6 +513,53 @@ V.34 reference calls.
 All four upstream repositories remain pinned and
 unmodified.
 
+### Bell 103 interoperability
+
+The canonical b103 mode selects Bell 103 at 300 bit/s.
+
+    ./lab run v90modem libv90modem --mode b103 --size 256
+    ./lab run libv90modem binmodem --mode b103 --size 256
+
+All sixteen direct software routes passed verified
+binary transfers at 300 bit/s in both directions.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS | PASS |
+| D-Modem | PASS | PASS | PASS | PASS |
+| libv90modem | PASS | PASS | PASS | PASS |
+| BinModem | PASS | PASS | PASS | PASS |
+
+The v90modem adapter applies verified native RAW.
+The libv90modem adapter uses its public asynchronous
+start-stop transport. All Bell 103 routes coordinate
+positive local answerer DATA readiness.
+
+D-Modem selects AT+MS=B103,0.
+BinModem selects its native B103 carrier.
+
+The libv90modem originator offers Bell 103 alone.
+Its answerer enables V90M_MOD_V22 together with
+V90M_MOD_BELL103 to reach the public library's
+legacy Bell detection path after V.8.
+
+The adapter rejects unexpected negotiated carriers
+before exposing DATA. Bell 212A is not enabled in
+the Bell 103 answerer profile.
+
+Final unprivileged validation passed 87 regressions,
+all sixteen Bell 103 routes with 256-byte payloads,
+and three reference calls. All nineteen calls
+preserved complete answerer archives and packet
+captures without kernel drops or truncation.
+
+No upstream sources were modified.
+
+The earlier intermittent V.22 self-pair surplus-byte
+observation also recurred during Bell 103 development.
+Its origin remains unconfirmed and strict byte
+verification remains unchanged.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

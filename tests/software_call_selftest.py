@@ -659,7 +659,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
+        for mode in ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -1106,6 +1106,7 @@ class SoftwareTests(unittest.TestCase):
         from dmodem import MODES
 
         self.assertEqual(MODES["v21"], "V21")
+        self.assertEqual(MODES["b103"], "B103,0")
         self.assertEqual(MODES["v22bis"], "V22B")
         self.assertEqual(
             MODES["v22-1200"], "V22,0,1200,1200",
@@ -1116,6 +1117,7 @@ class SoftwareTests(unittest.TestCase):
 
         for mode, expected in (
             ("v21", "AT+MS=V21,0"),
+            ("b103", "AT+MS=B103,0"),
             ("v22bis", "AT+MS=V22B,0"),
             ("v22-1200", "AT+MS=V22,0,1200,1200"),
             ("v32", "AT+MS=32,0"),
@@ -1538,6 +1540,96 @@ class SoftwareTests(unittest.TestCase):
                                 mode,
                             )
                         )
+
+    def test_b103_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller, answerer=answerer,
+                ):
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem=caller,
+                            server=answerer,
+                            mode="b103",
+                        ),
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "b103",
+                    )
+
+                    self.assertEqual(
+                        plan["server_mode"], "b103",
+                    )
+
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+                    self.assertTrue(
+                        requires_answerer_data_ready(
+                            caller, answerer, "b103",
+                        )
+                    )
+
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "b103",
+                        )
+                    )
+
+    def test_b103_native_modes(self):
+        from v90modem import native_mode
+        from v90modem_caller import V90ModemCaller
+        from libv90modem_caller import LibV90Caller
+        from binmodem_caller import BinModemCaller
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(native_mode("b103"), "b103")
+
+        caller = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="b103",
+        )
+        self.assertEqual(caller.mode, "b103")
+
+        caller = LibV90Caller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="b103",
+        )
+        self.assertEqual(caller.mode, "b103")
+
+        caller = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="b103",
+        )
+        self.assertEqual(caller.native_mode, "B103")
+
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["b103"],
+            "AT+MS=B103,0",
+        )
+
+        for backend in (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        ):
+            self.assertEqual(
+                native_software_ec_policy(
+                    backend, "b103",
+                ),
+                "raw" if backend == "v90modem" else "auto",
+            )
 
     def test_invalid_options(self):
         for extra in (

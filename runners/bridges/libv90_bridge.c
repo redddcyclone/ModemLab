@@ -23,6 +23,7 @@ static uint8_t pending_dte[256];
 static size_t pending_length;
 static const char *ec_policy = "auto";
 static int policy_error;
+static int bell103_answerer;
 static unsigned long long received;
 static unsigned long long echoed;
 
@@ -153,6 +154,21 @@ static void on_event(void *user, v90m_event event)
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
 
+        if (bell103_answerer &&
+            (state.modulation != V90M_CONN_BELL103 ||
+             state.tx_bps != 300 ||
+             state.rx_bps != 300)) {
+
+            fprintf(stderr,
+                    "MODEMLAB_B103_UNEXPECTED_CARRIER "
+                    "%s %d/%d\n",
+                    v90m_conn_name(state.modulation),
+                    state.tx_bps, state.rx_bps);
+
+            policy_error = 1;
+            break;
+        }
+
         if (async_dte) {
             v90m_async_reset(async_dte);
             ec_on = 1;
@@ -278,6 +294,23 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
         cfg->modulations = V90M_MOD_V21;
     } else if (!strcmp(mode, "b103")) {
         cfg->modulations = V90M_MOD_BELL103;
+
+        if (!originator) {
+            /*
+             * The public library's Bell 103 answerer
+             * enters legacy detection through V.22.
+             *
+             * Enable only the additional modulation
+             * required to reach that detection path.
+             * Reject non-Bell-103 connections in the
+             * CONNECTED event before exposing DATA.
+             */
+            bell103_answerer = 1;
+            cfg->modulations |= V90M_MOD_V22;
+
+            fprintf(stderr,
+                    "MODEMLAB_B103_ANSWER_MASK v22\n");
+        }
     } else if (!strcmp(mode, "b212")) {
         cfg->modulations =
             V90M_MOD_V22 | V90M_MOD_BELL212A;
@@ -508,10 +541,13 @@ int main(int argc, char **argv)
      * produced invalid application bytes during
      * interoperability testing.
      *
+     * Bell 103 also uses start-stop without EC,
+     * as documented by the public library API.
+     *
      * Explicit EC policies and other modulations
      * retain their separate existing transport.
      */
-    if (!strcmp(mode, "v21") &&
+    if ((!strcmp(mode, "v21") || !strcmp(mode, "b103")) &&
         !strcmp(ec_policy, "auto")) {
 
         async_dte = v90m_async_create(&err);
@@ -524,8 +560,10 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        fprintf(stderr,
-                "MODEMLAB_V21_ASYNC_TRANSPORT 1\n");
+        fprintf(stderr, "%s\n",
+                !strcmp(mode, "b103")
+                    ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
+                    : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
     }
 
     modem = v90m_create(&cfg, &err);

@@ -140,6 +140,7 @@ class DModemCaller:
 
     MODULATION_COMMANDS = {
         "v21": "AT+MS=V21,0",
+        "b103": "AT+MS=B103,0",
         "v22bis": "AT+MS=V22B,0",
         "v22-1200": "AT+MS=V22,0,1200,1200",
         "v32": "AT+MS=32,0",

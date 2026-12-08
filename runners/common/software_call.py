@@ -34,22 +34,22 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
-    ("v90modem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
-    ("v90modem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34",),
-    ("v90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
-    ("v90modem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v21", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "v90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "dmodem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "binmodem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34",),
+    ("v90modem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34",),
+    ("v90modem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "v90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "libv90modem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "dmodem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "binmodem"): ("v21", "b103", "v22bis", "v32bis", "v34", "v90", "v92"),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -281,7 +281,9 @@ def native_software_ec_policy(backend, mode):
     public software error-control policy.
     """
 
-    if backend == "v90modem" and mode == "v21":
+    if backend == "v90modem" and mode in (
+        "v21", "b103",
+    ):
         return "raw"
 
     return "auto"
@@ -289,6 +291,9 @@ def native_software_ec_policy(backend, mode):
 
 def requires_answerer_data_ready(caller, answerer, mode):
     """Coordinate local DATA readiness when required."""
+
+    if mode == "b103":
+        return True
 
     if v22_raw_profile(caller, answerer, mode):
         return True
@@ -638,9 +643,14 @@ def supervise_software(config, plan, directory, child_factory):
             )
 
         elif caller_policy == "raw":
-            result["caller_native_ec"] = (
-                originator.configure_v21_raw()
-            )
+            if plan["client_mode"] == "b103":
+                result["caller_native_ec"] = (
+                    originator.configure_native_raw()
+                )
+            else:
+                result["caller_native_ec"] = (
+                    originator.configure_v21_raw()
+                )
 
         print(
             "\n===== DIALING =====",
