@@ -1128,6 +1128,7 @@ class SoftwareTests(unittest.TestCase):
             ("v32", "AT+MS=32,0"),
             ("v32bis", "AT+MS=132,0"),
             ("v32terbo", "AT+MS=232"),
+            ("hst", "AT+MS=HST"),
             ("v34", "AT+MS=34,0"),
             ("v91", "AT+MS=91"),
         ):
@@ -2212,6 +2213,94 @@ class SoftwareTests(unittest.TestCase):
                 15060, 90, 120,
                 mode="x2-symm",
             )
+
+    def test_hst_software_matrix(self):
+        supported = {"dmodem", "binmodem"}
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="hst",
+                    )
+
+                    if not {caller, answerer} <= supported:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["kind"], "software",
+                    )
+                    self.assertEqual(
+                        plan["transport"], "direct_sip",
+                    )
+                    self.assertEqual(
+                        plan["client_mode"], "hst",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "hst",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_hst_native_callers(self):
+        from dmodem_caller import DModemCaller
+        from binmodem_caller import BinModemCaller
+        from dmodem import MODES
+
+        self.assertEqual(MODES["hst"], "HST")
+
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["hst"],
+            "AT+MS=HST",
+        )
+
+        caller = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="hst",
+        )
+
+        self.assertEqual(caller.native_mode, "HST")
+
+        for a in ("dmodem", "binmodem"):
+            self.assertEqual(
+                native_software_ec_policy(a, "hst"),
+                "auto",
+            )
+
+            for b in ("dmodem", "binmodem"):
+                self.assertFalse(
+                    requires_answerer_data_ready(
+                        a, b, "hst",
+                    )
+                )
+
+                self.assertFalse(
+                    v22_raw_profile(a, b, "hst")
+                )
+
+                self.assertFalse(
+                    b212_raw_profile(a, b, "hst")
+                )
 
     def test_invalid_options(self):
         for extra in (

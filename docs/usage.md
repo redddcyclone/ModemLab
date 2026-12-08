@@ -863,6 +863,67 @@ this software matrix.
 All four upstream repositories remain pinned and
 unmodified.
 
+### HST interoperability
+
+The canonical hst mode selects U.S. Robotics'
+High Speed Technology modulation.
+
+    ./lab run dmodem dmodem --mode hst --size 1K
+    ./lab run binmodem binmodem --mode hst --size 1K
+
+The initial HST matrix exposes D-Modem and
+BinModem in both originating and answering roles.
+
+| Originator / Answerer | D-Modem | BinModem |
+| --- | --- | --- |
+| D-Modem | HST 9600 | NO CARRIER |
+| BinModem | NO CARRIER | HST 16800 |
+
+Both self-pairs transferred 1024 bytes with exact
+byte counts, matching SHA-256 and clean teardown.
+
+D-Modem negotiated a 9600 bit/s forward channel
+and a 300 bit/s back channel. Its startup begins
+with V.22bis and V.42 XID, followed by HST training
+and its native HST link.
+
+BinModem negotiated a 16800 bit/s forward channel
+and a 450 bit/s back channel using its direct
+HST/MNP startup. Its symmetric-looking CONNECT
+16800/16800 report does not imply symmetric line
+rates. Its native HST link logs establish the
+actual asymmetric rates.
+
+Both implementations demonstrated multiple
+forward/back-channel reversals during the transfer.
+
+Verified useful echo throughput was 279.02 bit/s
+for D-Modem and 408.38 bit/s for BinModem.
+These are roundtrip measurements affected by
+channel reversals and link scheduling, not
+isolated forward-channel capacity measurements.
+
+The two cross-backend calls ended without CONNECT.
+The logs show different initial modulation and
+link-negotiation procedures. Startup incompatibility
+is the leading explanation for these observations.
+
+Automatic native error control is retained.
+No forced RAW profile or DSP modification is used.
+
+Validation passed 101 regressions and all three
+reference calls. All seven observations preserved
+complete answerer archives and packet captures
+without kernel drops or truncation.
+
+The K56flex v90modem self-pair reference also
+provided a clean capture after the earlier
+capture-quality failure. Earlier failed capture
+observations remain recorded.
+
+The libv90modem HST answerer requires separate
+public API integration and is not yet exposed.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

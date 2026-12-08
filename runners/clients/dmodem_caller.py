@@ -148,6 +148,7 @@ class DModemCaller:
         "v32": "AT+MS=32,0",
         "v32bis": "AT+MS=132,0",
         "v32terbo": "AT+MS=232",
+        "hst": "AT+MS=HST",
         "v34": "AT+MS=34,0",
         "v91": "AT+MS=91",
     }
