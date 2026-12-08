@@ -685,6 +685,69 @@ validated in this matrix.
 All four upstream repositories remain pinned and
 unmodified.
 
+### Asymmetric x2 interoperability
+
+The canonical x2 mode selects U.S. Robotics'
+asymmetric PCM modulation.
+
+    ./lab run v90modem v90modem --mode x2 --size 4K
+    ./lab run binmodem libv90modem --mode x2 --size 4K
+
+The pinned v90modem and BinModem implementations
+support originating and answering x2 calls.
+D-Modem and libv90modem are answerer-only.
+
+Three of eight selectable routes completed verified
+binary transfers using genuine x2.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | x2 | DATA failure | V.22bis fallback | Training failure |
+| BinModem | Training failure | V.34 fallback | x2 | x2 |
+
+The three confirmed routes transferred 4096 bytes
+with matching SHA-256, exact answerer byte counts,
+LAPM and clean native teardown.
+
+The v90modem self-pair negotiated 56000/31200 bit/s.
+The two successful BinModem-originated x2 calls
+reported 54666/28800 bit/s.
+
+Verified payload throughput was approximately
+20.23, 20.97 and 19.93 kbit/s, respectively.
+
+The v90modem to D-Modem route reached the x2
+datapumps, but reported conflicting downstream
+rates: 56000 and 32000 bit/s, respectively.
+The originator failed LAPM and MNP negotiation,
+fell back to RAW and encountered a mismatch at
+the first application byte. The answerer never
+reported an application CONNECT.
+
+The v90modem to BinModem route stalled during
+the x2 training sequence. In the reverse direction,
+the v90modem answerer timed out in TONE_A.
+
+Two additional routes completed binary transfers
+using V.22bis at 2400 and V.34 at 21600 bit/s.
+These are functional fallbacks, not x2 successes.
+
+All 95 regression tests passed. Three reference
+calls completed verified transfers, and all eleven
+calls preserved complete answerer archives and
+packet captures without kernel drops or truncation.
+
+The initial experiment auditor did not recognize
+v90modem's native X2 DATA-entry markers and used
+incorrect symmetric CONNECT-rate assumptions for
+the V.90 reference calls. Manual review of the
+preserved native logs confirmed the three genuine
+x2 routes and all three references.
+
+No upstream DSP modifications, forced rate
+adjustments or error suppression were introduced.
+The symmetric x2 variant is outside this matrix.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
