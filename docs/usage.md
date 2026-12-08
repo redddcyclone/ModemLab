@@ -1513,6 +1513,50 @@ not interoperability with physical POS terminals.
 All four upstream repositories remain pinned
 and unmodified.
 
+### ZyX
+
+The D-Modem self-pair supports the native ZyX
+carrier over direct SIP/RTP.
+
+    ./lab run dmodem dmodem --mode zyx --size 4K
+    ./lab run dmodem dmodem --mode zyx --size 16K
+
+Both endpoints select AT+MS=ZYX without forcing
+a particular line rate or enabling S115.
+
+Both calls established ZyX at 19200 bit/s in
+each direction, with native diagnostics confirming
+the 2742.857 baud symbol rate.
+
+V.42 with FCS-32 and the D-Modem Zstandard
+compression extension were established.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 4096 | 12319.64 |
+| 16384 | 15946.00 |
+
+Both calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+All 116 regression tests passed. Earlier
+V.32terbo, V.FC and V.22bis FastConnect
+references also passed.
+
+The pinned ZyX implementation is partially
+reconstructed from ZyXEL firmware.
+
+The original peer identification and scrambler
+are not fully established. Interoperability
+with physical ZyXEL modems is not demonstrated.
+
+This validates the D-Modem software self-pair
+at 19200 bit/s, not all lower ZyX rates.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

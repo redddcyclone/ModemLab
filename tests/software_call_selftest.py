@@ -1128,6 +1128,7 @@ class SoftwareTests(unittest.TestCase):
             ("v32", "AT+MS=32,0"),
             ("v32bis", "AT+MS=132,0"),
             ("v32terbo", "AT+MS=232"),
+            ("zyx", "AT+MS=ZYX"),
             ("hst", "AT+MS=HST"),
             ("v26ter", "AT+MS=V26T"),
             ("v26bis", "AT+MS=V26B"),
@@ -3125,6 +3126,76 @@ class SoftwareTests(unittest.TestCase):
                 native_software_ec_policy("dmodem", mode),
                 "auto",
             )
+
+    def test_zyx_software_matrix(self):
+        from dmodem import MODES
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(MODES["zyx"], "ZYX")
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["zyx"],
+            "AT+MS=ZYX",
+        )
+
+        backends = (
+            "dmodem", "binmodem",
+            "v90modem", "libv90modem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="zyx",
+                    )
+
+                    if caller != "dmodem" or answerer != "dmodem":
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "zyx",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "zyx",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"],
+                        "auto",
+                    )
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "zyx",
+                        ),
+                        "auto",
+                    )
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, "zyx",
+                        )
+                    )
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "zyx",
+                        )
+                    )
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, "zyx",
+                        )
+                    )
 
     def test_invalid_options(self):
         for extra in (
