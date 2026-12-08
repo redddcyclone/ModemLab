@@ -1619,7 +1619,7 @@ All six V.ARC calls used PCMU at 8000 Hz.
 Both VARC calls selected direct G.711 codeword
 transport at 48640 bit/s in each direction.
 
-The DMT waveform fallback was not exercised.
+The DMT waveform was not exercised in this initial matrix. A subsequent dedicated experiment validated forced DMT selection; see below.
 
 Both QAM calls finished at 37000 bit/s in each
 direction. Initial rate reports were adaptive
@@ -1650,6 +1650,55 @@ BinModem, not an ITU-T Recommendation.
 
 These results validate the software self-pair,
 not operation over a physical analogue line.
+
+All four upstream repositories remain pinned
+and unmodified.
+
+### V.ARC/DMT waveform validation
+
+The BinModem self-pair also demonstrated its native
+multicarrier V.ARC/DMT waveform over PCMU at 8000 Hz.
+
+A temporary external adapter modification disabled
+the direct sample and codeword transport offers
+using the public native APIs:
+
+- varc_exact_line(false)
+- varc_codeword_line(None)
+
+The native modem retained responsibility for
+negotiation, modulation, bit loading and ARQ.
+
+| Mode | Payload bytes | Carrier bit/s | Useful bit/s per direction |
+| --- | --- | --- | --- |
+| V.34 reference | 4096 | 33600 | 20697.23 |
+| V.ARC/G.711 reference | 4096 | 48640 | 17540.43 |
+| V.ARC/DMT | 4096 | 25668 | 14228.56 |
+| V.ARC/DMT | 16384 | 25668 | 19602.38 |
+
+Both DMT calls established 25668 bit/s in each
+direction, with matching native carrier reports,
+native ARQ, exact binary roundtrips and complete
+packet captures.
+
+All four calls passed. All four nested answerer
+archives matched the embedded results.
+
+All 121 regression tests passed.
+
+The experimental adapter was subsequently restored
+to its original source, rebuilt and validated
+with all five native adapter self-tests.
+
+Forced DMT selection is not exposed as a permanent
+CLI profile by this experiment.
+
+The ordinary VARC selector continues to prefer
+direct G.711 transport when appropriate.
+
+Automatic fallback to DMT on a recoded line,
+linear PCM transport and physical wideband
+operation remain outside this validation.
 
 All four upstream repositories remain pinned
 and unmodified.
