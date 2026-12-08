@@ -35,7 +35,7 @@ from live_log import LiveLog, live_log_enabled
 MODES = (
     "v90", "v92", "v34", "v32bis",
     "v22bis", "v21", "b103", "b212",
-    "x2", "k56",
+    "x2", "k56", "hst",
 )
 
 FRAME = 160

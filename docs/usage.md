@@ -921,8 +921,64 @@ provided a clean capture after the earlier
 capture-quality failure. Earlier failed capture
 observations remain recorded.
 
-The libv90modem HST answerer requires separate
-public API integration and is not yet exposed.
+#### libv90modem HST answerer
+
+The pinned libv90modem public API also supports
+the HST answering role. Two additional routes
+are selectable, with automatic native EC only:
+
+    ./lab run binmodem libv90modem --mode hst --size 1K
+    ./lab run dmodem libv90modem --mode hst --size 1K
+
+Neither additional route completed an application
+connection during validation.
+
+The bridge links its MNP endpoint using
+v90m_ec_link_hst before processing the first audio
+sample. It retains the documented CONNECTED-reset
+initialization sequence.
+
+Physical HST establishment is reported separately
+from application CONNECT. Application DATA is
+not exposed until the native MNP endpoint reaches
+CONNECTED with the correct protocol.
+
+D-Modem to libv90modem timed out during initial
+negotiation, before establishing HST.
+
+BinModem to libv90modem established physical HST
+at 9600/450 bit/s, but its MNP link did not finish.
+
+Two initialization strategies were compared:
+
+- Reset the linked EC endpoint at CONNECTED.
+- Feed and tick it from the first sample, without
+  resetting it at CONNECTED.
+
+Two attempts per strategy reproduced the same
+failure. The receiver recognized the HST profile,
+MNP framing mode 3, streamlined framing and rate
+mask 0x78, but remained in ESTABLISH and eventually
+disconnected with V90M_EC_R_N400.
+
+Each attempt received two valid EC frames and
+zero application bytes. No application CONNECT
+was emitted. All four attempts preserved complete
+answerer archives and packet captures.
+
+The experimental initialization selector was
+removed. Public native EC status diagnostics remain.
+
+Both earlier HST self-pairs and the libv90modem
+V.90 reference continued to pass. All 102
+regression tests passed during both experiments.
+
+The consolidated HST matrix contains six selectable
+routes, of which two have completed verified binary
+transfers. The remaining four are documented
+interoperability limitations.
+
+No upstream implementation was modified.
 
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.

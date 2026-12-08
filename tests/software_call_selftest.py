@@ -2215,7 +2215,8 @@ class SoftwareTests(unittest.TestCase):
             )
 
     def test_hst_software_matrix(self):
-        supported = {"dmodem", "binmodem"}
+        originators = {"dmodem", "binmodem"}
+        answerers = {"dmodem", "binmodem", "libv90modem"}
 
         backends = (
             "v90modem", "dmodem",
@@ -2234,7 +2235,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="hst",
                     )
 
-                    if not {caller, answerer} <= supported:
+                    if caller not in originators or answerer not in answerers:
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -2301,6 +2302,40 @@ class SoftwareTests(unittest.TestCase):
                 self.assertFalse(
                     b212_raw_profile(a, b, "hst")
                 )
+
+    def test_libv90modem_hst_answer_policy(self):
+        from libv90modem import MODES
+        from error_control import validate_server_policy
+        from libv90modem_caller import LibV90Caller
+
+        self.assertIn("hst", MODES)
+
+        self.assertEqual(
+            validate_server_policy(
+                "libv90modem", "auto", "hst",
+            ),
+            "auto",
+        )
+
+        for policy in ("raw", "lapm"):
+            with self.assertRaises(ValueError):
+                validate_server_policy(
+                    "libv90modem", policy, "hst",
+                )
+
+        self.assertEqual(
+            validate_server_policy(
+                "libv90modem", "lapm", "v90",
+            ),
+            "lapm",
+        )
+
+        with self.assertRaises(ValueError):
+            LibV90Caller(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode="hst",
+            )
 
     def test_invalid_options(self):
         for extra in (

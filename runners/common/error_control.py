@@ -75,7 +75,7 @@ def validate_server_policy(server, policy, mode=None):
         )
 
     if (
-        server == "binmodem"
+        server in ("binmodem", "libv90modem")
         and mode == "hst"
         and policy != "auto"
     ):

@@ -25,6 +25,8 @@ static const char *ec_policy = "auto";
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
+static int hst_requested;
+static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
 
@@ -71,6 +73,11 @@ static void log_line(void)
 
     fprintf(stderr, " retrains=%u renegotiations=%u\n",
             st.retrains, st.renegotiations);
+
+    if (hst_requested)
+        fprintf(stderr,
+                "MODEMLAB_HST_LINE tx=%d rx=%d reversals=%u\n",
+                st.tx_bps, st.rx_bps, st.reversals);
 }
 
 static const char *ec_state_name(int value)
@@ -114,6 +121,17 @@ static void log_ec(void)
             st.tx_i, st.rx_i, st.tx_i_retx,
             st.tx_rej, st.rx_rej, st.t401_expiries,
             st.violations);
+
+    if (hst_requested)
+        fprintf(stderr,
+                "MODEMLAB_HST_EC_STATUS "
+                "protocol=%d state=%d reason=%d "
+                "framing=%d opt=%d streamlined=%d "
+                "hst=%d rates=0x%x back300=%d\n",
+                st.protocol, st.state, st.reason,
+                st.mnp_framing, st.mnp_opt,
+                st.mnp_streamlined,
+                st.hst, st.hst_rates, st.hst_back300);
 }
 
 static int get_bit(void *user)
@@ -154,6 +172,17 @@ static void on_event(void *user, v90m_event event)
 
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
+
+        if (hst_requested &&
+            state.modulation != V90M_CONN_HST) {
+
+            fprintf(stderr,
+                    "MODEMLAB_HST_UNEXPECTED_CARRIER %s\n",
+                    v90m_conn_name(state.modulation));
+
+            policy_error = 1;
+            break;
+        }
 
         if (bell212_requested &&
             (state.modulation != V90M_CONN_BELL212A ||
@@ -204,6 +233,11 @@ static void on_event(void *user, v90m_event event)
         v90m_ec_cfg_default(&cfg, originator);
         cfg.detect = !state.odp_bypass;
 
+        if (hst_requested) {
+            cfg.mnp.enable = 1;
+            cfg.fallback = 0;
+        }
+
         if (!strcmp(ec_policy, "lapm")) {
             cfg.fallback = 0;
             cfg.mnp.enable = 0;
@@ -220,9 +254,16 @@ static void on_event(void *user, v90m_event event)
 
         ec_on = 1;
 
-        fprintf(stderr, "CONNECT %d/%d %s\n",
-                state.tx_bps, state.rx_bps,
-                v90m_conn_name(state.modulation));
+        if (hst_requested) {
+            fprintf(stderr,
+                    "MODEMLAB_HST_CARRIER %d/%d\n",
+                    state.tx_bps, state.rx_bps);
+        } else {
+            fprintf(stderr, "CONNECT %d/%d %s\n",
+                    state.tx_bps, state.rx_bps,
+                    v90m_conn_name(state.modulation));
+        }
+
         log_line();
         break;
     }
@@ -300,6 +341,14 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
             ~(V90M_MOD_V90 | V90M_MOD_V92);
         cfg->modulations |=
             V90M_MOD_V34 | V90M_MOD_K56;
+    } else if (!strcmp(mode, "hst")) {
+        if (originator || strcmp(ec_policy, "auto"))
+            return -1;
+
+        hst_requested = 1;
+        cfg->modulations = V90M_MOD_HST;
+        cfg->max_down_bps = 16800;
+        cfg->max_up_bps = 16800;
     } else if (!strcmp(mode, "v34")) {
         cfg->modulations = V90M_MOD_V34;
     } else if (!strcmp(mode, "v32bis")) {
@@ -550,6 +599,11 @@ int main(int argc, char **argv)
 
     v90m_ec_cfg_default(&ecc, originator);
 
+    if (hst_requested) {
+        ecc.mnp.enable = 1;
+        ecc.fallback = 0;
+    }
+
     if (!strcmp(ec_policy, "lapm")) {
         ecc.fallback = 0;
         ecc.mnp.enable = 0;
@@ -605,6 +659,23 @@ int main(int argc, char **argv)
         v90m_async_destroy(async_dte);
         v90m_ec_destroy(ec);
         return 1;
+    }
+
+    if (hst_requested) {
+        err = v90m_ec_link_hst(ec, modem);
+
+        if (err != V90M_OK) {
+            fprintf(stderr,
+                    "HST endpoint link failed: %d\n", err);
+
+            v90m_destroy(modem);
+            v90m_async_destroy(async_dte);
+            v90m_ec_destroy(ec);
+            return 1;
+        }
+
+        fprintf(stderr,
+                "MODEMLAB_HST_ENDPOINT_LINKED 1\n");
     }
 
     fprintf(stderr, "MODEMLAB_EC_POLICY %s\n",
@@ -682,6 +753,41 @@ int main(int argc, char **argv)
                                 "MODEMLAB_EC_PROTOCOL %s\n",
                                 protocol);
 
+                        if (hst_requested) {
+                            if (current_ec != V90M_EC_CONNECTED ||
+                                st.protocol != V90M_EC_PROTO_MNP) {
+
+                                fprintf(stderr,
+                                        "MODEMLAB_HST_INVALID_LINK\n");
+
+                                status = 1;
+                                break;
+                            }
+
+                            if (!hst_link_ready) {
+                                v90m_get_state(modem, &state);
+
+                                if (state.modulation != V90M_CONN_HST) {
+                                    status = 1;
+                                    break;
+                                }
+
+                                hst_link_ready = 1;
+
+                                fprintf(stderr,
+                                        "MODEMLAB_HST_LINK_READY "
+                                        "profile=%d rates=0x%x "
+                                        "back300=%d\n",
+                                        st.hst, st.hst_rates,
+                                        st.hst_back300);
+
+                                fprintf(stderr,
+                                        "CONNECT %d/%d %s\n",
+                                        state.tx_bps, state.rx_bps,
+                                        v90m_conn_name(state.modulation));
+                            }
+                        }
+
                         if (!strcmp(ec_policy, "lapm") &&
                             strcmp(protocol, "lapm")) {
                             fprintf(stderr,
@@ -698,7 +804,7 @@ int main(int argc, char **argv)
                     status = 1;
                     break;
                 }
-            } else {
+            } else if (!hst_requested || hst_link_ready) {
                 space = payload_write_space();
 
                 if (space > sizeof payload)
@@ -736,6 +842,13 @@ int main(int argc, char **argv)
 
     if (ec_on && !async_dte)
         log_ec();
+
+    if (hst_requested) {
+        log_line();
+
+        if (!hst_link_ready)
+            status = 1;
+    }
 
     if (async_dte)
         fprintf(stderr,
