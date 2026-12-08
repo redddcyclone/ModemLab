@@ -2017,6 +2017,113 @@ class SoftwareTests(unittest.TestCase):
             caller_environment("x2"),
         )
 
+    def test_k56_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller, answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="k56",
+                    )
+
+                    if caller not in ("v90modem", "binmodem"):
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "k56",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "k56",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+                    for backend in (caller, answerer):
+                        self.assertEqual(
+                            native_software_ec_policy(
+                                backend, "k56",
+                            ),
+                            "auto",
+                        )
+
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, "k56",
+                        )
+                    )
+
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "k56",
+                        )
+                    )
+
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, "k56",
+                        )
+                    )
+
+    def test_k56_native_callers(self):
+        from v90modem import native_mode
+        from v90modem_caller import V90ModemCaller
+        from binmodem_caller import BinModemCaller
+        from dmodem_caller import DModemCaller
+        from libv90modem_caller import LibV90Caller
+
+        self.assertEqual(native_mode("k56"), "k56")
+
+        v90 = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="k56",
+        )
+
+        native = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="k56",
+        )
+
+        self.assertEqual(v90.mode, "k56")
+        self.assertEqual(native.native_mode, "K56")
+
+        with self.assertRaises(ValueError):
+            DModemCaller(
+                ROOT / "unused", ROOT,
+                15060, 90,
+                mode="k56",
+            )
+
+        with self.assertRaises(ValueError):
+            LibV90Caller(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode="k56",
+            )
+
+        self.assertNotIn(
+            "ME_V92_PCM_UPSTREAM",
+            caller_environment("k56"),
+        )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

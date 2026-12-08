@@ -748,6 +748,71 @@ No upstream DSP modifications, forced rate
 adjustments or error suppression were introduced.
 The symmetric x2 variant is outside this matrix.
 
+### K56flex interoperability
+
+The canonical k56 mode selects K56flex asymmetric
+PCM modulation.
+
+    ./lab run v90modem v90modem --mode k56 --size 4K
+    ./lab run binmodem libv90modem --mode k56 --size 4K
+
+The pinned v90modem and BinModem implementations
+support both originating and answering K56flex calls.
+D-Modem and libv90modem are answerer-only.
+
+Four of eight selectable routes completed verified
+binary transfers using genuine K56flex.
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | 52000/31200 | Training failure | Training failure | Training failure |
+| BinModem | Training failure | 56000/31200 | 56000/31200 | 56000/31200 |
+
+Rates are downstream/upstream in bit/s.
+
+All four successful calls transferred 4096 bytes,
+verified matching SHA-256 and exact answerer byte
+counts, negotiated V.42 LAPM and completed clean
+native teardown.
+
+Measured useful roundtrip throughput was 20208.84,
+14212.77, 16777.08 and 9811.51 bit/s respectively.
+
+The four unsuccessful routes did not establish an
+application CONNECT:
+
+- v90modem to D-Modem: V.8bis succeeded, followed
+  by client GATE_C failure.
+- v90modem to libv90modem: K56D_ERR_NO_MP in phase 4.
+- v90modem to BinModem: no valid peer V.8bis message,
+  followed by unsuccessful training.
+- BinModem to v90modem: V.8bis and phase 2 succeeded,
+  but the caller could not locate Js after TRN1A.
+
+No successful fallback transfers were observed.
+
+The v90modem self-pair's generic engine DATA trace
+uses V34 and NONE modulation labels. Its specific
+K56flex DATA-entry records establish the actual
+carrier and negotiated rates at both ends. The
+initial auditor required manual review of these
+records.
+
+All 97 regression tests and three earlier-modulation
+reference calls passed. All eleven answerer archives
+were complete.
+
+The BinModem self-pair transferred the full verified
+payload and completed clean teardown, but its PCAP
+reported two kernel drops. That observation remains
+a capture-quality failure and is not a packet-perfect
+capture qualification. A subsequent reference call
+will exercise this route again.
+
+All four upstream repositories remain pinned and
+unmodified. No native failures, unexpected data or
+capture errors are suppressed.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
