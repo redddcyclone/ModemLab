@@ -157,8 +157,14 @@ def build_software_plan(config, args):
 
     policy = select_policy(config, getattr(args, "error_control", None))
 
-    if policy != "auto":
-        raise ValueError("Explicit software RAW/LAPM is not implemented")
+    if policy != "auto" and not (
+        pair == ("dmodem", "dmodem")
+        and args.mode in ("v32bis", "v34")
+    ):
+        raise ValueError(
+            "Explicit software RAW/LAPM currently requires "
+            "a D-Modem self-pair using V.32bis or V.34"
+        )
 
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
@@ -557,7 +563,12 @@ def supervise_software(config, plan, directory, child_factory):
             plan["client_mode"],
         )
 
-        if pair_raw:
+        explicit_policy = plan["error_control_policy"]
+
+        if explicit_policy != "auto":
+            caller_policy = explicit_policy
+            answerer_policy = explicit_policy
+        elif pair_raw:
             caller_policy = "raw"
             answerer_policy = "raw"
 
@@ -675,7 +686,11 @@ def supervise_software(config, plan, directory, child_factory):
 
         originator.initialize()
 
-        if pair_raw:
+        if explicit_policy != "auto":
+            result["caller_native_ec"] = (
+                originator.configure_native_ec(explicit_policy)
+            )
+        elif pair_raw:
             result["caller_native_ec"] = (
                 originator.configure_native_raw()
             )
@@ -722,7 +737,7 @@ def supervise_software(config, plan, directory, child_factory):
         # that the remote DTE is ready.
         # Coordinate the validated local adapters
         # without consuming DATA or adding fixed delays.
-        if requires_answerer_data_ready(
+        if explicit_policy == "raw" or requires_answerer_data_ready(
             caller_name,
             answerer_name,
             plan["client_mode"],
@@ -980,6 +995,11 @@ def supervise_software(config, plan, directory, child_factory):
             if key in result
         },
     }
+
+    if plan["error_control_policy"] != "auto":
+        result["client"]["result"].update(
+            result.get("caller_native_ec") or {}
+        )
 
     if result.get("answerer_forced"):
         result["server"]["forced"] = True

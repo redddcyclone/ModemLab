@@ -420,8 +420,15 @@ class DModemCaller:
 
     def configure_native_raw(self):
         """Configure native RAW and verify AT readback."""
+        return self.configure_native_ec("raw")
 
-        self.native_ec = policy_fields("raw")
+    def configure_native_ec(self, policy):
+        """Configure explicit RAW or LAPM with verified readback."""
+
+        if policy not in ("raw", "lapm"):
+            raise ValueError("Unsupported explicit native policy")
+
+        self.native_ec = policy_fields(policy)
 
         def command(text):
             lines = []
@@ -437,7 +444,7 @@ class DModemCaller:
 
         configure_at(
             command,
-            "raw",
+            policy,
             self.native_ec,
         )
 

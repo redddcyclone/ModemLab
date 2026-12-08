@@ -3527,6 +3527,98 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 native.initialize()
 
+    def test_explicit_dmodem_software_ec_matrix(self):
+        backends = (
+            "dmodem", "v90modem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                for mode in ("v32bis", "v34", "v90", "v92"):
+                    for policy in ("raw", "lapm"):
+                        options = args(
+                            modem=caller,
+                            server=answerer,
+                            mode=mode,
+                            error_control=policy,
+                        )
+
+                        with self.subTest(
+                            caller=caller,
+                            answerer=answerer,
+                            mode=mode,
+                            policy=policy,
+                        ):
+                            if (
+                                caller == answerer == "dmodem"
+                                and mode in ("v32bis", "v34")
+                            ):
+                                plan = build_software_plan(
+                                    config(), options,
+                                )
+                                self.assertEqual(
+                                    plan["error_control_policy"],
+                                    policy,
+                                )
+                            else:
+                                with self.assertRaises(ValueError):
+                                    build_software_plan(
+                                        config(), options,
+                                    )
+
+    def test_dmodem_explicit_native_ec(self):
+        from dmodem_caller import DModemCaller
+
+        for policy, setting in (
+            ("raw", "1,0,1"),
+            ("lapm", "3,3,5"),
+        ):
+            with self.subTest(policy=policy):
+                caller = DModemCaller(
+                    ROOT / "unused",
+                    ROOT, 15060, 90,
+                    mode="v34",
+                )
+
+                def reply(*args, **kwargs):
+                    command = args[1]
+                    lines = kwargs["lines"]
+
+                    if command == "AT+ES?":
+                        lines.append("+ES: " + setting)
+                    elif command == "AT+ER?":
+                        lines.append("+ER: 1")
+
+                    lines.append("OK")
+
+                with patch(
+                    "dmodem_caller.at",
+                    side_effect=reply,
+                ) as at:
+                    fields = caller.configure_native_ec(policy)
+
+                self.assertTrue(fields["error_control_applied"])
+                self.assertEqual(
+                    fields["error_control_requested"], policy,
+                )
+                self.assertEqual(
+                    fields["error_control_setting"], setting,
+                )
+                self.assertEqual(
+                    [c.args[1] for c in at.call_args_list],
+                    [
+                        "AT+ES=" + setting,
+                        "AT+ES?",
+                        "AT+ER=1",
+                        "AT+ER?",
+                    ],
+                )
+
+                with patch("dmodem_caller.at"):
+                    with self.assertRaises(RuntimeError):
+                        caller.configure_native_ec(policy)
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

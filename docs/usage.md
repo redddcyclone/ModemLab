@@ -2018,9 +2018,63 @@ the V.34 and V.61 reference calls.
 All four upstream repositories remain pinned
 and unmodified.
 
-Other modulation pairings and explicit software RAW/LAPM
-are not yet supported.
+Other modulation pairings remain outside the current matrix.
+Explicit software RAW/LAPM is supported for the D-Modem
+self-pair in V.32bis and V.34, as documented below.
 Repeated software calls stop on the first failed attempt.
+
+### Explicit software error-control policies
+
+D-Modem self-pair calls support explicit RAW and
+required LAPM in V.32bis and V.34.
+
+    ./lab run dmodem dmodem --mode v32bis --error-control raw --size 4K
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --size 4K
+
+Both endpoints apply and verify AT+ES and AT+ER.
+
+RAW requires AT+ES=1,0,1 and negotiated +ER: NONE.
+LAPM requires AT+ES=3,3,5 and negotiated +ER: LAPM.
+
+The orchestrator verifies both participants.
+A missing or mismatched negotiated protocol
+prevents successful call qualification.
+
+| Mode | Policy | Carrier bit/s | Useful bit/s per direction |
+| --- | --- | --- | --- |
+| V.32bis | auto | 14400 | 9526.29 |
+| V.32bis | raw | 14400 | 10503.36 |
+| V.32bis | lapm | 14400 | 9527.01 |
+| V.34 | auto | 33600 | 19507.67 |
+| V.34 | raw | 33600 | 21017.23 |
+| V.34 | lapm | 33600 | 19510.98 |
+
+All six calls transferred 4096 bytes per direction
+with matching SHA-256, confirmed native carriers,
+clean teardown and complete packet captures.
+
+All four explicit-policy calls verified the
+requested protocol at both endpoints and in the
+global orchestrator result.
+
+Native DATA readiness is required for explicit RAW
+to prevent transmission before the remote DTE
+has entered DATA.
+
+The AUTO and LAPM calls negotiated FCS-32 and zstd
+compression. RAW bypassed the negotiated link.
+
+The measured throughput differences therefore
+include compression, framing and buffering effects.
+
+All 123 regression tests passed.
+
+Other explicit software EC pairings remain rejected.
+The automatic policy and existing native RAW
+profiles remain unchanged.
+
+All four upstream repositories remain pinned
+and unmodified.
 
 ## Benchmark parameters
 
