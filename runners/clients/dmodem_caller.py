@@ -162,6 +162,8 @@ class DModemCaller:
         "v22bis-fast": "AT+MS=V22B,0",
         "b212-fast": "AT+MS=B212,0",
         "v34": "AT+MS=34,0",
+        "k56": "AT+MS=56",
+        "x2": "AT+MS=X2",
         "v90": "AT+MS=90",
         "v92": "AT+MS=92",
         "v91": "AT+MS=91",

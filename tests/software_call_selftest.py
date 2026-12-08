@@ -1195,6 +1195,8 @@ class SoftwareTests(unittest.TestCase):
             ("pep", "AT+MS=PEP,0"),
             ("v29-fastpos", "AT+MS=V29FP,0,4800,9600"),
             ("v34", "AT+MS=34,0"),
+            ("k56", "AT+MS=56"),
+            ("x2", "AT+MS=X2"),
             ("v91", "AT+MS=91"),
         ):
             with self.subTest(mode=mode):
@@ -1993,7 +1995,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="x2",
                     )
 
-                    if caller not in ("v90modem", "binmodem"):
+                    if caller not in ("v90modem", "binmodem", "dmodem"):
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -2064,12 +2066,12 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(v90.mode, "x2")
         self.assertEqual(native.native_mode, "X2")
 
-        with self.assertRaises(ValueError):
-            DModemCaller(
-                ROOT / "unused", ROOT,
-                15060, 90,
-                mode="x2",
-            )
+        dmodem = DModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90,
+            mode="x2",
+        )
+        self.assertEqual(dmodem.mode, "x2")
 
         with self.assertRaises(ValueError):
             LibV90Caller(
@@ -2100,7 +2102,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="k56",
                     )
 
-                    if caller not in ("v90modem", "binmodem"):
+                    if caller not in ("v90modem", "binmodem", "dmodem"):
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -2171,12 +2173,12 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(v90.mode, "k56")
         self.assertEqual(native.native_mode, "K56")
 
-        with self.assertRaises(ValueError):
-            DModemCaller(
-                ROOT / "unused", ROOT,
-                15060, 90,
-                mode="k56",
-            )
+        dmodem = DModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90,
+            mode="k56",
+        )
+        self.assertEqual(dmodem.mode, "k56")
 
         with self.assertRaises(ValueError):
             LibV90Caller(

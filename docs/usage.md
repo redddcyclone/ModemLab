@@ -328,6 +328,78 @@ passed. All 121 regression tests passed.
 
 The upstream repositories remain pinned and unchanged.
 
+### D-Modem K56flex and x2 origination
+
+The native D-Modem caller supports K56flex and x2
+over SIP, using AT+MS=56 and AT+MS=X2.
+
+    ./lab run dmodem dmodem --mode k56 --size 4K
+    ./lab run dmodem libv90modem --mode x2 --size 4K
+
+The legacy PCM protocols select their roles through
+their native negotiation procedures.
+
+| Answerer | K56flex | x2 |
+| --- | --- | --- |
+| D-Modem | 56000/31200 | 32000/24000 |
+| libv90modem | 56000/31200 | 32000/24000 |
+| BinModem | 56000/31200 | 32000/24000 |
+| v90modem | NO CARRIER | NO CARRIER |
+
+Rates are downstream/upstream in bit/s.
+
+| Answerer | Mode | Useful bit/s per direction |
+| --- | --- | --- |
+| D-Modem | K56flex | 21023.73 |
+| libv90modem | K56flex | 23410.19 |
+| BinModem | K56flex | 20480.79 |
+| D-Modem | x2 | 15887.18 |
+| libv90modem | x2 | 18835.42 |
+| BinModem | x2 | 17068.39 |
+
+All six successful candidate calls negotiated the
+requested carrier, with cross-checked native rates
+and exact 4096-byte binary roundtrips.
+
+The v90modem K56flex answerer detected the upstream
+S/S-bar but exhausted subsequent audio acquisition.
+
+The v90modem x2 answerer accepted the upstream MP
+but timed out in RECORD_TX without receiving E.
+The D-Modem caller did not recognize the expected
+server record and attempted V.32bis fallback before
+the call ended.
+
+These are observed interoperability failures.
+Their exact DSP causes remain unverified.
+
+The successful x2 calls established the initial
+32000/24000 rates. Higher rates and subsequent
+renegotiation are not covered by these short calls.
+
+The previously incomplete D-Modem-to-BinModem V.90
+capture was repeated successfully at 56000/31200,
+with 19278.77 useful bit/s and no capture drops.
+
+The D-Modem-to-libv90modem V.92 reference also passed
+at 56000/44000, with 30999.84 useful bit/s.
+
+All ten calls produced complete packet captures and
+matching answerer archives, including both failures.
+
+All 121 regression tests passed. The collection
+audit passed with no issues.
+
+The sixteen additional D-Modem PCM originator
+routes have now been evaluated:
+
+- V.90: four of four.
+- V.92: two of four.
+- K56flex: three of four.
+- x2: three of four.
+
+The upstream repositories remain pinned and unchanged.
+
 ### V.91 digital-to-digital calls
 
 D-Modem supports direct digital V.91 calls:
