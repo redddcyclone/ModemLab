@@ -49,6 +49,7 @@ MODES = {
     "v32terbo": "232",
     "zyx": "ZYX",
     "vcvm": "VCVM",
+    "v61": "V61",
     "hst": "HST",
     "v26ter": "V26T",
     "v26bis": "V26B",

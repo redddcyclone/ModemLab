@@ -1610,6 +1610,46 @@ remain outside this validation.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.61 data-only operation
+
+The D-Modem self-pair supports the native
+V.61 carrier in data-only operation.
+
+    ./lab run dmodem dmodem --mode v61 --size 4K
+    ./lab run dmodem dmodem --mode v61 --size 16K
+
+Both endpoints select AT+MS=V61.
+
+Native diagnostics confirmed voice no, followed
+by data-only operation at 14400 bit/s in each
+direction, without modulation fallback.
+
+The native V.42 link established FCS-32 and
+the D-Modem Zstandard compression extension.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 4096 | 9526.04 |
+| 16384 | 12047.31 |
+
+Both calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+Caller dial-to-CONNECT times were approximately
+8.74 seconds.
+
+All 118 regression tests passed, together with
+V.34 and V.cvm reference calls.
+
+This validates only the data-only mode of V.61.
+Simultaneous analogue speech and data,
+voice-driven rate transitions and physical
+ASVD modem interoperability were not tested.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
