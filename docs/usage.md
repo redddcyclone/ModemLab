@@ -2298,6 +2298,66 @@ These results validate ADC and Hayes XID negotiation
 between software peers, not physical Hayes modem
 interoperability, AFT data framing or Express 96.
 
+### Native link protocol audit
+
+An isolated build of the pinned D-Modem revision
+completed 54 native tests without failures:
+
+| Executable | Passed | Total |
+| --- | --- | --- |
+| link_test | 37 | 37 |
+| hayes_test | 14 | 14 |
+| core_test | 3 | 3 |
+
+The native tests covered MNP octet and HDLC framing,
+operation without MNP 4 optimizations, recovery from
+bit errors, MNP 10 negotiation and rate adaptation,
+Hayes firmware vectors and V.80 synchronous access.
+
+Core.Mnp10Climbs demonstrated nine successful rate
+changes on one simulated modem connection:
+
+| Modulation | Rate bit/s |
+| --- | --- |
+| V.22 | 1200 |
+| V.22bis | 2400 |
+| V.32bis | 4800 |
+| V.32bis | 7200 |
+| V.32bis | 9600 |
+| V.32bis | 12000 |
+| V.32bis | 14400 |
+| V.32terbo | 16800 |
+| V.32terbo | 19200 |
+| V.34 | 33600 |
+
+Both endpoints confirmed every rate change.
+The final V.34 startup was requested at 21600
+and established 33600 bit/s.
+
+After climbing, the test verified 20000 bytes
+in one direction and 15000 in the other,
+with both carriers still active.
+
+V.80 tests validated transparent and framed
+synchronous access, FCS modes, shielding,
+abort, underrun, overrun, retraining and
+rate renegotiation.
+
+Hayes AFT and Express 96 link tests passed
+in their native loopback environments.
+AFT call integration and Express 96 modulation
+remain upstream limitations.
+
+These are native link and simulated DSP tests,
+not additional SIP interoperability routes.
+
+All 123 ModemLab regressions also passed,
+for 177 successful tests in this audit.
+
+The isolated test build was removed afterward.
+Production binaries and all four upstream
+repositories remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
