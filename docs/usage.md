@@ -2240,6 +2240,64 @@ Rate adaptation under line degradation,
 actual rate shifts, physical cellular calls
 and the MNP 10EC data pump remain unvalidated.
 
+### Hayes ADC and proprietary XID sets
+
+D-Modem self-pair calls validated the Hayes AFT/HMP
+XID sets and all three compression selection rules.
+
+All calls used V.34 at 33600 bit/s, required LAPM,
+FCS-32 and 16384 pseudo-random bytes per direction.
+
+| Profile | Negotiated compression | Useful bit/s per direction |
+| --- | --- | --- |
+| Hayes S46=136 | None | 28496.55 |
+| Hayes S46=138 with V.42bis | V.42bis | 28492.52 |
+| Hayes S46=138, asymmetric offers | ADC | 28249.58 |
+
+The initial ADC attempt disabled V.42bis, V.44
+and zstd at both endpoints. It transferred data
+correctly but negotiated no compression.
+
+The pinned D-Modem hayes_offer() implementation
+clears the HMP compression flag unless Config::comp
+allows compression in both directions.
+
+The successful ADC experiment used asymmetric
+compression offers, keeping S46=138 at both ends:
+
+| Setting | Caller | Answerer |
+| --- | --- | --- |
+| +DS direction | 3 | 0 |
+| +DS44 direction | 0 | 3 |
+| +DSZ enabled | 0 | 0 |
+
+Both endpoints retained bidirectional compression
+capability without a common V.42bis or V.44 offer.
+
+Both exchanged HMP 8a/01 and explicitly logged
+Hayes ADC in both directions, followed by exact
+SHA-256-verified binary transfer.
+
+The successful ADC roundtrip took 4.639786 seconds.
+Its capture contained 4062 packets without kernel
+drops or truncated packets.
+
+Both experimental rounds passed all 123 existing
+regressions, plus 15 and 10 configuration tests,
+respectively.
+
+All four calls completed exact binary transfers.
+Three qualified their intended compression profile;
+the original ADC attempt remains a documented
+configuration limitation.
+
+All temporary adapter changes were restored.
+No upstream modifications were made.
+
+These results validate ADC and Hayes XID negotiation
+between software peers, not physical Hayes modem
+interoperability, AFT data framing or Express 96.
+
 ## Benchmark parameters
 
 | Option | Meaning |
