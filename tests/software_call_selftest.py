@@ -2743,6 +2743,82 @@ class SoftwareTests(unittest.TestCase):
                             )
                         )
 
+    def test_hst96_software_matrix(self):
+        from binmodem import MODES
+        from binmodem_caller import BinModemCaller
+
+        self.assertEqual(MODES["hst96"], "HST96")
+        self.assertEqual(MODES["hst"], "HST")
+
+        native = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="hst96",
+        )
+
+        self.assertEqual(
+            native.native_mode, "HST96",
+        )
+
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="hst96",
+                    )
+
+                    if caller != "binmodem" or answerer != "binmodem":
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "hst96",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "hst96",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "hst96",
+                        ),
+                        "auto",
+                    )
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, "hst96",
+                        )
+                    )
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "hst96",
+                        )
+                    )
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, "hst96",
+                        )
+                    )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

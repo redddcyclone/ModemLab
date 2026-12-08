@@ -43,7 +43,7 @@ PAIR_MODES = {
     ("dmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34",),
     ("v90modem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
     ("binmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
-    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "b202", "v23s", "v26", "v26-altb", "v33", "hst", "v34", "v90", "v92", "x2", "k56"),
+    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "b202", "v23s", "v26", "v26-altb", "v33", "hst", "hst96", "v34", "v90", "v92", "x2", "k56"),
     ("binmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "x2", "k56"),
     ("binmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "hst", "v90", "v92", "x2", "k56"),
     ("libv90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),

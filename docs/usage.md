@@ -1283,6 +1283,48 @@ and V.33.
 All four upstream repositories remain pinned
 and unmodified.
 
+### Original HST 9600
+
+The BinModem self-pair supports the original
+1986 HST profile independently of later HST.
+
+    ./lab run binmodem binmodem --mode hst96 --size 1K
+    ./lab run binmodem binmodem --mode hst96 --size 4K
+
+Both endpoints select AT+MS=HST96.
+
+Native line diagnostics confirmed MNP establishment,
+9600 bit/s forward and 300 bit/s backward.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 1024 | 347.30 |
+| 4096 | 388.97 |
+
+The generic native rate fields report 9600 bit/s
+for both directions. They do not describe the
+asymmetric HST channels.
+
+Likewise, the generic error_control field may
+report off even though the native HST session
+has established its own MNP link.
+
+The HST line diagnostics are authoritative for
+this carrier's channel rates and native MNP.
+
+Both calls completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+All 112 regression tests passed. Earlier HST
+16800/450, V.33 and PEP references also passed.
+
+This validates the BinModem software self-pair,
+not physical interoperability with a 1986 Courier.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
