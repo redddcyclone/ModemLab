@@ -50,6 +50,7 @@ MODES = {
     "zyx": "ZYX",
     "vcvm": "VCVM",
     "v61": "V61",
+    "v70": "34,1",
     "hst": "HST",
     "v26ter": "V26T",
     "v26bis": "V26B",
@@ -728,6 +729,39 @@ def run(args):
 
                     print(
                         "[PASS] FastConnect S49=1 verified",
+                        flush=True,
+                    )
+
+                if args.mode == "v70":
+                    at_command(
+                        port,
+                        "AT+A8E=1,1,,1+DSVD=1",
+                        transcript,
+                    )
+
+                    for query, expected in (
+                        ("AT+A8E?", "+A8E:1,1,0,1"),
+                        ("AT+DSVD?", "+DSVD:1"),
+                    ):
+                        lines = at_command(
+                            port, query, transcript,
+                        )
+
+                        values = [
+                            "".join(line.split()).upper()
+                            for line in lines
+                        ]
+
+                        if values.count(expected) != 1:
+                            raise RuntimeError(
+                                "DSVD readback mismatch: "
+                                + query
+                            )
+
+                    result["dsvd_configured"] = True
+
+                    print(
+                        "[PASS] DSVD configuration verified",
                         flush=True,
                     )
 

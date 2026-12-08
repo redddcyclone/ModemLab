@@ -3339,6 +3339,135 @@ class SoftwareTests(unittest.TestCase):
                         )
                     )
 
+    def test_v70_software_matrix(self):
+        from dmodem import MODES
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(MODES["v70"], "34,1")
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["v70"],
+            "AT+MS=34,1",
+        )
+
+        backends = (
+            "dmodem", "binmodem",
+            "v90modem", "libv90modem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    options = args(
+                        modem=caller,
+                        server=answerer,
+                        mode="v70",
+                    )
+
+                    if caller != "dmodem" or answerer != "dmodem":
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), options,
+                            )
+                        continue
+
+                    plan = build_software_plan(
+                        config(), options,
+                    )
+
+                    self.assertEqual(
+                        plan["client_mode"], "v70",
+                    )
+                    self.assertEqual(
+                        plan["server_mode"], "v70",
+                    )
+                    self.assertEqual(
+                        plan["error_control_policy"],
+                        "auto",
+                    )
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            caller, "v70",
+                        ),
+                        "auto",
+                    )
+                    self.assertTrue(
+                        requires_answerer_data_ready(
+                            caller, answerer, "v70",
+                        )
+                    )
+                    self.assertFalse(
+                        v22_raw_profile(
+                            caller, answerer, "v70",
+                        )
+                    )
+                    self.assertFalse(
+                        b212_raw_profile(
+                            caller, answerer, "v70",
+                        )
+                    )
+
+    def test_v70_configuration_readback(self):
+        from dmodem_caller import DModemCaller
+
+        native = DModemCaller(
+            ROOT / "unused", ROOT, 15060, 90,
+            mode="v70",
+        )
+
+        def at_ok(*args, **kwargs):
+            responses = {
+                "AT+A8E?": "+A8E: 1,1,0,1",
+                "AT+DSVD?": "+DSVD: 1",
+            }
+
+            if args[1] in responses:
+                kwargs["lines"].extend(
+                    [responses[args[1]], "OK"]
+                )
+
+        with patch(
+            "dmodem_caller.at",
+            side_effect=at_ok,
+        ) as command:
+            native.initialize()
+
+        commands = [
+            call.args[1]
+            for call in command.call_args_list
+        ]
+
+        self.assertEqual(
+            commands,
+            [
+                "AT", "ATE0Q0V1", "ATX3",
+                "AT+MS=34,1", "AT+MS?",
+                "ATS0=0", "ATS7=90",
+                "AT+A8E=1,1,,1+DSVD=1",
+                "AT+A8E?", "AT+DSVD?",
+            ],
+        )
+
+        def at_bad(*args, **kwargs):
+            if args[1] == "AT+A8E?":
+                kwargs["lines"].extend(
+                    ["+A8E: 1,1,0,1", "OK"]
+                )
+
+            if args[1] == "AT+DSVD?":
+                kwargs["lines"].extend(
+                    ["+DSVD: 0", "OK"]
+                )
+
+        with patch(
+            "dmodem_caller.at",
+            side_effect=at_bad,
+        ):
+            with self.assertRaises(RuntimeError):
+                native.initialize()
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

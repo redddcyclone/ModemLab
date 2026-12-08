@@ -151,6 +151,7 @@ class DModemCaller:
         "zyx": "AT+MS=ZYX",
         "vcvm": "AT+MS=VCVM",
         "v61": "AT+MS=V61",
+        "v70": "AT+MS=34,1",
         "hst": "AT+MS=HST",
         "v26ter": "AT+MS=V26T",
         "v26bis": "AT+MS=V26B",
@@ -345,6 +346,40 @@ class DModemCaller:
 
             print(
                 "[PASS] FastConnect S49=1 verified",
+                flush=True,
+            )
+
+        if self.mode == "v70":
+            at(
+                self.port,
+                "AT+A8E=1,1,,1+DSVD=1",
+                self.transcript,
+            )
+
+            for query, expected in (
+                ("AT+A8E?", "+A8E:1,1,0,1"),
+                ("AT+DSVD?", "+DSVD:1"),
+            ):
+                lines = []
+
+                at(
+                    self.port, query,
+                    self.transcript,
+                    lines=lines,
+                )
+
+                values = [
+                    "".join(line.split()).upper()
+                    for line in lines
+                ]
+
+                if values.count(expected) != 1:
+                    raise RuntimeError(
+                        "DSVD readback mismatch: " + query
+                    )
+
+            print(
+                "[PASS] DSVD configuration verified",
                 flush=True,
             )
 

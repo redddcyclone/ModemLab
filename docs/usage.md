@@ -240,18 +240,26 @@ including the two failed negotiations.
 A failed negotiation remains a failed call even when
 both native DSP processes return zero.
 
-### D-Modem PCM role limitations
+### D-Modem PCM roles
 
-The pinned D-Modem upstream documents that dmodemd
-always operates as the digital modem on SIP calls.
-Its analogue V.90/V.92 implementation is available on
-hardware modem lines, not the current SIP transport.
+The pinned D-Modem implementation supports both
+analogue and digital PCM roles over SIP.
 
-Consequently, V.90/V.92 analogue origination from D-Modem
-is not exposed by the direct software call planner.
+Its SIP client supports V.90, V.92, K56flex and x2.
+S117 selects automatic (0), digital (1), or
+analogue (2) PCM operation on a digital line.
 
-The upstream also implements V.91 digital-to-digital
-operation, which is distinct from V.90 and V.92.
+See the pinned upstream documentation in
+D-Modem/docs/dsp/sip-client.md and its technical
+details, and the corresponding role selection
+in dsp/dp_v34.cpp.
+
+The earlier restriction against D-Modem PCM
+origination reflected an obsolete upstream
+limitation. These originator routes require
+separate ModemLab validation.
+
+V.91 remains a distinct digital-to-digital mode.
 
 ### V.91 digital-to-digital calls
 
@@ -1646,6 +1654,64 @@ This validates only the data-only mode of V.61.
 Simultaneous analogue speech and data,
 voice-driven rate transitions and physical
 ASVD modem interoperability were not tested.
+
+All four upstream repositories remain pinned
+and unmodified.
+
+### V.70 DSVD data channel
+
+The D-Modem self-pair supports the data channel
+of V.70 through the V.76 multiplexer.
+
+    ./lab run dmodem dmodem --mode v70 --size 4K
+    ./lab run dmodem dmodem --mode v70 --size 16K
+
+Both endpoints select AT+MS=34,1 and enable
+AT+A8E=1,1,,1+DSVD=1 with verified readback.
+
+Both calls negotiated DSVD in V.8bis and
+established V.34 at 33600 bit/s in each direction.
+
+The answerer initiated V.76 and opened the
+DLCI 0 data channel using V.75 OpenLogicalChannel
+in error-recovery mode (ERM).
+
+Both endpoints confirmed the logical channel
+opening and acknowledgement.
+
+Positive answerer DATA readiness is required.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 4096 | 22808.28 |
+| 16384 | 28942.41 |
+
+The conventional V.34 reference achieved
+19509.43 useful bit/s with a 4096-byte payload.
+
+The V.76 data channel has no compression.
+
+Both calls completed exact binary roundtrips
+with matching SHA-256 and complete packet captures.
+
+SIP teardown completed successfully in both calls.
+The caller sent CloseLogicalChannel and the
+answerer received it and sent its acknowledgement.
+
+However, neither caller log confirmed receipt
+of CloseLogicalChannelAck before call termination.
+
+Thus, full graceful V.76 logical-channel closure
+remains unverified. This is separate from the
+successful SIP teardown and binary integrity.
+
+No voice channel was opened.
+Simultaneous voice and data, G.729A/B operation
+and physical DSVD modem interoperability remain
+outside this validation.
+
+All 120 regression tests passed, together with
+the V.34 and V.61 reference calls.
 
 All four upstream repositories remain pinned
 and unmodified.
