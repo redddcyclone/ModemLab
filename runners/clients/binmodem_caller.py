@@ -41,7 +41,7 @@ class BinModemCaller:
 
         if mode not in (
             "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
-            "v32", "v32bis", "v32terbo", "v34", "v90", "v92", "x2", "k56", "hst", "v26ter", "v26bis",
+            "v32", "v32bis", "v32terbo", "v34", "v90", "v92", "x2", "k56", "hst", "v26ter", "v26bis", "b202", "v23s",
         ):
             raise ValueError(
                 f"Unsupported BinModem caller mode: {mode}"

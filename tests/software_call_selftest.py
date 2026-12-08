@@ -2519,6 +2519,83 @@ class SoftwareTests(unittest.TestCase):
                     b212_raw_profile(a, b, "v26bis")
                 )
 
+    def test_half_duplex_fsk_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for mode in ("b202", "v23s"):
+            for caller in backends:
+                for answerer in backends:
+                    with self.subTest(
+                        mode=mode,
+                        caller=caller,
+                        answerer=answerer,
+                    ):
+                        options = args(
+                            modem=caller,
+                            server=answerer,
+                            mode=mode,
+                        )
+
+                        if caller != "binmodem" or answerer != "binmodem":
+                            with self.assertRaises(ValueError):
+                                build_software_plan(
+                                    config(), options,
+                                )
+                            continue
+
+                        plan = build_software_plan(
+                            config(), options,
+                        )
+
+                        self.assertEqual(
+                            plan["client_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["server_mode"], mode,
+                        )
+                        self.assertEqual(
+                            plan["error_control_policy"], "auto",
+                        )
+                        self.assertTrue(
+                            requires_answerer_data_ready(
+                                caller, answerer, mode,
+                            )
+                        )
+                        self.assertFalse(
+                            v22_raw_profile(caller, answerer, mode)
+                        )
+                        self.assertFalse(
+                            b212_raw_profile(caller, answerer, mode)
+                        )
+
+    def test_half_duplex_fsk_native_callers(self):
+        from binmodem import MODES
+        from binmodem_caller import BinModemCaller
+
+        for mode, selection in (
+            ("b202", "B202"),
+            ("v23s", "V23S"),
+        ):
+            self.assertEqual(MODES[mode], selection)
+
+            caller = BinModemCaller(
+                ROOT / "unused", ROOT,
+                15060, 90, 120,
+                mode=mode,
+            )
+
+            self.assertEqual(
+                caller.native_mode, selection,
+            )
+
+            self.assertEqual(
+                native_software_ec_policy("binmodem", mode),
+                "auto",
+            )
+
     def test_invalid_options(self):
         for extra in (
             {"server": "unknown-backend"},

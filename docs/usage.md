@@ -1106,6 +1106,67 @@ engine, using a bounded 128-byte window.
 The initial matrix validates the 2400 bit/s
 variant only. No upstream source was modified.
 
+### Bell 202 and V.23 switched-carrier interoperability
+
+The canonical b202 and v23s modes expose the
+BinModem native half-duplex FSK implementations.
+
+    ./lab run binmodem binmodem --mode b202 --size 512 --window 512
+    ./lab run binmodem binmodem --mode v23s --size 512 --window 512
+
+Bell 202 uses the B202 native carrier selection,
+1200 Hz mark and 2200 Hz space at 1200 bit/s.
+Its native turn-off procedure includes a 900 Hz
+soft carrier turn-off tone.
+
+V.23S uses the V23S native selection, with the
+mode 2 forward channel at 1200 bit/s, 1300 Hz
+mark and 2100 Hz space. The endpoints alternate
+transmission instead of using a fixed 75 bit/s
+backward channel.
+
+V.23S is distinct from the asymmetric v23c mode.
+The D-Modem four-wire Bell 202 implementation is
+outside this half-duplex matrix.
+
+Both selectable self-pairs completed two verified
+transfers, using payloads and bounded windows of
+128 and 512 bytes.
+
+| Mode | 128-byte throughput | 512-byte throughput |
+| --- | --- | --- |
+| Bell 202 | 392.76 | 454.65 |
+| V.23S | 394.88 | 455.66 |
+
+Values are useful roundtrip bit/s per direction.
+
+All four calls reported 1200 bit/s in both available
+directions, without simultaneous full-duplex
+operation. The native logs recorded one carrier
+turn-off event at each endpoint during each call.
+
+Automatic native EC policy is retained. Both
+native datapumps operate without error correction
+or compression. Positive answerer DATA readiness
+is required before application transfer.
+
+All payloads matched their SHA-256 references,
+with exact byte counts and clean native teardown.
+
+Validation passed 108 regression tests, four
+new FSK calls and three earlier-modulation
+reference calls.
+
+All seven observations preserved complete answerer
+archives and packet captures without kernel drops
+or truncation.
+
+No new transfer engine or upstream modifications
+were required.
+
+V.23S mode 1 at 600 bit/s is outside this initial
+validation.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
