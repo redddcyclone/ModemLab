@@ -1167,6 +1167,64 @@ were required.
 V.23S mode 1 at 600 bit/s is outside this initial
 validation.
 
+### V.26 alternatives A and B and V.33
+
+The BinModem self-pair exposes three native
+four-wire modulation profiles over direct SIP/RTP.
+
+    ./lab run binmodem binmodem --mode v26 --size 4K
+    ./lab run binmodem binmodem --mode v26-altb --size 4K
+    ./lab run binmodem binmodem --mode v33 --size 16K
+
+The v26 and v26-altb modes select V26 and V26ALTB
+respectively. They use distinct differential
+coding alternatives, both at 2400 bit/s.
+
+The v33 mode selects V33 and negotiated
+14400 bit/s in both directions.
+
+| Mode | Payload bytes | Useful bit/s per direction |
+| --- | --- | --- |
+| V.26 A | 1024 | 1502.38 |
+| V.26 A | 4096 | 1875.76 |
+| V.26 B | 1024 | 1501.49 |
+| V.26 B | 4096 | 1878.55 |
+| V.33 | 4096 | 10338.27 |
+| V.33 | 16384 | 11536.83 |
+
+All six calls established native V.42 with
+FCS-32 and V.44 compression. Both endpoints
+confirmed matching native rates and carrier
+selections.
+
+The two V.26 alternatives report the same
+negotiated standard name. Their distinct native
+AT selections identify the requested coding.
+
+All calls used automatic native EC and positive
+answerer DATA readiness, without forced delays
+or transfer-engine modifications.
+
+All 110 regression tests passed. Six new calls
+and three earlier-modulation references completed
+exact binary transfers with matching SHA-256,
+clean native teardown and complete packet captures.
+
+These are software calls using independent
+directional RTP audio streams. They do not
+constitute physical four-wire line validation.
+
+D-Modem's leased-line operation requires a
+separate transport and lifecycle assessment.
+Its four-wire implementations are not included
+in this SIP matrix.
+
+V.33 at 12000 bit/s and mixed V.26 coding
+interoperability are outside this validation.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.
