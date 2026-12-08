@@ -274,7 +274,7 @@ Both adapters verify the S117 readback.
     ./lab run dmodem dmodem --mode v90 --size 4K
     ./lab run dmodem libv90modem --mode v92 --size 4K
 
-The initial matrix used full training with
+The initial matrix disabled quick connect with
 DSP_V90A=1, DSP_V92A=1, DSP_V92A_UP=1 and
 DSP_V92A_QC=0.
 
@@ -399,6 +399,60 @@ routes have now been evaluated:
 - x2: three of four.
 
 The upstream repositories remain pinned and unchanged.
+
+### V.92 quick connect and fast parameter exchange
+
+Five D-Modem self-pair calls independently validated
+full training, short phase 2, quick connect, and fast
+parameter exchange initiated by either PCM endpoint.
+
+All calls transferred 65536 bytes in each direction,
+with matching SHA-256, native V.92 at 56000/41333
+bit/s, confirmed hangup and complete packet captures.
+
+| Experiment | Dial-to-CONNECT (s) | Useful bit/s per direction |
+| --- | --- | --- |
+| Full training | 14.740630 | 35520.96 |
+| Short phase 2 | 12.541456 | 36259.36 |
+| Quick connect and short phase 2 | 11.420814 | 36258.47 |
+| Analogue-initiated FPE | 12.540749 | 34267.27 |
+| Digital-initiated FPE | 12.540659 | 34583.57 |
+
+Full training used DSP_V92A_QC=0, DSP_V92_QC=0
+and DSP_V92_SHORT2=0.
+
+Short phase 2 was then enabled independently.
+
+Quick connect additionally enabled DSP_V92A_QC=1
+and DSP_V92_QC=1. Native QC1a, QCA1d, ANSpcm and
+TONEq evidence confirmed the abbreviated phase 1.
+
+Short phase 2 saved 2.199174 seconds. Adding quick
+connect saved a further 1.120642 seconds, for a
+total reduction of approximately 22.5 percent.
+
+FPE was triggered three seconds into native DATA:
+
+- DSP_V92A_FPE=3000c (analogue endpoint).
+- DSP_V92_FPE=3000 (digital endpoint).
+
+Both endpoints confirmed FPE completion, including
+E2u, FB1u and B1u, followed by continued DATA.
+
+The upstream rate remained 41333 bit/s in both
+FPE calls. Actual rate changes and automatic
+adaptation to channel degradation are not covered
+by this experiment.
+
+These tests validate the abbreviated training
+procedures, not persistent learned parameters
+across calls or real telephone network call waiting.
+
+All 121 regression tests passed. All five call
+archives and their nested answerer archives were
+verified. All five feature audits passed.
+
+No adapter or upstream source changes were required.
 
 ### V.91 digital-to-digital calls
 
