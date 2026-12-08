@@ -14,6 +14,7 @@
 
 static v90m_t *modem;
 static v90m_ec_t *ec;
+static v90m_async_t *async_dte;
 static int ec_on;
 static int originator;
 static int dte_fd = -1;
@@ -116,13 +117,24 @@ static void log_ec(void)
 static int get_bit(void *user)
 {
     (void)user;
-    return ec_on ? v90m_ec_tx_bit(ec) : 1;
+    if (!ec_on)
+        return 1;
+
+    if (async_dte)
+        return v90m_async_getbit(async_dte);
+
+    return v90m_ec_tx_bit(ec);
 }
 
 static void put_bit(void *user, int bit)
 {
     (void)user;
-    if (ec_on)
+    if (!ec_on)
+        return;
+
+    if (async_dte)
+        v90m_async_putbit(async_dte, bit);
+    else
         v90m_ec_rx_bit(ec, bit);
 }
 
@@ -140,6 +152,22 @@ static void on_event(void *user, v90m_event event)
 
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
+
+        if (async_dte) {
+            v90m_async_reset(async_dte);
+            ec_on = 1;
+
+            fprintf(stderr, "CONNECT %d/%d %s\n",
+                    state.tx_bps, state.rx_bps,
+                    v90m_conn_name(state.modulation));
+
+            log_line();
+
+            fprintf(stderr,
+                    "MODEMLAB_EC_PROTOCOL raw\n");
+
+            break;
+        }
 
         v90m_ec_cfg_default(&cfg, originator);
         cfg.detect = !state.odp_bypass;
@@ -168,7 +196,7 @@ static void on_event(void *user, v90m_event event)
     }
 
     case V90M_EV_RATES:
-        if (ec_on)
+        if (ec_on && !async_dte)
             v90m_ec_set_rates(
                 ec, state.tx_bps, state.rx_bps
             );
@@ -179,14 +207,14 @@ static void on_event(void *user, v90m_event event)
         break;
 
     case V90M_EV_DATA_STOPPED:
-        if (ec_on)
+        if (ec_on && !async_dte)
             v90m_ec_line_stopped(ec);
 
         fprintf(stderr, "DATA STOPPED\n");
         break;
 
     case V90M_EV_DATA_MOVING:
-        if (ec_on)
+        if (ec_on && !async_dte)
             v90m_ec_line_restored(ec);
 
         fprintf(stderr, "DATA MOVING\n");
@@ -266,12 +294,47 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
  * an inherited Unix socket. G.711 remains on stdin/stdout.
  * No terminal status is written to either binary stream.
  */
+static size_t payload_write_space(void)
+{
+    if (!async_dte)
+        return v90m_ec_write_space(ec);
+
+    /* The asynchronous API has fixed 512-byte
+     * queues. Count the transmitting character
+     * conservatively as occupied space. */
+    size_t pending = v90m_async_tx_pending(async_dte);
+
+    return pending < 512 ? 512 - pending : 0;
+}
+
+static size_t payload_read(
+    uint8_t *buf, size_t len
+)
+{
+    if (async_dte)
+        return v90m_async_read(async_dte, buf, len);
+
+    return v90m_ec_read(ec, buf, len);
+}
+
+static size_t payload_write(
+    const uint8_t *buf, size_t len
+)
+{
+    if (async_dte)
+        return v90m_async_write(async_dte, buf, len);
+
+    return v90m_ec_write(ec, buf, len);
+}
+
 static int pump_originator(void)
 {
     uint8_t input[256];
     size_t space;
     ssize_t n;
-    int current = v90m_ec_state(ec);
+    int current = async_dte
+        ? V90M_EC_ASYNC
+        : v90m_ec_state(ec);
 
     if (current != V90M_EC_CONNECTED &&
         current != V90M_EC_ASYNC)
@@ -283,8 +346,8 @@ static int pump_originator(void)
     }
 
     if (!pending_length) {
-        pending_length = v90m_ec_read(
-            ec, pending_dte, sizeof pending_dte
+        pending_length = payload_read(
+            pending_dte, sizeof pending_dte
         );
     }
 
@@ -311,7 +374,7 @@ static int pump_originator(void)
         }
     }
 
-    space = v90m_ec_write_space(ec);
+    space = payload_write_space();
 
     if (space > sizeof input)
         space = sizeof input;
@@ -322,8 +385,8 @@ static int pump_originator(void)
     n = recv(dte_fd, input, space, MSG_DONTWAIT);
 
     if (n > 0) {
-        size_t written = v90m_ec_write(
-            ec, input, (size_t)n
+        size_t written = payload_write(
+            input, (size_t)n
         );
 
         echoed += written;
@@ -439,10 +502,37 @@ int main(int argc, char **argv)
         return 1;
     }
 
+    /*
+     * V.21 uses the public start-stop transport under
+     * automatic policy. V.42 detection on this path
+     * produced invalid application bytes during
+     * interoperability testing.
+     *
+     * Explicit EC policies and other modulations
+     * retain their separate existing transport.
+     */
+    if (!strcmp(mode, "v21") &&
+        !strcmp(ec_policy, "auto")) {
+
+        async_dte = v90m_async_create(&err);
+
+        if (!async_dte) {
+            fprintf(stderr,
+                    "Async create error: %d\n", err);
+
+            v90m_ec_destroy(ec);
+            return 1;
+        }
+
+        fprintf(stderr,
+                "MODEMLAB_V21_ASYNC_TRANSPORT 1\n");
+    }
+
     modem = v90m_create(&cfg, &err);
 
     if (!modem) {
         fprintf(stderr, "Modem create error: %d\n", err);
+        v90m_async_destroy(async_dte);
         v90m_ec_destroy(ec);
         return 1;
     }
@@ -491,42 +581,44 @@ int main(int argc, char **argv)
             size_t space, n, written;
             int current_ec;
 
-            v90m_ec_tick(ec, 10);
+            if (!async_dte) {
+                v90m_ec_tick(ec, 10);
 
-            current_ec = v90m_ec_state(ec);
+                current_ec = v90m_ec_state(ec);
 
-            if (current_ec != last_ec) {
-                fprintf(stderr,
-                        "EC STATE %d (%s)\n",
-                        current_ec, ec_state_name(current_ec));
-                last_ec = current_ec;
-                log_ec();
-
-                if (current_ec == V90M_EC_CONNECTED ||
-                    current_ec == V90M_EC_ASYNC) {
-                    v90m_ec_status st;
-                    const char *protocol = "unknown";
-
-                    v90m_ec_get_status(ec, &st);
-
-                    if (current_ec == V90M_EC_ASYNC ||
-                        st.protocol == V90M_EC_PROTO_ASYNC)
-                        protocol = "raw";
-                    else if (st.protocol == V90M_EC_PROTO_LAPM)
-                        protocol = "lapm";
-                    else if (st.protocol == V90M_EC_PROTO_MNP)
-                        protocol = "mnp";
-
+                if (current_ec != last_ec) {
                     fprintf(stderr,
-                            "MODEMLAB_EC_PROTOCOL %s\n",
-                            protocol);
+                            "EC STATE %d (%s)\n",
+                            current_ec, ec_state_name(current_ec));
+                    last_ec = current_ec;
+                    log_ec();
 
-                    if (!strcmp(ec_policy, "lapm") &&
-                        strcmp(protocol, "lapm")) {
+                    if (current_ec == V90M_EC_CONNECTED ||
+                        current_ec == V90M_EC_ASYNC) {
+                        v90m_ec_status st;
+                        const char *protocol = "unknown";
+
+                        v90m_ec_get_status(ec, &st);
+
+                        if (current_ec == V90M_EC_ASYNC ||
+                            st.protocol == V90M_EC_PROTO_ASYNC)
+                            protocol = "raw";
+                        else if (st.protocol == V90M_EC_PROTO_LAPM)
+                            protocol = "lapm";
+                        else if (st.protocol == V90M_EC_PROTO_MNP)
+                            protocol = "mnp";
+
                         fprintf(stderr,
-                                "Required LAPM not established\n");
-                        status = 1;
-                        break;
+                                "MODEMLAB_EC_PROTOCOL %s\n",
+                                protocol);
+
+                        if (!strcmp(ec_policy, "lapm") &&
+                            strcmp(protocol, "lapm")) {
+                            fprintf(stderr,
+                                    "Required LAPM not established\n");
+                            status = 1;
+                            break;
+                        }
                     }
                 }
             }
@@ -537,16 +629,16 @@ int main(int argc, char **argv)
                     break;
                 }
             } else {
-                space = v90m_ec_write_space(ec);
+                space = payload_write_space();
 
                 if (space > sizeof payload)
                     space = sizeof payload;
 
-                n = v90m_ec_read(ec, payload, space);
+                n = payload_read(payload, space);
 
                 if (n) {
                     received += n;
-                    written = v90m_ec_write(ec, payload, n);
+                    written = payload_write(payload, n);
                     echoed += written;
 
                     if (written != n) {
@@ -561,7 +653,9 @@ int main(int argc, char **argv)
 
         if (++blocks % 500 == 0 && ec_on) {
             log_line();
-            log_ec();
+
+            if (!async_dte)
+                log_ec();
         }
 
         v90m_get_state(modem, &state);
@@ -570,8 +664,13 @@ int main(int argc, char **argv)
             break;
     }
 
-    if (ec_on)
+    if (ec_on && !async_dte)
         log_ec();
+
+    if (async_dte)
+        fprintf(stderr,
+                "MODEMLAB_ASYNC_FRAME_ERRORS %lu\n",
+                v90m_async_frame_errors(async_dte));
 
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
@@ -584,6 +683,7 @@ int main(int argc, char **argv)
     }
 
     v90m_destroy(modem);
+    v90m_async_destroy(async_dte);
     v90m_ec_destroy(ec);
 
     return status;

@@ -14,6 +14,10 @@ from dmodem import (
     stop_process,
 )
 from v90modem import open_pty, native_mode
+from error_control import (
+    configure_at, policy_fields,
+    observe_lines, require_match,
+)
 
 
 def caller_environment(mode):
@@ -52,7 +56,7 @@ class V90ModemCaller:
         self.answerer_port = answerer_port
 
         if mode not in (
-            "v22bis", "v32", "v32bis", "v34", "v90", "v92",
+            "v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
@@ -67,6 +71,8 @@ class V90ModemCaller:
 
         self.log = None
         self.transcript = None
+
+        self.native_ec = None
 
         self.hangup_sent = False
         self.hangup_observed = False
@@ -153,6 +159,28 @@ class V90ModemCaller:
                 self.transcript,
             )
 
+    def configure_v21_raw(self):
+        """Apply and verify the V.21 native RAW profile."""
+
+        if self.mode != "v21":
+            raise ValueError(
+                "V.21 RAW profile requires V.21 mode"
+            )
+
+        self.native_ec = policy_fields("raw")
+
+        configure_at(
+            lambda command: at_command(
+                self.control,
+                command,
+                self.transcript,
+            ),
+            "raw",
+            self.native_ec,
+        )
+
+        return self.native_ec
+
     def send_at(self, command):
         print(f"> {command}", flush=True)
 
@@ -185,6 +213,8 @@ class V90ModemCaller:
         # not a complete SIP URI.
         self.send_at("ATD99")
 
+        protocol_lines = []
+
         deadline = time.monotonic() + self.handshake + 5
 
         while time.monotonic() < deadline:
@@ -193,7 +223,17 @@ class V90ModemCaller:
             if line is None:
                 break
 
+            if line.startswith("+ER:"):
+                protocol_lines.append(line)
+
             if line.startswith("CONNECT"):
+                if self.native_ec is not None:
+                    observe_lines(
+                        self.native_ec,
+                        protocol_lines + [line],
+                    )
+                    require_match(self.native_ec)
+
                 return line
 
             if (
@@ -229,6 +269,11 @@ class V90ModemCaller:
         raise RuntimeError("Caller ATH response timeout")
 
     def close(self, result):
+        if self.native_ec is not None:
+            result["caller_native_ec"] = dict(
+                self.native_ec
+            )
+
         result["caller_ath_observed"] = self.hangup_observed
 
         if self.process is not None and self.hangup_sent:

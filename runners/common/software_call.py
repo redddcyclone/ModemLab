@@ -34,22 +34,22 @@ CALLER_BINARIES = {
 }
 
 PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v22bis", "v32", "v32bis", "v34",),
-    ("v90modem", "v90modem"): ("v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "dmodem"): ("v22bis", "v32", "v32bis", "v32terbo", "v34", "v91"),
-    ("v90modem", "dmodem"): ("v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "libv90modem"): ("v22bis", "v32bis", "v34",),
-    ("v90modem", "libv90modem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
-    ("dmodem", "binmodem"): ("v22bis", "v32", "v32bis", "v32terbo", "v34",),
-    ("v90modem", "binmodem"): ("v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "v90modem"): ("v22bis", "v32", "v32bis", "v34", "v90", "v92"),
-    ("binmodem", "binmodem"): ("v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "dmodem"): ("v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
-    ("binmodem", "libv90modem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "v90modem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "libv90modem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "dmodem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "binmodem"): ("v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34",),
+    ("v90modem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v91"),
+    ("v90modem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34",),
+    ("v90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("dmodem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34",),
+    ("v90modem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "v90modem"): ("v21", "v22bis", "v32", "v32bis", "v34", "v90", "v92"),
+    ("binmodem", "binmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "dmodem"): ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"),
+    ("binmodem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "v90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "libv90modem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "dmodem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
+    ("libv90modem", "binmodem"): ("v21", "v22bis", "v32bis", "v34", "v90", "v92"),
 }
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
@@ -256,6 +256,96 @@ def make_direct_config(
     return path
 
 
+def native_software_ec_policy(backend, mode):
+    """Native adapter policy under automatic software EC.
+
+    V.21 interoperability with v90modem requires
+    explicit RAW selection. This does not change the
+    public software error-control policy.
+    """
+
+    if backend == "v90modem" and mode == "v21":
+        return "raw"
+
+    return "auto"
+
+
+def requires_answerer_data_ready(caller, answerer, mode):
+    """Coordinate local DATA readiness for V.21 routes."""
+
+    return (
+        mode == "v21"
+        and (
+            caller == "libv90modem"
+            or "v90modem" in (caller, answerer)
+        )
+    )
+
+
+def wait_answerer_data(server, backend, timeout):
+    """Wait for positive DATA readiness from a local answerer.
+
+    This is a laboratory coordination barrier, not a
+    modem protocol message. It never touches DTE data.
+    """
+
+    native_markers = {
+        "binmodem": b"modem: Data",
+        "libv90modem": b"MODEMLAB_EC_PROTOCOL raw",
+    }
+
+    if backend == "dmodem":
+        marker = b"[OK] Bounded binary echo active:"
+    elif backend == "v90modem":
+        marker = b"[OK] Binary echo active"
+    elif backend in native_markers:
+        marker = native_markers[backend]
+    else:
+        raise ValueError(
+            f"Unsupported DATA readiness backend: {backend}"
+        )
+
+    deadline = time.monotonic() + timeout
+
+    while time.monotonic() < deadline:
+
+        if server.process.poll() is not None:
+            raise RuntimeError(
+                "Answerer exited before DATA readiness"
+            )
+
+        if backend in ("dmodem", "v90modem"):
+            paths = [Path(server.log)]
+        else:
+            paths = list(
+                Path(server.directory).glob("*/server.log")
+            )
+
+            if len(paths) > 1:
+                raise RuntimeError(
+                    "Ambiguous answerer DATA logs"
+                )
+
+        for path in paths:
+            try:
+                content = path.read_bytes()
+            except FileNotFoundError:
+                continue
+
+            # Do not accept the initial SIP/PTY or echo
+            # service startup markers as carrier DATA.
+            if marker in content:
+                return {
+                    "backend": backend,
+                    "marker": marker.decode("ascii"),
+                    "source": str(path),
+                }
+
+        time.sleep(0.05)
+
+    raise RuntimeError("Answerer DATA readiness timeout")
+
+
 def finish_software_answerer(server, result):
     """Preserve the answerer's natural failure finalization."""
 
@@ -265,12 +355,26 @@ def finish_software_answerer(server, result):
     if server.process.poll() is not None:
         return
 
-    # A confirmed BYE means the remote endpoint has already
-    # received the release. It may still be stopping its DSP,
-    # writing result.json or compressing the child bundle.
-    if result.get("caller_sip_bye_confirmed") is True:
+    # A confirmed BYE is explicit release evidence.
+    # Other callers may have released the call while
+    # terminating their native process after dialing.
+    confirmed_bye = (
+        result.get("caller_sip_bye_confirmed") is True
+    )
+
+    caller_finished_after_dial = bool(
+        result.get("server_ready") is True
+        and result.get("dial_uri")
+        and result.get("caller_returncode") is not None
+    )
+
+    if confirmed_bye or caller_finished_after_dial:
+        result["answerer_release_grace_reason"] = (
+            "confirmed_bye" if confirmed_bye
+            else "caller_stopped_after_dial"
+        )
         print(
-            "[INFO] SIP released; allowing answerer "
+            "[INFO] Allowing natural answerer "
             "finalization before sending signals",
             flush=True,
         )
@@ -376,13 +480,26 @@ def supervise_software(config, plan, directory, child_factory):
 
         packet_capture.start()
 
+        caller_policy = native_software_ec_policy(
+            caller_name, plan["client_mode"],
+        )
+
+        answerer_policy = native_software_ec_policy(
+            answerer_name, plan["server_mode"],
+        )
+
+        result["adapter_error_control_requests"] = {
+            "caller": caller_policy,
+            "answerer": answerer_policy,
+        }
+
         command = [
             sys.executable,
             str(ROOT / "runners/servers" / (answerer_name + ".py")),
             plan["server_mode"],
             "--seconds", str(handshake + 120),
             "--hold", str(math.ceil(args.timeout + 30)),
-            "--error-control", "auto",
+            "--error-control", answerer_policy,
         ]
 
         if answerer_name == "binmodem":
@@ -482,6 +599,11 @@ def supervise_software(config, plan, directory, child_factory):
 
         originator.initialize()
 
+        if caller_policy == "raw":
+            result["caller_native_ec"] = (
+                originator.configure_v21_raw()
+            )
+
         print(
             "\n===== DIALING =====",
             flush=True,
@@ -496,9 +618,69 @@ def supervise_software(config, plan, directory, child_factory):
 
         result["dial_uri"] = uri
 
+        dial_started = time.monotonic()
+
         result["connect"] = originator.dial(uri)
 
+        connected_at = time.monotonic()
+
         result["connected"] = True
+        result["caller_connect_seconds"] = round(
+            connected_at - dial_started, 6
+        )
+
+        # V.21 local CONNECT does not necessarily
+        # establish that the remote DTE is ready.
+        # Coordinate the validated local adapters
+        # without consuming DATA or adding fixed delays.
+        if requires_answerer_data_ready(
+            caller_name,
+            answerer_name,
+            plan["client_mode"],
+        ):
+            result["answerer_data_ready"] = False
+
+            print(
+                "[INFO] Waiting for answerer DATA readiness",
+                flush=True,
+            )
+
+            # Use the remaining handshake budget rather
+            # than starting an additional unbounded wait.
+            remaining = (
+                float(plan["handshake_timeout"])
+                - (time.monotonic() - dial_started)
+            )
+
+            if remaining <= 0:
+                raise RuntimeError(
+                    "Handshake budget exhausted before "
+                    "answerer DATA readiness"
+                )
+
+            evidence = wait_answerer_data(
+                server, answerer_name, remaining,
+            )
+
+            result["answerer_data_ready"] = True
+            result["answerer_data_ready_evidence"] = evidence
+            result["answerer_data_ready_seconds"] = round(
+                time.monotonic() - dial_started, 6
+            )
+
+            result["pretransfer_buffered_bytes"] = (
+                originator.port.in_waiting
+            )
+
+            print(
+                "[OK] Answerer DATA ready: "
+                + evidence["marker"],
+                flush=True,
+            )
+
+        result["caller_transfer_start_seconds"] = round(
+            time.monotonic() - dial_started, 6
+        )
 
         print(
             "\n===== BINARY ROUNDTRIP =====",

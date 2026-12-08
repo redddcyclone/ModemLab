@@ -41,7 +41,7 @@ class LibV90Caller:
         self.data_timeout = data_timeout
 
         if mode not in (
-            "v22bis", "v32bis", "v34", "v90", "v92",
+            "v21", "v22bis", "v32bis", "v34", "v90", "v92",
         ):
             raise ValueError(
                 f"Unsupported libv90modem caller mode: {mode}"

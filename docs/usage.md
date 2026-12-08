@@ -403,6 +403,60 @@ passed without root in the preceding matrix experiment,
 completing unprivileged validation of all four software
 originator implementations.
 
+### V.21 interoperability
+
+All sixteen direct software routes can be selected
+with the canonical v21 mode at 300 bit/s.
+
+    ./lab run v90modem binmodem --mode v21 --size 256
+    ./lab run libv90modem dmodem --mode v21 --size 256
+
+| Originator / Answerer | v90modem | D-Modem | libv90modem | BinModem |
+| --- | --- | --- | --- | --- |
+| v90modem | PASS | PASS | PASS | PASS |
+| D-Modem | Carrier failure | PASS | PASS | PASS |
+| libv90modem | Carrier failure | PASS | PASS | PASS |
+| BinModem | PASS | PASS | PASS | PASS |
+
+Fourteen routes completed verified binary transfers at
+300 bit/s in both directions.
+
+Under the automatic direct-software V.21 profile:
+
+- The v90modem adapter applies native RAW selection
+  using AT+ES and verifies the negotiated protocol.
+- The libv90modem adapter uses its public asynchronous
+  start-stop API rather than V.42 detection.
+- Routes involving v90modem, or originating with
+  libv90modem, wait for positive local answerer DATA
+  readiness before transferring application bytes.
+- Other modulations retain their existing EC transport
+  and do not use the V.21 readiness barrier.
+
+The readiness barrier coordinates the two local
+laboratory adapters. It does not insert modem protocol
+messages, discard bytes or use a fixed handshake delay.
+
+D-Modem and libv90modem originating toward v90modem
+reproducibly fail before CONNECT. The latter reports
+V8_ERR_NO_TONE. These directional carrier failures
+remain visible as unsuccessful calls and are not
+treated as successful binary transfers.
+
+Natural answerer finalization is also allowed after
+a native caller terminates following a dial attempt.
+This preserves failure reports without implying that
+the modem negotiation succeeded.
+
+Final unprivileged WSL2 validation passed 77 regression
+tests, fourteen V.21 calls and three reference calls
+(V.34, V.22bis and V.92). Both known carrier failures
+were reproduced, and all nineteen answerer archives
+and packet captures were preserved.
+
+All four upstream repositories remained unmodified
+at their pinned revisions.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

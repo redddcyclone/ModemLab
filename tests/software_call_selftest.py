@@ -5,6 +5,7 @@ import os
 import socket
 import sys
 import unittest
+import tempfile
 
 from pathlib import Path
 from types import SimpleNamespace
@@ -18,6 +19,9 @@ from software_call import (
     build_software_plan,
     answerer_hangup_evidence,
     finish_software_answerer,
+    wait_answerer_data,
+    native_software_ec_policy,
+    requires_answerer_data_ready,
 )
 from v90modem_caller import caller_environment
 from socket_dte import SocketDTE
@@ -654,7 +658,7 @@ class SoftwareTests(unittest.TestCase):
     def test_binmodem_caller_mode_parameter(self):
         from binmodem_caller import BinModemCaller
 
-        for mode in ("v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
+        for mode in ("v21", "v22bis", "v32", "v32bis", "v32terbo", "v34", "v90", "v92"):
             caller = BinModemCaller(
                 ROOT / "unused",
                 ROOT,
@@ -751,6 +755,272 @@ class SoftwareTests(unittest.TestCase):
             result,
         )
 
+    def test_answerer_grace_after_native_caller_exit(self):
+        server = Mock()
+        server.process.poll.return_value = None
+        server.wait.return_value = True
+
+        result = {
+            "caller": "dmodem",
+            "server_ready": True,
+            "dial_uri": "sip:test@127.0.0.1:15060",
+            "caller_returncode": 0,
+            "success": False,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_called_once_with(timeout=20)
+        server.stop.assert_not_called()
+
+        self.assertTrue(
+            result["answerer_release_grace_completed"]
+        )
+
+        self.assertEqual(
+            result["answerer_release_grace_reason"],
+            "caller_stopped_after_dial",
+        )
+
+        self.assertFalse(result["success"])
+
+    def test_answerer_grace_after_native_caller_timeout(self):
+        server = Mock()
+        server.process.poll.return_value = None
+        server.wait.return_value = False
+
+        result = {
+            "server_ready": True,
+            "dial_uri": "sip:test@127.0.0.1:15060",
+            "caller_returncode": 1,
+            "success": False,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_called_once_with(timeout=20)
+        server.stop.assert_called_once_with(
+            "software_cleanup", grace=20,
+        )
+
+        self.assertFalse(
+            result["answerer_release_grace_completed"]
+        )
+
+    def test_answerer_cleanup_before_dial(self):
+        server = Mock()
+        server.process.poll.return_value = None
+
+        result = {
+            "server_ready": True,
+            "caller_returncode": 1,
+        }
+
+        finish_software_answerer(server, result)
+
+        server.wait.assert_not_called()
+
+        server.stop.assert_called_once_with(
+            "software_cleanup", grace=20,
+        )
+
+    def test_native_software_ec_policy(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        modes = (
+            "v21", "v22bis", "v32",
+            "v32bis", "v32terbo",
+            "v34", "v90", "v91", "v92",
+        )
+
+        for backend in backends:
+            for mode in modes:
+                with self.subTest(
+                    backend=backend, mode=mode,
+                ):
+                    expected = (
+                        "raw"
+                        if backend == "v90modem"
+                        and mode == "v21"
+                        else "auto"
+                    )
+
+                    self.assertEqual(
+                        native_software_ec_policy(
+                            backend, mode,
+                        ),
+                        expected,
+                    )
+
+    def test_v21_readiness_profile(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                expected = (
+                    caller == "libv90modem"
+                    or "v90modem" in (caller, answerer)
+                )
+
+                self.assertEqual(
+                    requires_answerer_data_ready(
+                        caller, answerer, "v21",
+                    ),
+                    expected,
+                )
+
+                for mode in (
+                    "v22bis", "v32bis", "v34",
+                    "v90", "v92",
+                ):
+                    self.assertFalse(
+                        requires_answerer_data_ready(
+                            caller, answerer, mode,
+                        )
+                    )
+
+    def test_v21_raw_profile_rejects_other_modes(self):
+        from v90modem_caller import V90ModemCaller
+
+        caller = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="v34",
+        )
+
+        with self.assertRaises(ValueError):
+            caller.configure_v21_raw()
+
+        self.assertIsNone(caller.native_ec)
+
+    def test_answerer_data_ready_markers(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            child = root / "server"
+            child.mkdir()
+
+            live = child / "call"
+            live.mkdir()
+
+            native = live / "server.log"
+            console = root / "server-console.log"
+
+            server = SimpleNamespace(
+                directory=child,
+                log=console,
+                process=Mock(),
+            )
+
+            server.process.poll.return_value = None
+
+            cases = (
+                (
+                    "v90modem", console,
+                    b"[OK] Binary echo active",
+                ),
+                (
+                    "dmodem", console,
+                    b"[OK] Bounded binary echo active: 256 bytes",
+                ),
+                (
+                    "binmodem", native,
+                    b"[   6.71] modem: Data",
+                ),
+                (
+                    "libv90modem", native,
+                    b"MODEMLAB_EC_PROTOCOL raw",
+                ),
+            )
+
+            for backend, path, marker in cases:
+                with self.subTest(backend=backend):
+                    path.write_bytes(marker + b"\\n")
+
+                    evidence = wait_answerer_data(
+                        server, backend, 1,
+                    )
+
+                    self.assertEqual(
+                        evidence["backend"], backend,
+                    )
+
+                    self.assertEqual(
+                        evidence["source"], str(path),
+                    )
+
+    def test_answerer_data_rejects_startup_marker(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            live = root / "call"
+            live.mkdir()
+
+            (live / "server.log").write_text(
+                "MODEMLAB_ECHO_READY\\n"
+                "SIP socket active\\n"
+            )
+
+            server = SimpleNamespace(
+                directory=root,
+                process=Mock(),
+            )
+
+            server.process.poll.return_value = None
+
+            with self.assertRaisesRegex(
+                RuntimeError, "DATA readiness timeout",
+            ):
+                wait_answerer_data(
+                    server, "binmodem", 0.01,
+                )
+
+    def test_answerer_data_exited(self):
+        server = Mock()
+        server.process.poll.return_value = 1
+
+        with self.assertRaisesRegex(
+            RuntimeError, "exited before DATA",
+        ):
+            wait_answerer_data(
+                server, "binmodem", 1,
+            )
+
+    def test_answerer_data_unsupported_backend(self):
+        with self.assertRaises(ValueError):
+            wait_answerer_data(Mock(), "unknown", 1)
+
+    def test_answerer_data_ambiguous_logs(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+
+            for name in ("first", "second"):
+                path = root / name
+                path.mkdir()
+
+                (path / "server.log").write_text(
+                    "modem: Data"
+                )
+
+            server = SimpleNamespace(
+                directory=root,
+                process=Mock(),
+            )
+
+            server.process.poll.return_value = None
+
+            with self.assertRaisesRegex(
+                RuntimeError, "Ambiguous",
+            ):
+                wait_answerer_data(
+                    server, "binmodem", 1,
+                )
+
     def test_answerer_already_finished(self):
         server = Mock()
         server.process.poll.return_value = 1
@@ -833,12 +1103,14 @@ class SoftwareTests(unittest.TestCase):
         from dmodem_caller import DModemCaller
         from dmodem import MODES
 
+        self.assertEqual(MODES["v21"], "V21")
         self.assertEqual(MODES["v22bis"], "V22B")
         self.assertEqual(MODES["v32"], "32")
         self.assertEqual(MODES["v91"], "91")
         self.assertEqual(MODES["v32terbo"], "232")
 
         for mode, expected in (
+            ("v21", "AT+MS=V21,0"),
             ("v22bis", "AT+MS=V22B,0"),
             ("v32", "AT+MS=32,0"),
             ("v32bis", "AT+MS=132,0"),
@@ -1060,6 +1332,65 @@ class SoftwareTests(unittest.TestCase):
         )
 
         self.assertEqual(caller.mode, "v22bis")
+
+    def test_v21_software_matrix(self):
+        backends = (
+            "v90modem", "dmodem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    plan = build_software_plan(
+                        config(),
+                        args(
+                            modem=caller,
+                            server=answerer,
+                            mode="v21",
+                        ),
+                    )
+
+                    self.assertEqual(plan["kind"], "software")
+                    self.assertEqual(plan["transport"], "direct_sip")
+                    self.assertEqual(plan["client_mode"], "v21")
+                    self.assertEqual(plan["server_mode"], "v21")
+                    self.assertEqual(
+                        plan["error_control_policy"], "auto",
+                    )
+
+    def test_v21_native_modes(self):
+        from v90modem import native_mode, MODES
+        from v90modem_caller import V90ModemCaller
+        from libv90modem_caller import LibV90Caller
+        from binmodem_caller import BinModemCaller
+
+        self.assertIn("v21", MODES)
+        self.assertEqual(native_mode("v21"), "v21")
+
+        caller = V90ModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 15061,
+            mode="v21",
+        )
+        self.assertEqual(caller.mode, "v21")
+
+        caller = LibV90Caller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="v21",
+        )
+        self.assertEqual(caller.mode, "v21")
+
+        caller = BinModemCaller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="v21",
+        )
+        self.assertEqual(caller.native_mode, "V21")
 
     def test_invalid_options(self):
         for extra in (

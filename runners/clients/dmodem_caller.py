@@ -124,6 +124,7 @@ class DModemCaller:
     """Own the resources of one independent SIP originator."""
 
     MODULATION_COMMANDS = {
+        "v21": "AT+MS=V21,0",
         "v22bis": "AT+MS=V22B,0",
         "v32": "AT+MS=32,0",
         "v32bis": "AT+MS=132,0",
