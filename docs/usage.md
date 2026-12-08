@@ -1393,6 +1393,62 @@ not operation over a physical analogue line.
 All four upstream repositories remain pinned
 and unmodified.
 
+### V.29 FastPOS
+
+The D-Modem self-pair supports Hypercom-style
+V.29 FastPOS over direct SIP/RTP.
+
+    ./lab run dmodem dmodem --mode v29-fastpos --size 128 --window 128
+    ./lab run dmodem dmodem --mode v29-fastpos --size 1K --window 1024
+
+Both endpoints select AT+MS=V29FP,0,4800,9600.
+
+The native datapump uses 9600 bit/s with
+half-duplex burst transmission.
+
+The generic 9600/9600 rate report does not
+represent simultaneous full-duplex operation.
+
+The public software error-control policy remains
+auto. The adapters select native asynchronous RAW
+with verified +ES=1,0,1 and +ER: NONE.
+
+Positive answerer DATA readiness is required.
+
+| Payload bytes | Useful bit/s per direction |
+| --- | --- |
+| 64 | 517.72 |
+| 128 | 906.93 |
+| 512 | 2145.54 |
+| 1024 | 2740.85 |
+
+All four calls established the native V29FastPOS
+carrier and confirmed one transmit burst at
+each endpoint.
+
+All four completed exact binary roundtrips
+with matching SHA-256, clean native teardown
+and complete packet captures.
+
+The existing transfer and echo engines
+required no modifications.
+
+Validation used a transfer window equal to the
+payload size. Larger payloads and multi-window
+transactions remain outside this validation.
+
+V.80/SDLC framed operation and interoperability
+with original payment terminals were not tested.
+
+The D-Modem implementation uses the full V.29
+training sequence for each burst.
+
+All 114 regression tests passed. Earlier V.34,
+PEP and V.ARC/PCM references also passed.
+
+All four upstream repositories remain pinned
+and unmodified.
+
 Other modulation pairings and explicit software RAW/LAPM
 are not yet supported.
 Repeated software calls stop on the first failed attempt.

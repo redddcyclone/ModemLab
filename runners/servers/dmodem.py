@@ -52,6 +52,7 @@ MODES = {
     "v26bis": "V26B",
     "vfc": "VFC,0",
     "pep": "PEP,0",
+    "v29-fastpos": "V29FP,0,4800,9600",
     "x2": "X2",
     "k56": "56",
 }

@@ -153,6 +153,7 @@ class DModemCaller:
         "v26bis": "AT+MS=V26B",
         "vfc": "AT+MS=VFC,0",
         "pep": "AT+MS=PEP,0",
+        "v29-fastpos": "AT+MS=V29FP,0,4800,9600",
         "v34": "AT+MS=34,0",
         "v91": "AT+MS=91",
     }
