@@ -2606,6 +2606,77 @@ These results establish the tested reference-peer
 scenarios, not full V.150.1 or V.152 conformance
 or interoperability with commercial gateways.
 
+### Leased lines, diagnostics and V.wb
+
+An isolated build of the pinned D-Modem revision
+passed all 69 selected native tests.
+
+| Executable | Passed | Total |
+| --- | --- | --- |
+| leased_call_test | 52 | 52 |
+| vwb_test | 10 | 10 |
+| vwb_call_test | 5 | 5 |
+| core_test (V.52) | 2 | 2 |
+
+Two-wire leased-line tests covered V.34, V.32bis,
+V.32, V.22bis, V.22, Bell 212A, V.21, V.23
+and Bell 103.
+
+Four-wire tests covered V.29 at 9600, 7200 and
+4800 bit/s, V.33 at 14400 and 12000 bit/s,
+V.27ter at 4800 and 2400 bit/s, V.26,
+Bell 201, Bell 208 and Bell 202.
+
+Symmetric four-wire V.91 passed with both
+A-law and mu-law, including robbed-bit signaling
+and recovery from line interruptions.
+
+Additional tests covered rate fallback,
+retrains, automatic reconnection, V.13 simulated
+carrier, V.54 local and remote loopbacks,
+and V.52 error-rate measurements.
+
+The experimental V.wb wideband modem reached
+148656 bit/s in each direction on a simulated pair.
+
+A complete V.wb LAPM call transferred 400000 bytes
+in each direction in 23.5 seconds, achieving
+136402 useful bit/s per direction.
+
+The simulated cable-length results at 50 dB were:
+
+| Length km | Caller bit/s | Answerer bit/s |
+| --- | --- | --- |
+| 0.5 | 135779 | 135942 |
+| 1.0 | 125347 | 128118 |
+| 3.0 | 98941 | 101386 |
+| 5.0 | 70253 | 72698 |
+
+No bit errors occurred in these four scenarios.
+
+Clock offsets of +100 and -100 ppm were tested
+without errors during sustained transfers.
+
+The raw pump dropout test recorded errors and
+one retrain at each endpoint. The separate
+LAPM recovery test passed.
+
+At 48000 Hz sampling, V.wb achieved 60636 bit/s.
+At 192000 Hz it achieved 148656 bit/s.
+Insufficient sampling rates were correctly refused.
+
+All 123 ModemLab regressions passed, bringing
+this audit to 192 successful tests.
+
+The isolated build was removed afterward.
+The production binary remained unchanged.
+
+These results establish native simulated-channel
+coverage, not physical leased-line interoperability
+or V.wb operation on real copper pairs.
+
+No upstream modifications were made.
+
 ## Benchmark parameters
 
 | Option | Meaning |
