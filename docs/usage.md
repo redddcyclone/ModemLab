@@ -3326,6 +3326,10 @@ The simulated line tests cover two-wire and four-wire
 circuits, retraining, automatic reconnection, V.13,
 V.54, V.52 and symmetric digital V.91.
 
+The all profile runs every named line simulation suite (211 native
+tests). Shared targets have profile-qualified result keys and logs.
+A named profile retains its original target-only result keys.
+
 The runner verifies the complete GoogleTest inventory
 against XML results, rejecting missing, unexpected,
 failed and skipped tests.
@@ -3430,7 +3434,8 @@ qualification result. No upstream workaround is applied.
 Cargo uses --no-fail-fast to retain results from every
 test target. Failed and ignored tests are rejected.
 
-All seven runner parser selftests passed.
+The qualification recorded seven passing runner parser selftests.
+The release consistency checks add expected-count validation.
 
 The BinModem revision, tracked sources and production
 binaries remained unchanged.

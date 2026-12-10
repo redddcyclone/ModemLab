@@ -47,6 +47,10 @@ PROFILES = {
 }
 
 
+def test_key(profile, target, combined):
+    return f"{profile}--{target}" if combined else target
+
+
 def inventory(text):
     suite = None
     names = set()
@@ -139,6 +143,9 @@ def selftest():
 
     checks = [
         len(expected) == 3,
+        len({test_key(p, t[0], True) for p in PROFILES for t in PROFILES[p]})
+        == sum(len(items) for items in PROFILES.values()),
+        test_key("voice", "core_test", False) == "core_test",
         inspect_xml(root, expected)["success"],
         not inspect_xml(root, expected | {"Missing.Case"})["success"],
         not inspect_xml(root, {"Suite.One"})["success"],
@@ -232,7 +239,7 @@ def main():
     }
 
     profiles = (
-        ("leased", "wideband", "v52") if args.profile == "all"
+        tuple(PROFILES) if args.profile == "all"
         else (args.profile,)
     )
 
@@ -278,8 +285,9 @@ def main():
                 for target, subdir, selector, count in PROFILES[profile]:
                     if args.target and target != args.target:
                         continue
-                    entry = {"success": False}
-                    report["tests"][target] = entry
+                    key = test_key(profile, target, args.profile == "all")
+                    entry = {"success": False, "profile": profile, "target": target}
+                    report["tests"][key] = entry
 
                     try:
                         entry["build_rc"] = run(
@@ -288,7 +296,7 @@ def main():
                                 "--target", target,
                                 "--parallel", str(args.jobs),
                             ],
-                            directory / (target + "-build.log"),
+                            directory / (key + "-build.log"),
                             build, env,
                         )
 
@@ -302,7 +310,7 @@ def main():
                             exe.read_bytes()
                         ).hexdigest()
 
-                        listing = directory / (target + "-inventory.log")
+                        listing = directory / (key + "-inventory.log")
 
                         assert run(
                             [
@@ -321,7 +329,7 @@ def main():
                             target, len(expected), count
                         )
 
-                        xml = directory / (target + ".xml")
+                        xml = directory / (key + ".xml")
 
                         rc = run(
                             [
@@ -329,7 +337,7 @@ def main():
                                 "--gtest_filter=" + selector,
                                 "--gtest_output=xml:" + str(xml),
                             ],
-                            directory / (target + "-console.log"),
+                            directory / (key + "-console.log"),
                             exe.parent, env,
                         )
 
@@ -362,7 +370,7 @@ def main():
         )
 
         targets = {
-            item[0] for profile in profiles
+            test_key(profile, item[0], args.profile == "all") for profile in profiles
             for item in PROFILES[profile]
             if not args.target or item[0] == args.target
         }

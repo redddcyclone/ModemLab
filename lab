@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 
 ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
-VERSION="1.0.0"
+VERSION="1.1.0"
 
 find_python() {
     local CANDIDATE
@@ -85,7 +85,7 @@ Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|all|selftest}
   ./lab line {leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest}
-  ./lab network [ppp|proxy|calls|all]
+  ./lab network [ppp|proxy|calls|all|selftest]
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]

@@ -5,7 +5,10 @@ laboratory for physical serial modems and software modems over SIP/G.711.
 
 ## Features
 
-- Automated physical-to-software modem calls.
+- Automated physical-to-software and direct software-to-software modem calls.
+- Explicit compression, selected cellular and V.92 training profiles.
+- Selected digital bearer profiles and SIP media options.
+- Native protocol, line simulation and network qualification runners.
 - Four independently maintained software modem backends.
 - Reproducible binary roundtrips with SHA-256 verification.
 - Configurable modulation, error control, transfer size and rate.
@@ -128,7 +131,16 @@ Review diagnostic archives before sharing them.
 Run the general software checkpoint:
 
     ./lab batch --name checkpoint --suite
-    ./lab selftest bridge
+
+The checkpoint includes bridge and qualification-runner selftests.
+For independent upstream qualification, use:
+
+    ./lab protocol all
+    ./lab line all
+    ./lab network all
+
+The network suite has one documented upstream proxy test failure.
+See the [compatibility report](docs/compatibility.md) for scope and limitations.
 
 The checkpoint includes strict packet capture validation.
 
@@ -155,7 +167,9 @@ benchmarking and diagnostic automation.
 It does not implement modem DSP algorithms or attempt to repair
 upstream implementations.
 
-PPP networking is planned for a future development stage.
+Native PPP and proxy simulation tests are available. Live PPP over
+SIP, operating-system routing and interactive fax/voice services are
+not provided by these qualification runners.
 
 ## License
 

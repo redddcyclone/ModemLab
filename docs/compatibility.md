@@ -130,7 +130,30 @@ tests.
 - RAW can expose data corruption and unsolicited bytes.
 - Explicit Agere RAW/LAPM and endurance remain untested.
 - Online Agere diagnostics remain provisional.
-- PPP is outside the initial release scope.
+- Live PPP networking is outside the operational scope.
+
+## Version 1.1 development qualification
+
+| Capability | Scope |
+| --- | --- |
+| Four software backends | Direct SIP calls across all 16 ordered backend pairs; not all mode combinations pass |
+| Conventional and proprietary modulation | Historical matrix: 182 qualified routes of 219 |
+| Compression, MNP10, ETC, V.92 training | Selected operational software-call profiles |
+| CLEARMODE, V.110, X.75, V.120 | Selected operational D-Modem direct-call profiles |
+| SRTP, RFC 2198, jitter | Selected D-Modem V.34 and CLEARMODE direct calls |
+| V.150.1, V.152, SRTP | Live SIP reference-peer qualification |
+| Leased lines, V.wb, V.52, voice, fax, services, synchronous PPP | Native simulation, 211 passing tests |
+| BinModem PPP and proxy | Native simulation, 174/175 passing tests |
+
+The conventional matrix is a historical campaign result, not the
+count of every current CLI profile or a new physical qualification.
+V.92 MOH negotiation passed in the selected scenarios, but only one
+of four recovered data transfer in the recorded campaign.
+The BinModem proxy waiting-connection unit test failed twice;
+all 15 proxy integration tests passed. The failure remains enabled.
+See [usage](usage.md) for individual results and constraints.
+No physical wideband, live PPP or interactive fax/voice qualification
+is implied by native tests.
 
 ## Troubleshooting
 

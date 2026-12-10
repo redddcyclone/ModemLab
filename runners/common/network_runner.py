@@ -20,6 +20,8 @@ PROFILES = {
     "calls": ("-p", "modem", "--test", "ppp_call", "--test", "web_call"),
 }
 
+EXPECTED_COUNTS = {"ppp": 140, "proxy": 29, "calls": 6}
+
 REQUIRED_CALLS = {
     "a_ping_crosses_a_call",
     "a_ping_crosses_a_slow_call",
@@ -30,7 +32,7 @@ REQUIRED_CALLS = {
 }
 
 
-def inspect(output):
+def inspect(output, expected=None):
     summaries = re.findall(
         r"test result: (ok|FAILED)\. "
         r"(\d+) passed; (\d+) failed; (\d+) ignored;",
@@ -56,6 +58,7 @@ def inspect(output):
             and passed > 0
             and failed == 0
             and ignored == 0
+            and (expected is None or passed == expected)
             and all(row[0] == "ok" for row in summaries)
         ),
     }
@@ -69,6 +72,8 @@ def selftest():
 
     checks = [
         inspect(good)["success"],
+        inspect(good, 1)["success"],
+        not inspect(good, 2)["success"],
         inspect(good)["passed_names"] == ["sample"],
         not inspect("")["success"],
         not inspect(good.replace("1 passed", "0 passed"))["success"],
@@ -200,7 +205,8 @@ def main():
 
                         rc = process.wait()
 
-                entry = inspect(logfile.read_text())
+                entry = inspect(logfile.read_text(), EXPECTED_COUNTS[profile])
+                entry["expected"] = EXPECTED_COUNTS[profile]
                 entry["returncode"] = rc
                 entry["success"] = entry["success"] and rc == 0
 
