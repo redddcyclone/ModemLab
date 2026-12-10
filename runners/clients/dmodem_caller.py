@@ -17,6 +17,7 @@ from isdn_profiles import (
     ISDN_PROFILES, configure_isdn, verify_isdn_connect,
 )
 from compression import configure_compression
+from mnp10 import configure_mnp10
 from error_control import (
     configure_at, policy_fields,
     observe_lines, require_match,
@@ -451,6 +452,17 @@ class DModemCaller:
         return configure_compression(
             profile, command, policy=policy, role="caller"
         )
+
+    def configure_mnp10(self, profile):
+        def command(text):
+            lines = []
+            at(
+                self.port, text,
+                self.transcript, lines=lines,
+            )
+            return lines
+
+        return configure_mnp10(profile, command)
 
     def configure_native_raw(self):
         """Configure native RAW and verify AT readback."""

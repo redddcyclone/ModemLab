@@ -1039,6 +1039,84 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_mnp10_planning_and_configuration(self):
+        from mnp10 import configure_mnp10, validate_mnp10
+
+        for profile, policy, compression in (
+            ("native", "mnp", "none"),
+            ("upgrade", "auto", "auto"),
+        ):
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode="v34", error_control=policy,
+                    compression=compression,
+                    mnp10=profile,
+                )
+            )
+
+            self.assertEqual(plan["mnp10"], profile)
+
+            values = {}
+
+            def command(text):
+                if "=" in text:
+                    name, value = text.split("=", 1)
+                    values[name] = value
+                elif text.endswith("?"):
+                    name = text[:-1]
+                    value = values[name]
+                    if name.startswith("ATS"):
+                        return [value]
+                    return [name[2:] + ": " + value]
+                return ["OK"]
+
+            applied = configure_mnp10(profile, command)
+            self.assertTrue(applied["configuration_verified"])
+            self.assertEqual(values["ATS113"], "3")
+            self.assertEqual(values["ATS114"], "0")
+            self.assertEqual(
+                values["AT+ES"],
+                "4,4,6" if profile == "native" else "3,2,4",
+            )
+
+        for profile, caller, policy, compression in (
+            ("native", "binmodem", "mnp", "none"),
+            ("native", "dmodem", "mnp", "mnp5"),
+            ("upgrade", "dmodem", "lapm", "none"),
+        ):
+            with self.assertRaises(ValueError):
+                validate_mnp10(
+                    profile, caller, "dmodem",
+                    "v34", policy, compression,
+                )
+
+    def test_mnp10_native_evidence(self):
+        from mnp10 import observe_mnp10
+
+        log = "\n".join((
+            "mnp10: agreed: 01 02 03 04.",
+            "mnp10: 36 rungs, on 0 (V.34 33600).",
+            "mnp: 291 LTs sent (0 again), 290 received.",
+        ))
+
+        upgrade = "mnp: upgraded from V.42 (initiator).\n" + log
+
+        self.assertTrue(observe_mnp10("native", log)["verified"])
+        self.assertFalse(observe_mnp10("upgrade", log)["verified"])
+        self.assertTrue(observe_mnp10("upgrade", upgrade)["verified"])
+        self.assertFalse(observe_mnp10("native", upgrade)["verified"])
+
+        self.assertFalse(
+            observe_mnp10("native", "CONNECT 33600/MNP")["verified"]
+        )
+
+        self.assertFalse(
+            observe_mnp10(
+                "native", log.replace("290 received", "0 received")
+            )["verified"]
+        )
+
     def test_mnp_adc_profiles(self):
         from compression import (
             configure_compression,

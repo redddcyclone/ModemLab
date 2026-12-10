@@ -2995,6 +2995,51 @@ Physical client MNP is not yet exposed.
 The four upstream revisions and the D-Modem
 production binary remained unchanged.
 
+### Permanent MNP10 integration
+
+Direct D-Modem V.34 software calls support:
+
+    ./lab run dmodem dmodem --mode v34 --error-control mnp --compression none --mnp10 native
+    ./lab run dmodem dmodem --mode v34 --error-control auto --mnp10 upgrade
+
+The native profile uses +ES=4,4,6 and -K0.
+The upgrade profile uses +ES=3,2,4 and -K1.
+Both use S113=3, S114=0 and %C0.
+
+| Profile | Carrier bit/s | Useful bit/s per direction |
+| --- | --- | --- |
+| MNP reference | 33600 | 27364.62 |
+| Native MNP10 | 33600 | 25827.71 |
+| V.42 upgrade | 33600 | 26085.04 |
+
+All three original calls verified 65536 bytes
+in each direction and confirmed teardown.
+
+Both MNP10 profiles negotiated 36 rate rungs.
+Neither experienced retransmissions or rate shifts.
+
+Native bilateral logs confirmed MNP10 negotiation,
+rate rungs and LT frame counters.
+
+The upgrade profile also requires explicit evidence
+of the transition from V.42 into MNP10.
+
+The upstream CONNECT result may still identify LAPM
+after the upgrade. Therefore CONNECT alone cannot
+establish the active data-link protocol.
+
+The original upgrade capture had five kernel drops.
+A subsequent targeted revalidation confirmed the
+same profile with a complete packet capture.
+
+All 149 original ModemLab regressions passed.
+
+All upstream revisions and the D-Modem production
+binary remained unchanged.
+
+Actual rate shifts under line degradation,
+cellular ETC and MNP10EC remain separate work.
+
 ## Benchmark parameters
 
 | Option | Meaning |

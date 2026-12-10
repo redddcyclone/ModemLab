@@ -16,6 +16,7 @@ from isdn_profiles import ISDN_PROFILES, validate_isdn_policy
 from compression import (
     validate_compression, verify_compression,
 )
+from mnp10 import validate_mnp10, observe_mnp10
 from error_control import select_policy
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
@@ -185,6 +186,11 @@ def build_software_plan(config, args):
         args.modem, args.server, args.mode, policy,
     )
 
+    mnp10 = validate_mnp10(
+        getattr(args, "mnp10", "off"),
+        args.modem, args.server, args.mode, policy, compression,
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -222,6 +228,7 @@ def build_software_plan(config, args):
         "listen_address": "127.0.0.1",
         "error_control_policy": policy,
         "compression": compression,
+        "mnp10": mnp10,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -588,6 +595,8 @@ def supervise_software(config, plan, directory, child_factory):
 
         explicit_policy = plan["error_control_policy"]
         compression = plan.get("compression", "auto")
+        mnp10 = plan.get("mnp10", "off")
+        result["mnp10_requested"] = mnp10
         result["compression_requested"] = compression
 
         if explicit_policy != "auto":
@@ -613,6 +622,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if compression != "auto":
             command.extend(["--compression", compression])
+
+        if mnp10 != "off":
+            command.extend(["--mnp10", mnp10])
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -740,6 +752,11 @@ def supervise_software(config, plan, directory, child_factory):
                 result["caller_native_ec"] = (
                     originator.configure_v21_raw()
                 )
+
+        if mnp10 != "off":
+            result["caller_mnp10_configuration"] = (
+                originator.configure_mnp10(mnp10)
+            )
 
         print(
             "\n===== DIALING =====",
@@ -920,6 +937,21 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan.get("mnp10", "off") != "off":
+                profile = plan["mnp10"]
+                result["caller_mnp10"] = observe_mnp10(
+                    profile, caller_native_log
+                )
+                result["mnp10_verified"] = bool(
+                    result["caller_mnp10"]["verified"]
+                    and answer.get("mnp10", {}).get("verified")
+                )
+
+                if not result["mnp10_verified"]:
+                    result["mnp10_error"] = (
+                        "Bilateral native MNP10 evidence missing"
+                    )
 
             if caller_name == "dmodem":
                 result["hupcl_observed"] = (

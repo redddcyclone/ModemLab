@@ -27,6 +27,10 @@ from isdn_profiles import (
     ISDN_PROFILES, validate_isdn_policy,
     configure_isdn, verify_isdn_connect,
 )
+from mnp10 import (
+    add_mnp10_option, validate_mnp10,
+    configure_mnp10, observe_mnp10,
+)
 from compression import (
     add_compression_option,
     validate_compression,
@@ -491,6 +495,20 @@ def run(args):
     server = config["servers"]["dmodem"]
 
     compression = getattr(args, "compression", "auto")
+    mnp10 = validate_mnp10(
+        getattr(args, "mnp10", "off"),
+        "dmodem", "dmodem", args.mode,
+        args.error_control, compression,
+    )
+
+    if mnp10 != "off" and (
+        not server.get("direct_sip", False)
+        or args.smoke
+        or args.expected_bytes is None
+    ):
+        raise ValueError(
+            "Explicit MNP10 requires a bounded direct SIP call"
+        )
 
     validate_compression(
         compression, "dmodem", "dmodem",
@@ -853,6 +871,14 @@ def run(args):
                         )
                     )
 
+                if mnp10 != "off":
+                    result["mnp10_configuration"] = configure_mnp10(
+                        mnp10,
+                        lambda text: at_command(
+                            port, text, transcript
+                        ),
+                    )
+
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 5
@@ -947,6 +973,21 @@ def run(args):
         finally:
             live.stop()
 
+        if mnp10 != "off" and result.get("success"):
+            try:
+                result["mnp10"] = observe_mnp10(
+                    mnp10,
+                    (directory / "server.log").read_text(errors="replace"),
+                )
+
+                if not result["mnp10"]["verified"]:
+                    raise RuntimeError("Native MNP10 evidence missing")
+
+            except Exception as exc:
+                result["mnp10_error"] = str(exc)
+                result["success"] = False
+                status = 1
+
         result["console_hidden_lines"] = live.hidden_lines
 
         if live.error:
@@ -1035,6 +1076,7 @@ def main():
 
     add_option(parser)
     add_compression_option(parser)
+    add_mnp10_option(parser)
 
     args = parser.parse_args()
 
