@@ -17,6 +17,9 @@ from compression import (
     validate_compression, verify_compression,
 )
 from mnp10 import validate_mnp10, observe_mnp10
+from etc_profiles import (
+    validate_etc, verify_etc_connect, observe_etc,
+)
 from error_control import select_policy
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
@@ -191,6 +194,12 @@ def build_software_plan(config, args):
         args.modem, args.server, args.mode, policy, compression,
     )
 
+    etc = validate_etc(
+        getattr(args, "etc", "off"),
+        args.modem, args.server, args.mode,
+        policy, compression, mnp10,
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -229,6 +238,7 @@ def build_software_plan(config, args):
         "error_control_policy": policy,
         "compression": compression,
         "mnp10": mnp10,
+        "etc": etc,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -596,6 +606,8 @@ def supervise_software(config, plan, directory, child_factory):
         explicit_policy = plan["error_control_policy"]
         compression = plan.get("compression", "auto")
         mnp10 = plan.get("mnp10", "off")
+        etc = plan.get("etc", "off")
+        result["etc_requested"] = etc
         result["mnp10_requested"] = mnp10
         result["compression_requested"] = compression
 
@@ -625,6 +637,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if mnp10 != "off":
             command.extend(["--mnp10", mnp10])
+
+        if etc != "off":
+            command.extend(["--etc", etc])
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -724,7 +739,12 @@ def supervise_software(config, plan, directory, child_factory):
         else:
             result["caller_pty"] = str(device)
 
-        originator.initialize()
+        if etc != "off":
+            result["caller_etc_configuration"] = (
+                originator.initialize(etc=etc)
+            )
+        else:
+            originator.initialize()
 
         if compression != "auto":
             result["caller_compression_configuration"] = (
@@ -775,6 +795,11 @@ def supervise_software(config, plan, directory, child_factory):
         dial_started = time.monotonic()
 
         result["connect"] = originator.dial(uri)
+
+        if etc != "off":
+            result["caller_etc_connect"] = verify_etc_connect(
+                etc, result["connect"]
+            )
 
         if compression != "auto":
             result["caller_compression"] = verify_compression(
@@ -937,6 +962,23 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan.get("etc", "off") != "off":
+                profile = plan["etc"]
+
+                result["caller_etc"] = observe_etc(
+                    profile, "caller", caller_native_log
+                )
+
+                result["etc_verified"] = bool(
+                    result["caller_etc"]["verified"]
+                    and result["caller_etc_connect"]["verified"]
+                    and answer.get("etc", {}).get("verified")
+                    and answer.get("etc_connect", {}).get("verified")
+                )
+
+                if not result["etc_verified"]:
+                    result["etc_error"] = "Missing bilateral ETC evidence"
 
             if plan.get("mnp10", "off") != "off":
                 profile = plan["mnp10"]

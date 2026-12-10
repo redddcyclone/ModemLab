@@ -1039,6 +1039,79 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_etc_profiles(self):
+        from etc_profiles import (
+            configure_etc, factory_command,
+            verify_etc_connect, validate_etc,
+        )
+
+        for profile in ("off", "landline", "cellular"):
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode="v32bis", error_control="auto",
+                    etc=profile,
+                )
+            )
+            self.assertEqual(plan["etc"], profile)
+
+        for profile, role, command, s116 in (
+            ("landline", "caller", None, 0),
+            ("landline", "answerer", "AT&F6", 176),
+            ("cellular", "caller", "AT&F5", 238),
+            ("cellular", "answerer", "AT&F6", 176),
+        ):
+            self.assertEqual(factory_command(profile, role), command)
+
+            result = configure_etc(
+                profile, role,
+                lambda text: [str(s116)] if text == "ATS116?" else ["OK"]
+            )
+            self.assertTrue(result["configuration_verified"])
+
+        verify_etc_connect("landline", "CONNECT 14400/LAPM/ZSTD")
+        verify_etc_connect("cellular", "CONNECT 12000/LAPM/ETC/ZSTD")
+
+        with self.assertRaises(RuntimeError):
+            verify_etc_connect("cellular", "CONNECT 14400/LAPM")
+
+        with self.assertRaises(RuntimeError):
+            configure_etc("cellular", "caller", lambda text: ["0"])
+
+        for mode, policy in (
+            ("v34", "auto"), ("v32bis", "raw"),
+        ):
+            with self.assertRaises(ValueError):
+                validate_etc(
+                    "cellular", "dmodem", "dmodem", mode,
+                    policy, "auto", "off",
+                )
+
+    def test_etc_native_evidence(self):
+        from etc_profiles import observe_etc
+
+        log = "ec: XID command: compression 3, k 15/15, N401 64/64."
+        tone = "\nETC: the caller's 1500 Hz tone, ETC on"
+
+        self.assertTrue(
+            observe_etc("cellular", "caller", log)["verified"]
+        )
+        self.assertFalse(
+            observe_etc("cellular", "answerer", log)["verified"]
+        )
+        self.assertTrue(
+            observe_etc("cellular", "answerer", log + tone)["verified"]
+        )
+        self.assertFalse(
+            observe_etc(
+                "cellular", "answerer",
+                log.replace("64/64", "128/128") + tone,
+            )["verified"]
+        )
+        self.assertFalse(
+            observe_etc("landline", "answerer", log + tone)["verified"]
+        )
+
     def test_mnp10_planning_and_configuration(self):
         from mnp10 import configure_mnp10, validate_mnp10
 

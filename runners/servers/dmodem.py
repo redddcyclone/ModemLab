@@ -27,6 +27,10 @@ from isdn_profiles import (
     ISDN_PROFILES, validate_isdn_policy,
     configure_isdn, verify_isdn_connect,
 )
+from etc_profiles import (
+    add_etc_option, validate_etc, factory_command,
+    configure_etc, verify_etc_connect, observe_etc,
+)
 from mnp10 import (
     add_mnp10_option, validate_mnp10,
     configure_mnp10, observe_mnp10,
@@ -501,6 +505,19 @@ def run(args):
         args.error_control, compression,
     )
 
+    etc = validate_etc(
+        getattr(args, "etc", "off"),
+        "dmodem", "dmodem", args.mode,
+        args.error_control, compression, mnp10,
+    )
+
+    if etc != "off" and (
+        not server.get("direct_sip", False)
+        or args.smoke
+        or args.expected_bytes is None
+    ):
+        raise ValueError("ETC requires bounded direct SIP")
+
     if mnp10 != "off" and (
         not server.get("direct_sip", False)
         or args.smoke
@@ -741,6 +758,14 @@ def run(args):
 
                 port.reset_input_buffer()
 
+                if etc != "off":
+                    at_command(port, "AT", transcript)
+                    at_command(
+                        port,
+                        factory_command(etc, "answerer"),
+                        transcript,
+                    )
+
                 for command in (
                     "AT",
                     "ATE0Q0V1",
@@ -879,6 +904,14 @@ def run(args):
                         ),
                     )
 
+                if etc != "off":
+                    result["etc_configuration"] = configure_etc(
+                        etc, "answerer",
+                        lambda text: at_command(
+                            port, text, transcript
+                        ),
+                    )
+
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 5
@@ -930,6 +963,11 @@ def run(args):
                             args.mode, result["connect"]
                         )
 
+                    if etc != "off":
+                        result["etc_connect"] = verify_etc_connect(
+                            etc, result["connect"]
+                        )
+
                     result["connected"] = True
                     require_match(result)
 
@@ -972,6 +1010,23 @@ def run(args):
             stop_process(process)
         finally:
             live.stop()
+
+        if etc != "off" and result.get("success"):
+            try:
+                result["etc"] = observe_etc(
+                    etc, "answerer",
+                    (directory / "server.log").read_text(
+                        errors="replace"
+                    ),
+                )
+
+                if not result["etc"]["verified"]:
+                    raise RuntimeError("Missing native ETC evidence")
+
+            except Exception as exc:
+                result["etc_error"] = str(exc)
+                result["success"] = False
+                status = 1
 
         if mnp10 != "off" and result.get("success"):
             try:
@@ -1077,6 +1132,7 @@ def main():
     add_option(parser)
     add_compression_option(parser)
     add_mnp10_option(parser)
+    add_etc_option(parser)
 
     args = parser.parse_args()
 

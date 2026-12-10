@@ -3040,6 +3040,46 @@ binary remained unchanged.
 Actual rate shifts under line degradation,
 cellular ETC and MNP10EC remain separate work.
 
+### Permanent Enhanced Throughput Cellular integration
+
+Direct D-Modem V.32bis self-pairs support:
+
+    ./lab run dmodem dmodem --mode v32bis --etc landline
+    ./lab run dmodem dmodem --mode v32bis --etc cellular
+
+The default remains off.
+
+The landline profile uses a normal caller and
+an answerer configured with AT&F6.
+
+The cellular profile uses AT&F5 at the caller
+and AT&F6 at the answerer.
+
+| Profile | Carrier bit/s | N401 | Useful bit/s per direction |
+| --- | --- | --- | --- |
+| Landline | 14400 | 128 | 12069.49 |
+| Cellular ETC | 12000 | 64 | 9595.75 |
+
+Both calls verified 16384 bytes in each direction,
+matching SHA-256 hashes and clean teardown.
+
+The cellular call confirmed S116=238 at the caller,
+S116=176 at the answerer, detection of the 1500 Hz
+calling tone and bilateral CONNECT /LAPM/ETC/ZSTD.
+
+Both endpoints negotiated N401=64 in cellular mode.
+
+Both captures were complete without kernel drops
+or truncated packets. Nested answerer results matched.
+
+All 151 selected ModemLab regressions passed.
+
+These results validate ETC on a direct software
+connection, not a physical cellular voice channel.
+
+All upstream revisions and the D-Modem production
+binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |

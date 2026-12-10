@@ -18,6 +18,7 @@ from isdn_profiles import (
 )
 from compression import configure_compression
 from mnp10 import configure_mnp10
+from etc_profiles import factory_command, configure_etc
 from error_control import (
     configure_at, policy_fields,
     observe_lines, require_match,
@@ -312,7 +313,13 @@ class DModemCaller:
 
         return device
 
-    def initialize(self):
+    def initialize(self, etc="off"):
+        factory = factory_command(etc, "caller")
+
+        if factory:
+            at(self.port, "AT", self.transcript)
+            at(self.port, factory, self.transcript)
+
         # SIP can carry either native PCM role.
         # V.90/V.92 use the analogue role explicitly.
         # V.91 remains digital-to-digital.
@@ -439,6 +446,17 @@ class DModemCaller:
                 "[PASS] PCM analogue role S117=2 verified",
                 flush=True,
             )
+
+        if etc != "off":
+            def command(text):
+                lines = []
+                at(
+                    self.port, text,
+                    self.transcript, lines=lines,
+                )
+                return lines
+
+            return configure_etc(etc, "caller", command)
 
     def configure_compression(self, profile, policy="lapm"):
         def command(text):
