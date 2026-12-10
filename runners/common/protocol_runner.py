@@ -20,6 +20,7 @@ from packet_capture import PacketCapture
 
 PROFILES = {
     "v150": ("v150_test.py", ()),
+    "srtp": ("clearmode_test.py", ("--srtp",)),
     "v152-red": ("clearmode_test.py", ("--red",)),
     "v152-ptime10": ("clearmode_test.py", ("--ptime10",)),
 }
@@ -36,6 +37,7 @@ def evidence(profile, output):
 
     marker = {
         "v150": "modem relay",
+        "srtp": "over SRTP",
         "v152-red": "over a lossy trunk with redundancy",
         "v152-ptime10": "in packets of 10 ms",
     }[profile]
@@ -243,7 +245,14 @@ def selftest():
         "10 ms, CONNECT 64000, data both ways\nPASS\n"
     )
 
+    srtp = (
+        "out: CONNECT 64000 in CLEARMODE over SRTP, data both ways\n"
+        "in: answered in CLEARMODE over SRTP, CONNECT 64000, data both ways\nPASS\n"
+    )
     checks = (
+        evidence("srtp", srtp)["verified"],
+        not evidence("srtp", srtp.replace("over SRTP", "over RTP", 1))["verified"],
+        not evidence("srtp", "SKIP: no SRTP in this build\n")["verified"],
         evidence("v150", v150)["verified"],
         not evidence("v150", v150.replace("cleared down", ""))["verified"],
         not evidence("v150", "PASS\n")["verified"],

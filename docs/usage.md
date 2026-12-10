@@ -3225,6 +3225,23 @@ benchmarks or physical gateway qualification.
 
 No upstream sources or production binaries were changed.
 
+### SRTP reference-peer qualification
+
+    ./lab protocol srtp
+
+Both incoming and outgoing CLEARMODE calls established
+64000 bit/s over SRTP using AES_CM_128_HMAC_SHA1_80.
+
+Bidirectional data delivery and all 11 protocol runner
+selftests passed. The capture contained 206 complete
+packets without kernel drops or truncation.
+
+SRTP uses SDES key negotiation in SIP SDP. Unencrypted
+SIP signaling and packet captures can expose the keys.
+
+The upstream revisions and production binary remained
+unchanged throughout the qualification.
+
 ## Benchmark parameters
 
 | Option | Meaning |
