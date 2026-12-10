@@ -2742,6 +2742,95 @@ over live cellular carrier networks.
 No upstream sources or production binaries
 were modified.
 
+### Native line resilience and recovery
+
+The pinned D-Modem revision passed 184 native tests
+in an isolated build, without failures or skips.
+
+| Executable | Passed | Total |
+| --- | --- | --- |
+| pump_test | 152 | 152 |
+| dmodem_test | 20 | 20 |
+| pcm_cp_test | 4 | 4 |
+| v92a_su_test | 3 | 3 |
+| core_test | 5 | 5 |
+
+The runtime test inventories matched the XML results.
+
+Selected simulated line results:
+
+| Scenario | Caller TX/RX bit/s |
+| --- | --- |
+| V.34, 1150 ms RTT | 33600/33600 |
+| V.34, asymmetric delay at 8000 Hz | 31200/33600 |
+| V.34, 10 dB SNR | 2400/2400 |
+| V.32bis, 11 dB SNR | 4800/4800 |
+| V.61, voice at 20 dB SNR | 4800/4800 |
+| V.21, 3000 ppm clock offset | 300/300 |
+| V.22 through AMR 12.2 | 1200/1200 |
+
+The V.22 AMR scenario satisfied its zero-bit-error
+requirement.
+
+MNP10 progressively changed modulation and rate
+within one session:
+
+    V.22 1200
+    V.22bis 2400
+    V.32bis 4800
+    V.32bis 7200
+    V.32bis 9600
+    V.32bis 12000
+    V.32bis 14400
+    V.32terbo 16800
+    V.32terbo 19200
+    V.34 33600
+
+V.91 digital-channel results were:
+
+| Channel | Symmetric bit/s |
+| --- | --- |
+| G.711 | 62666 |
+| Robbed bits | 61333 |
+| 3 dB pad | 60000 |
+| Law conversion | 62666 |
+| A-law | 62666 |
+
+The V.91 bulk scenario transferred 200000 bytes
+in 27.7 simulated seconds, reporting 57803 bit/s.
+
+Retrain and control-channel scenarios passed,
+as did fallback to V.34 at 33600 bit/s.
+
+PCM tests covered constellation usability,
+invalid CP handling, V.90 and V.91 encoder
+silencing, V.92 upstream Su reversals,
+TRN2u magnitude ordering and 128-tap CPd parsing.
+
+Additional tests covered stalled-transfer detection,
+line failure, line delay, V.80 retraining,
+V.34 pre-emphasis and nonlinear encoding.
+
+The modem-on-hold command test passed; this does
+not establish end-to-end PSTN call-waiting operation.
+
+All 123 ModemLab regressions passed, for a total
+of 307 successful tests in this audit.
+
+The production D-Modem binary remained unchanged:
+
+    5e5bbfcadcbcd85d98fdbaa539244c176e4fda90c9d11548fdb805e7d343d140
+
+All four upstream pins were preserved.
+
+These are native simulated-channel results under
+upstream acceptance criteria, not universal
+zero-BER guarantees or physical interoperability
+certification.
+
+The conventional interoperability matrix remains
+182 qualified routes out of 219.
+
 ## Benchmark parameters
 
 | Option | Meaning |
