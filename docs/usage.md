@@ -2358,6 +2358,54 @@ The isolated test build was removed afterward.
 Production binaries and all four upstream
 repositories remained unchanged.
 
+### ISDN CLEARMODE transport
+
+Four D-Modem self-pair calls validated native
+64 kbit/s digital transport over SIP CLEARMODE.
+
+| Profile | +B2 | Useful bit/s per direction |
+| --- | --- | --- |
+| RAW | 7 | 38327.42 |
+| LAPM | 7 | 37667.61 |
+| X.75 | 0 | 38106.79 |
+| V.120 | 9 | 38107.43 |
+
+Both endpoints selected AT+MS=CLEAR and
+established 64000 bit/s in each direction.
+
+The captured SIP offers and answers confirmed
+CLEARMODE/8000 on RTP payload type 97.
+
+All calls completed exact 16384-byte binary
+roundtrips with matching SHA-256, confirmed
+teardown and complete packet captures.
+
+LAPM negotiated FCS-32 and zstd compression.
+X.75 and V.120 established their native links.
+
+The X.75 and V.120 calls reported +ER: NONE.
+This indication does not describe their own
+link-layer error-control mechanisms.
+
+| Profile | Captured packets | Kernel drops |
+| --- | --- | --- |
+| RAW | 730 | 0 |
+| LAPM | 838 | 0 |
+| X.75 | 784 | 0 |
+| V.120 | 782 | 0 |
+
+All 123 existing regressions and 20 experimental
+configuration tests passed.
+
+The temporary adapter changes were restored.
+No permanent CLEARMODE CLI profile was added.
+
+Physical ISDN, V.110 rate adaptation, synchronous
+PPP and CLEARMODE through Asterisk remain outside
+this experiment.
+
+All four upstream repositories remain unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
