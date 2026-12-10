@@ -84,7 +84,7 @@ ModemLab $VERSION
 Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|all|selftest}
-  ./lab line {leased|wideband|v52|voice|all|selftest}
+  ./lab line {leased|wideband|v52|voice|fax|services|all|selftest}
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]

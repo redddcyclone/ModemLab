@@ -3364,6 +3364,35 @@ simulation, not physical audio hardware.
 The upstream revision and production binary remained
 unchanged throughout qualification.
 
+### Fax and supplementary modem services
+
+    ./lab line fax
+    ./lab line services
+
+| Native test suite | Passed |
+| --- | --- |
+| T.38 | 34/34 |
+| T.30 V.34 | 3/3 |
+| Class 1 T.38 | 15/15 |
+| libdmodem fax API and gateway | 16/16 |
+| V.18, Caller ID, SMS and Contact ID | 33/33 |
+| SMS PDU | 8/8 |
+
+All 109 native tests and seven runner selftests passed.
+
+All six GoogleTest XML reports confirmed complete
+execution without failed, disabled or skipped tests.
+
+The tests qualify selected native implementations
+in simulation, including T.38 error recovery,
+fax gateway conversion and text telephone modes.
+
+They do not constitute a live SIP fax service or
+physical telephone network qualification.
+
+All four upstream revisions and the D-Modem
+production binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
