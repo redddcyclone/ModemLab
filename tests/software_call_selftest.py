@@ -1117,6 +1117,44 @@ class SoftwareTests(unittest.TestCase):
             )["verified"]
         )
 
+    def test_srtp_policy(self):
+        import srtp_policy
+
+        for mode in ("v34", "clear"):
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode=mode, error_control="lapm",
+                    srtp=True,
+                )
+            )
+            self.assertTrue(plan["srtp"])
+
+        for caller, answerer, mode, policy in (
+            ("dmodem", "binmodem", "v34", "lapm"),
+            ("dmodem", "dmodem", "v92", "auto"),
+            ("dmodem", "dmodem", "clear", "raw"),
+        ):
+            with self.assertRaises(ValueError):
+                srtp_policy.validate(
+                    True, caller, answerer, mode, policy
+                )
+
+        self.assertFalse(
+            srtp_policy.validate(
+                False, "dmodem", "binmodem", "v34", "auto"
+            )
+        )
+
+        log = "sip: call 1: SRTP, AES_CM_128_HMAC_SHA1_80"
+        self.assertTrue(srtp_policy.observe(log)["verified"])
+        self.assertFalse(
+            srtp_policy.observe("SRTP: not in this build")["verified"]
+        )
+        self.assertFalse(
+            srtp_policy.observe("RTP/AVP")["verified"]
+        )
+
     def test_v92_training_profiles(self):
         import v92_profiles as v
 

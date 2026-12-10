@@ -3242,6 +3242,29 @@ SIP signaling and packet captures can expose the keys.
 The upstream revisions and production binary remained
 unchanged throughout the qualification.
 
+### SRTP direct software calls
+
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --srtp
+    ./lab run dmodem dmodem --mode clear --error-control lapm --srtp
+
+Both endpoints require SRTP and verify the negotiated suite.
+
+| Mode | Carrier bit/s | Useful bit/s per direction |
+| --- | --- | --- |
+| V.34 | 33600 | 26972.56 |
+| CLEARMODE | 64000 | 37670.02 |
+
+Both calls negotiated AES_CM_128_HMAC_SHA1_80,
+verified 16384 bytes in each direction, confirmed
+LAPM and hangup, and produced complete captures.
+
+All 129 selected regression tests passed.
+Both nested answerer results matched.
+
+The default direct-call transport remains plain RTP.
+SRTP uses SDES; SIP signaling and capture artifacts
+must be treated as sensitive.
+
 ## Benchmark parameters
 
 | Option | Meaning |

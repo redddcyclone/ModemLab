@@ -17,6 +17,7 @@ from compression import (
     validate_compression, verify_compression,
 )
 import v92_profiles as v92p
+import srtp_policy
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
@@ -207,6 +208,11 @@ def build_software_plan(config, args):
         policy, compression, mnp10, etc,
     )
 
+    srtp = srtp_policy.validate(
+        getattr(args, "srtp", False),
+        args.modem, args.server, args.mode, policy,
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -247,6 +253,7 @@ def build_software_plan(config, args):
         "mnp10": mnp10,
         "etc": etc,
         "v92_training": training,
+        "srtp": srtp,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -616,6 +623,8 @@ def supervise_software(config, plan, directory, child_factory):
         mnp10 = plan.get("mnp10", "off")
         etc = plan.get("etc", "off")
         training = plan.get("v92_training", "auto")
+        srtp = plan.get("srtp", False)
+        result["srtp_requested"] = srtp
         result["v92_training_requested"] = training
         result["etc_requested"] = etc
         result["mnp10_requested"] = mnp10
@@ -653,6 +662,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if training != "auto":
             command.extend(["--v92-training", training])
+
+        if srtp:
+            command.append("--srtp")
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -744,6 +756,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if training != "auto":
             originator.v92_training = training
+
+        if srtp:
+            originator.srtp = True
 
         device = originator.start()
 
@@ -983,6 +998,21 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan.get("srtp", False):
+                result["caller_srtp"] = srtp_policy.observe(
+                    caller_native_log
+                )
+                remote = answer.get("srtp", {})
+                result["srtp_verified"] = bool(
+                    result["caller_srtp"]["verified"]
+                    and remote.get("verified")
+                    and set(result["caller_srtp"]["suites"])
+                    == set(remote.get("suites", []))
+                )
+
+                if not result["srtp_verified"]:
+                    result["srtp_error"] = "Bilateral SRTP evidence missing"
 
             if plan.get("v92_training", "auto") != "auto":
                 profile = plan["v92_training"]

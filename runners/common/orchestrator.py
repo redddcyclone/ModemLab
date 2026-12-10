@@ -21,6 +21,7 @@ from call_series import repeat_calls
 from isdn_profiles import ISDN_PROFILES
 from compression import add_compression_option
 import v92_profiles as v92p
+import srtp_policy
 from mnp10 import add_mnp10_option
 from etc_profiles import add_etc_option
 from error_control import (
@@ -464,6 +465,9 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "srtp", False):
+        raise ValueError("SRTP requires direct software calls")
+
     if getattr(args, "v92_training", "auto") != "auto":
         raise ValueError("V.92 training requires direct software calls")
 
@@ -688,6 +692,9 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "srtp", False):
+        raise ValueError("SRTP requires direct software calls")
+
     if getattr(args, "v92_training", "auto") != "auto":
         raise ValueError("V.92 training requires direct software calls")
 
@@ -1244,6 +1251,7 @@ def main():
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)
+    srtp_policy.add_option(parser)
     add_peer_option(parser)
 
     args = parser.parse_args()

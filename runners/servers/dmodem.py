@@ -32,6 +32,7 @@ from etc_profiles import (
     configure_etc, verify_etc_connect, observe_etc,
 )
 import v92_profiles as v92p
+import srtp_policy
 from mnp10 import (
     add_mnp10_option, validate_mnp10,
     configure_mnp10, observe_mnp10,
@@ -525,6 +526,18 @@ def run(args):
         args.error_control, compression, mnp10, etc,
     )
 
+    srtp = srtp_policy.validate(
+        getattr(args, "srtp", False),
+        "dmodem", "dmodem", args.mode, args.error_control,
+    )
+
+    if srtp and (
+        not server.get("direct_sip", False)
+        or args.smoke
+        or args.expected_bytes is None
+    ):
+        raise ValueError("SRTP requires a bounded direct SIP call")
+
     if training != "auto" and (
         not server.get("direct_sip", False)
         or args.smoke
@@ -674,7 +687,7 @@ def run(args):
                 if key.startswith(("SIP_", "DMODEM_")):
                     env.pop(key, None)
 
-            env["SIP_SRTP"] = "no"
+            env["SIP_SRTP"] = "require" if srtp else "no"
 
         env.update({
             "SIP_LOGIN": "anonymous",
@@ -1030,6 +1043,20 @@ def run(args):
         finally:
             live.stop()
 
+        if srtp and result.get("success"):
+            try:
+                result["srtp"] = srtp_policy.observe(
+                    (directory / "server.log").read_text(
+                        errors="replace"
+                    )
+                )
+                if not result["srtp"]["verified"]:
+                    raise RuntimeError("Native SRTP evidence missing")
+            except Exception as exc:
+                result["srtp_error"] = str(exc)
+                result["success"] = False
+                status = 1
+
         if training != "auto" and result.get("success"):
             try:
                 result["v92_training"] = v92p.observe(
@@ -1168,6 +1195,7 @@ def main():
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)
+    srtp_policy.add_option(parser)
 
     args = parser.parse_args()
 

@@ -238,7 +238,9 @@ class DModemCaller:
             "SIP_TCP": "no",
             "SIP_RED": "no",
             "SIP_T38": "no",
-            "SIP_SRTP": "no",
+            "SIP_SRTP": (
+                "require" if getattr(self, "srtp", False) else "no"
+            ),
             "SIP_LOG_LEVEL": "4",
             "DMODEM_NVRAM": "none",
             "DMODEM_REC": str(self.work / "audio"),
