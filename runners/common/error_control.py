@@ -3,11 +3,12 @@
 import re
 
 
-POLICIES = ("auto", "raw", "lapm")
+POLICIES = ("auto", "raw", "lapm", "mnp")
 
 ES = {
     "raw": "1,0,1",
     "lapm": "3,3,5",
+    "mnp": "4,4,6",
 }
 
 PHYSICAL = {
@@ -29,7 +30,7 @@ PHYSICAL = {
 def validate_policy(value):
     if not isinstance(value, str) or value not in POLICIES:
         raise ValueError(
-            "Error-control policy must be auto, raw or lapm"
+            "Error-control policy must be auto, raw, lapm or mnp"
         )
 
     return value
@@ -53,7 +54,7 @@ def add_option(parser):
         "--error-control",
         choices=POLICIES,
         default=None,
-        help="Error-control policy: auto, raw or required LAPM",
+        help="Error-control policy: auto, raw, LAPM or MNP",
     )
 
 
@@ -67,6 +68,11 @@ def add_peer_option(parser):
 
 def validate_server_policy(server, policy, mode=None):
     validate_policy(policy)
+
+    if policy == "mnp" and (
+        server != "dmodem" or mode != "v34"
+    ):
+        raise ValueError("Explicit MNP requires D-Modem V.34")
 
     if server == "libv90modem" and policy == "raw":
         raise ValueError(
@@ -111,6 +117,11 @@ def physical_commands(modem):
 
     if policy == "auto":
         return []
+
+    if policy == "mnp":
+        raise ValueError(
+            "Explicit MNP is not yet supported for physical clients"
+        )
 
     profile = modem.get("profile", "generic")
 

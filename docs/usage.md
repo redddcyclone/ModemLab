@@ -2959,6 +2959,42 @@ not compression ratios on compressible data.
 All upstream pins and the D-Modem production
 binary remained unchanged.
 
+### Permanent MNP and Hayes ADC integration
+
+Direct D-Modem V.34 calls support:
+
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --compression adc
+    ./lab run dmodem dmodem --mode v34 --error-control mnp --compression none
+    ./lab run dmodem dmodem --mode v34 --error-control mnp --compression mnp5
+    ./lab run dmodem dmodem --mode v34 --error-control mnp --compression v42bis
+
+| Link | Compression | Useful bit/s per direction |
+| --- | --- | --- |
+| LAPM | None | 28498.42 |
+| LAPM | Zstandard | 26971.93 |
+| LAPM | Hayes ADC | 28248.46 |
+| MNP | None | 26112.95 |
+| MNP | MNP5 | 22528.61 |
+| MNP | V.42bis | 26109.94 |
+
+All six calls negotiated 33600 bit/s and verified
+16384 pseudo-random bytes in each direction.
+
+Both endpoints confirmed the requested link and
+compression through native extended CONNECT.
+
+All six captures were complete and all nested
+answerer results matched.
+
+All 147 selected ModemLab regression tests passed.
+
+ADC uses asymmetric compression offers.
+Explicit MNP disables MNP10 in this integration.
+Physical client MNP is not yet exposed.
+
+The four upstream revisions and the D-Modem
+production binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |

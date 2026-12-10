@@ -1039,6 +1039,109 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_mnp_adc_profiles(self):
+        from compression import (
+            configure_compression,
+            verify_compression,
+            validate_compression,
+        )
+        from error_control import (
+            ES, physical_commands, validate_server_policy,
+        )
+
+        self.assertEqual(ES["mnp"], "4,4,6")
+
+        cases = (
+            ("mnp", "none", "CONNECT 33600/MNP"),
+            ("mnp", "mnp5", "CONNECT 33600/MNP/MNP5"),
+            ("mnp", "v42bis", "CONNECT 33600/MNP/V42bis"),
+            ("lapm", "adc", "CONNECT 33600/LAPM/ADC"),
+        )
+
+        for policy, profile, connect in cases:
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode="v34", error_control=policy,
+                    compression=profile,
+                )
+            )
+
+            self.assertEqual(plan["compression"], profile)
+
+            for role in ("caller", "answerer"):
+                registers = {}
+                parameters = {}
+
+                def command(text):
+                    if text.startswith("ATS"):
+                        body = text[3:]
+                        if "=" in body:
+                            key, value = body.split("=", 1)
+                            registers[key] = value
+                        elif body.endswith("?"):
+                            return [registers[body[:-1]]]
+                    elif text.startswith("AT+"):
+                        body = text[3:]
+                        if "=" in body:
+                            key, value = body.split("=", 1)
+                            parameters[key] = value
+                        elif body.endswith("?"):
+                            key = body[:-1]
+                            return [f"+{key}: {parameters[key]}"]
+
+                    return ["OK"]
+
+                applied = configure_compression(
+                    profile, command, policy, role
+                )
+
+                self.assertTrue(applied["configuration_verified"])
+
+                if policy == "mnp":
+                    self.assertEqual(registers["113"], "0")
+                    self.assertEqual(
+                        registers["114"],
+                        "1" if profile == "v42bis" else "0"
+                    )
+                else:
+                    self.assertEqual(registers["46"], "138")
+                    self.assertEqual(
+                        parameters["DS"].split(",")[0],
+                        "3" if role == "caller" else "0"
+                    )
+                    self.assertEqual(
+                        parameters["DS44"].split(",")[0],
+                        "0" if role == "caller" else "3"
+                    )
+
+            self.assertTrue(
+                verify_compression(profile, connect, policy)["verified"]
+            )
+
+            with self.assertRaises(RuntimeError):
+                verify_compression(
+                    profile, "CONNECT 33600/NONE", policy
+                )
+
+        for policy, profile in (
+            ("mnp", "auto"), ("mnp", "adc"),
+            ("mnp", "v44"), ("lapm", "mnp5"),
+        ):
+            with self.assertRaises(ValueError):
+                validate_compression(
+                    profile, "dmodem", "dmodem", "v34", policy
+                )
+
+        with self.assertRaises(ValueError):
+            physical_commands({
+                "profile": "usr-courier",
+                "error_control_policy": "mnp",
+            })
+
+        with self.assertRaises(ValueError):
+            validate_server_policy("binmodem", "mnp", "v34")
+
     def test_compression_planning(self):
         from compression import CHOICES
 
@@ -1047,7 +1150,8 @@ class SoftwareTests(unittest.TestCase):
                 config(),
                 args(
                     modem="dmodem", server="dmodem",
-                    mode="v34", error_control="lapm",
+                    mode="v34",
+                    error_control="mnp" if profile == "mnp5" else "lapm",
                     compression=profile,
                 ),
             )

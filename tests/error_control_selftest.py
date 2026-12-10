@@ -60,7 +60,9 @@ def configuration():
     assert select_policy(new) == "lapm"
     assert select_policy(new, "auto") == "auto"
 
-    for value in ("mnp", "", True, None):
+    assert validate_policy("mnp") == "mnp"
+
+    for value in ("invalid", "", True, None):
         rejected(lambda: validate_policy(value))
 
 

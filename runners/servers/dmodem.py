@@ -848,6 +848,8 @@ def run(args):
                             lambda text: at_command(
                                 port, text, transcript
                             ),
+                            policy=args.error_control,
+                            role="answerer",
                         )
                     )
 
@@ -907,7 +909,7 @@ def run(args):
 
                     if compression != "auto":
                         result["compression"] = verify_compression(
-                            compression, result["connect"]
+                            compression, result["connect"], args.error_control
                         )
 
                     if args.expected_bytes is None:

@@ -439,7 +439,7 @@ class DModemCaller:
                 flush=True,
             )
 
-    def configure_compression(self, profile):
+    def configure_compression(self, profile, policy="lapm"):
         def command(text):
             lines = []
             at(
@@ -448,7 +448,9 @@ class DModemCaller:
             )
             return lines
 
-        return configure_compression(profile, command)
+        return configure_compression(
+            profile, command, policy=policy, role="caller"
+        )
 
     def configure_native_raw(self):
         """Configure native RAW and verify AT readback."""
@@ -457,7 +459,7 @@ class DModemCaller:
     def configure_native_ec(self, policy):
         """Configure explicit RAW or LAPM with verified readback."""
 
-        if policy not in ("raw", "lapm"):
+        if policy not in ("raw", "lapm", "mnp"):
             raise ValueError("Unsupported explicit native policy")
 
         self.native_ec = policy_fields(policy)

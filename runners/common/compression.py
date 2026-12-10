@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Explicit D-Modem LAPM compression selection."""
+"""Explicit D-Modem compression and link profiles."""
 
 PROFILES = {
     "none": (0, 0, 0),
@@ -8,13 +8,21 @@ PROFILES = {
     "zstd": (3, 3, 1),
 }
 
-CHOICES = ("auto", *PROFILES)
+CHOICES = ("auto", *PROFILES, "adc", "mnp5")
 
 TOKENS = {
     "none": None,
     "v42bis": "V42BIS",
     "v44": "V44",
     "zstd": "ZSTD",
+    "adc": "ADC",
+    "mnp5": "MNP5",
+}
+
+MNP_PROFILES = {
+    "none": (2, 0),
+    "mnp5": (1, 0),
+    "v42bis": (2, 1),
 }
 
 
@@ -23,7 +31,7 @@ def add_compression_option(parser):
         "--compression",
         choices=CHOICES,
         default="auto",
-        help="Explicit D-Modem LAPM compression profile",
+        help="Explicit D-Modem compression profile",
     )
 
 
@@ -31,58 +39,114 @@ def validate_compression(profile, caller, answerer, mode, policy):
     if profile not in CHOICES:
         raise ValueError("Unknown compression profile")
 
-    if profile != "auto" and (
+    if profile == "auto" and policy != "mnp":
+        return profile
+
+    if (
         caller != "dmodem"
         or answerer != "dmodem"
         or mode != "v34"
-        or policy != "lapm"
     ):
         raise ValueError(
-            "Explicit compression currently requires "
-            "D-Modem V.34 self-pair with LAPM"
+            "Explicit compression requires a D-Modem V.34 self-pair"
         )
+
+    if policy == "mnp":
+        if profile not in MNP_PROFILES:
+            raise ValueError(
+                "MNP requires explicit none, mnp5 or v42bis"
+            )
+    elif policy != "lapm" or profile == "mnp5":
+        raise ValueError("Unsupported compression/link combination")
 
     return profile
 
 
-def configure_compression(profile, command):
+def configure_compression(
+    profile, command, policy="lapm", role="caller"
+):
     if profile == "auto":
         return None
 
-    ds, ds44, dsz = PROFILES[profile]
+    settings = {}
 
-    settings = {
-        "DS": f"{ds},0,2048,34",
-        "DS44": f"{ds44},0,0,4096,4096,255,255,12288,12288",
-        "DSZ": f"{dsz},1",
-    }
+    def register(number, value):
+        command(f"ATS{number}={value}")
+        response = command(f"ATS{number}?")
 
-    command("AT%C2")
-
-    for name, value in settings.items():
-        command(f"AT+{name}={value}")
-        response = command(f"AT+{name}?")
-        normalized = [
-            "".join(line.split()).upper()
+        values = [
+            int(line.strip())
             for line in response
+            if line.strip().isdigit()
         ]
 
-        if normalized.count(f"+{name}:{value}") != 1:
+        if values != [value]:
             raise RuntimeError(
-                f"Compression readback mismatch: "
-                f"{name}: {response!r}"
+                f"S{number} readback mismatch: {response!r}"
             )
+
+        settings[f"S{number}"] = value
+
+    if policy == "mnp":
+        c, s114 = MNP_PROFILES[profile]
+
+        register(113, 0)
+        register(114, s114)
+
+        command(f"AT%C{c}")
+        settings["%C"] = c
+
+    else:
+        if profile == "adc":
+            if role not in ("caller", "answerer"):
+                raise ValueError("Invalid ADC endpoint role")
+
+            register(46, 138)
+
+            ds, ds44, dsz = (
+                (3, 0, 0) if role == "caller"
+                else (0, 3, 0)
+            )
+        else:
+            ds, ds44, dsz = PROFILES[profile]
+
+        command("AT%C2")
+
+        parameters = {
+            "DS": f"{ds},0,2048,34",
+            "DS44": f"{ds44},0,0,4096,4096,255,255,12288,12288",
+            "DSZ": f"{dsz},1",
+        }
+
+        for name, value in parameters.items():
+            command(f"AT+{name}={value}")
+            response = command(f"AT+{name}?")
+
+            normalized = [
+                "".join(line.split()).upper()
+                for line in response
+            ]
+
+            if normalized.count(f"+{name}:{value}") != 1:
+                raise RuntimeError(
+                    f"Compression readback mismatch: "
+                    f"{name}: {response!r}"
+                )
+
+        settings.update(parameters)
 
     command(r"AT\V1")
 
     return {
         "requested": profile,
+        "policy": policy,
+        "role": role,
         "settings": settings,
         "configuration_verified": True,
     }
 
 
-def verify_compression(profile, connect):
+def verify_compression(profile, connect, policy="lapm"):
     if profile == "auto":
         return None
 
@@ -91,9 +155,9 @@ def verify_compression(profile, connect):
         for token in connect.split("/")
     ]
 
+    wanted = [policy.upper()]
     expected = TOKENS[profile]
 
-    wanted = ["LAPM"]
     if expected is not None:
         wanted.append(expected)
 
@@ -109,6 +173,7 @@ def verify_compression(profile, connect):
     return {
         "requested": profile,
         "observed": profile,
+        "policy": policy,
         "evidence": connect,
         "verified": True,
     }

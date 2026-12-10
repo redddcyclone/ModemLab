@@ -716,7 +716,7 @@ def supervise_software(config, plan, directory, child_factory):
 
         if compression != "auto":
             result["caller_compression_configuration"] = (
-                originator.configure_compression(compression)
+                originator.configure_compression(compression, explicit_policy)
             )
 
         if explicit_policy != "auto":
@@ -761,7 +761,7 @@ def supervise_software(config, plan, directory, child_factory):
 
         if compression != "auto":
             result["caller_compression"] = verify_compression(
-                compression, result["connect"]
+                compression, result["connect"], explicit_policy
             )
 
         connected_at = time.monotonic()

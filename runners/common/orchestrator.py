@@ -461,6 +461,11 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if select_policy(config, getattr(args, "error_control", None)) == "mnp":
+        raise ValueError(
+            "Explicit MNP currently requires direct software calls"
+        )
+
     if getattr(args, "compression", "auto") != "auto":
         raise ValueError(
             "Explicit compression currently requires "
@@ -671,6 +676,11 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if select_policy(config, getattr(args, "error_control", None)) == "mnp":
+        raise ValueError(
+            "Explicit MNP currently requires direct software calls"
+        )
+
     if getattr(args, "compression", "auto") != "auto":
         raise ValueError(
             "Explicit compression currently requires "
