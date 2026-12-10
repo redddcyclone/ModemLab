@@ -31,6 +31,9 @@ PROFILES = {
         ("class1_t38_test", "dsp/test", "*", 15),
         ("dmodem_fax_test", "dsp/test", "*", 16),
     ),
+    "ppp-sync": (
+        ("clear_call_test", "dsp/test", "Clear.PppFrames", 1),
+    ),
     "services": (
         ("core_test", "core/test", "Modes/CoreText.*:CoreV18.*:Core.CallerId*:CoreContactId.*:CoreSms.*", 33),
         ("sms_pdu_test", "dsp/test", "*", 8),

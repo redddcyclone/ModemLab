@@ -3438,6 +3438,25 @@ binaries remained unchanged.
 This qualification exercises simulated modem calls,
 not live SIP PPP or operating-system routing.
 
+### Synchronous PPP simulation
+
+    ./lab line ppp-sync
+
+The native D-Modem Clear.PppFrames test passed.
+
+The test verifies a 64000 bit/s PPP connection,
+asynchronous-to-synchronous PPP frame conversion,
+20 frames in each direction, rejection of an invalid
+FCS and independent HDLC frame decoding.
+
+All seven line runner selftests also passed.
+
+The upstream revision and production binary
+remained unchanged.
+
+This is native simulation qualification, not a live
+SIP PPP service or operating-system network connection.
+
 ## Benchmark parameters
 
 | Option | Meaning |
