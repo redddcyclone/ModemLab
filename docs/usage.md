@@ -2677,6 +2677,71 @@ or V.wb operation on real copper pairs.
 
 No upstream modifications were made.
 
+### Simultaneous voice and cellular codec resilience
+
+An isolated D-Modem build on Rocky Linux 9.4
+passed all 55 selected native tests.
+
+| Executable | Passed | Total |
+| --- | --- | --- |
+| vcvm_test | 10 | 10 |
+| vcvm_startup_test | 22 | 22 |
+| vcvm_data_test | 14 | 14 |
+| core_test | 9 | 9 |
+
+No tests were skipped.
+
+The build used OpenCORE AMR-NB and AMR-WB 0.1.6
+and VisualOn AMR-WB Encoder 0.1.3.
+CMake discovery and dynamic linkage were verified.
+
+V.cvm startup negotiated the following DSP rates
+from the perspective of the logged endpoint:
+
+| Channel | TX bit/s | RX bit/s |
+| --- | --- | --- |
+| Clean | 4000 | 4000 |
+| AMR 12.2 | 1550 | 1600 |
+| AMR 7.4 | 200 | 400 |
+| AMR-WB | 3200 | 2844 |
+
+These are negotiated modulation rates,
+not application throughput.
+
+The AMR erasure scenario discarded six of 513
+frames. Fifty octets were corrected, and all
+960 delivered octets were correct.
+
+The full AMR 12.2 and narrowband AMR-WB modem
+scenarios each reported three bad records in
+one direction, within the upstream test tolerance.
+
+Renegotiation, retrain, line-cut recovery and
+parametric-mode operation passed.
+
+V.61 ASVD and V.70 DSVD passed native simultaneous
+voice and data tests, including bidirectional voice
+channel operation, data-only scenarios and unilateral
+capability negotiation.
+
+DSVD was selected when both ASVD and DSVD
+were available.
+
+Requested retrains in V.61 and V.92 also passed.
+
+All 123 ModemLab regressions passed.
+
+The production D-Modem binary remained unchanged:
+
+    5e5bbfcadcbcd85d98fdbaa539244c176e4fda90c9d11548fdb805e7d343d140
+
+These tests establish native simulated-channel
+coverage with real speech codecs, not interoperability
+over live cellular carrier networks.
+
+No upstream sources or production binaries
+were modified.
+
 ## Benchmark parameters
 
 | Option | Meaning |
