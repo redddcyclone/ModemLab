@@ -3080,6 +3080,50 @@ connection, not a physical cellular voice channel.
 All upstream revisions and the D-Modem production
 binary remained unchanged.
 
+### Permanent V.92 training and FPE integration
+
+Direct D-Modem V.92 self-pairs support:
+
+    ./lab run dmodem dmodem --mode v92 --v92-training full
+    ./lab run dmodem dmodem --mode v92 --v92-training short
+    ./lab run dmodem dmodem --mode v92 --v92-training quick
+    ./lab run dmodem dmodem --mode v92 --v92-training fpe-caller
+    ./lab run dmodem dmodem --mode v92 --v92-training fpe-answerer
+
+The default remains auto.
+
+| Profile | Dial-to-CONNECT (s) | Useful bit/s per direction |
+| --- | --- | --- |
+| Full | 14.740729 | 37078.80 |
+| Short phase 2 | 12.540814 | 36258.53 |
+| Quick connect | 11.421206 | 36259.74 |
+| Analogue FPE | 12.541645 | 34267.94 |
+| Digital FPE | 12.540958 | 35330.09 |
+
+All five calls established native V.92 with
+56000 bit/s downstream and 41333 bit/s upstream.
+
+All verified 65536 bytes in each direction,
+matching SHA-256 hashes and clean teardown.
+
+Quick connect and short phase 2 reduced
+dial-to-CONNECT time by approximately 22.52 percent.
+
+Both FPE profiles verified completion at both
+endpoints, including E2u, FB1u and B1u evidence,
+without changing the negotiated upstream rate.
+
+All five captures were complete and all nested
+answerer results matched.
+
+All 153 selected ModemLab regression tests passed.
+
+These results do not establish persistent learned
+parameters across calls or actual FPE rate changes.
+
+All upstream revisions and the D-Modem production
+binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |

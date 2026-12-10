@@ -16,6 +16,7 @@ from isdn_profiles import ISDN_PROFILES, validate_isdn_policy
 from compression import (
     validate_compression, verify_compression,
 )
+import v92_profiles as v92p
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
@@ -200,6 +201,12 @@ def build_software_plan(config, args):
         policy, compression, mnp10,
     )
 
+    training = v92p.validate(
+        getattr(args, "v92_training", "auto"),
+        args.modem, args.server, args.mode,
+        policy, compression, mnp10, etc,
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -239,6 +246,7 @@ def build_software_plan(config, args):
         "compression": compression,
         "mnp10": mnp10,
         "etc": etc,
+        "v92_training": training,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -607,6 +615,8 @@ def supervise_software(config, plan, directory, child_factory):
         compression = plan.get("compression", "auto")
         mnp10 = plan.get("mnp10", "off")
         etc = plan.get("etc", "off")
+        training = plan.get("v92_training", "auto")
+        result["v92_training_requested"] = training
         result["etc_requested"] = etc
         result["mnp10_requested"] = mnp10
         result["compression_requested"] = compression
@@ -640,6 +650,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if etc != "off":
             command.extend(["--etc", etc])
+
+        if training != "auto":
+            command.extend(["--v92-training", training])
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -729,7 +742,15 @@ def supervise_software(config, plan, directory, child_factory):
                 mode=plan["client_mode"],
             )
 
+        if training != "auto":
+            originator.v92_training = training
+
         device = originator.start()
+
+        if training != "auto":
+            result["caller_v92_environment"] = (
+                originator.v92_training_environment
+            )
 
         if caller_name == "binmodem":
             result["caller_dte"] = "unix_stream"
@@ -962,6 +983,20 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan.get("v92_training", "auto") != "auto":
+                profile = plan["v92_training"]
+                result["caller_v92_training"] = v92p.observe(
+                    profile, "caller", caller_native_log
+                )
+                result["v92_training_verified"] = bool(
+                    result["caller_v92_training"]["verified"]
+                    and answer.get("v92_training", {}).get("verified")
+                )
+                if not result["v92_training_verified"]:
+                    result["v92_training_error"] = (
+                        "Missing bilateral V.92 training evidence"
+                    )
 
             if plan.get("etc", "off") != "off":
                 profile = plan["etc"]

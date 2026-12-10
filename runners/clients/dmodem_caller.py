@@ -17,6 +17,7 @@ from isdn_profiles import (
     ISDN_PROFILES, configure_isdn, verify_isdn_connect,
 )
 from compression import configure_compression
+import v92_profiles as v92p
 from mnp10 import configure_mnp10
 from etc_profiles import factory_command, configure_etc
 from error_control import (
@@ -242,6 +243,10 @@ class DModemCaller:
             "DMODEM_NVRAM": "none",
             "DMODEM_REC": str(self.work / "audio"),
         })
+
+        self.v92_training_environment = v92p.configure(
+            getattr(self, "v92_training", "auto"), "caller", env
+        )
 
         self.log = (
             self.directory / "caller.log"

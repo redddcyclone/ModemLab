@@ -31,6 +31,7 @@ from etc_profiles import (
     add_etc_option, validate_etc, factory_command,
     configure_etc, verify_etc_connect, observe_etc,
 )
+import v92_profiles as v92p
 from mnp10 import (
     add_mnp10_option, validate_mnp10,
     configure_mnp10, observe_mnp10,
@@ -518,6 +519,19 @@ def run(args):
     ):
         raise ValueError("ETC requires bounded direct SIP")
 
+    training = v92p.validate(
+        getattr(args, "v92_training", "auto"),
+        "dmodem", "dmodem", args.mode,
+        args.error_control, compression, mnp10, etc,
+    )
+
+    if training != "auto" and (
+        not server.get("direct_sip", False)
+        or args.smoke
+        or args.expected_bytes is None
+    ):
+        raise ValueError("V.92 training requires bounded direct SIP")
+
     if mnp10 != "off" and (
         not server.get("direct_sip", False)
         or args.smoke
@@ -649,6 +663,11 @@ def run(args):
             )
 
         env = os.environ.copy()
+
+        if training != "auto":
+            result["v92_environment"] = v92p.configure(
+                training, "answerer", env
+            )
 
         if server.get("direct_sip", False):
             for key in list(env):
@@ -1011,6 +1030,21 @@ def run(args):
         finally:
             live.stop()
 
+        if training != "auto" and result.get("success"):
+            try:
+                result["v92_training"] = v92p.observe(
+                    training, "answerer",
+                    (directory / "server.log").read_text(
+                        errors="replace"
+                    ),
+                )
+                if not result["v92_training"]["verified"]:
+                    raise RuntimeError("Missing V.92 training evidence")
+            except Exception as exc:
+                result["v92_training_error"] = str(exc)
+                result["success"] = False
+                status = 1
+
         if etc != "off" and result.get("success"):
             try:
                 result["etc"] = observe_etc(
@@ -1133,6 +1167,7 @@ def main():
     add_compression_option(parser)
     add_mnp10_option(parser)
     add_etc_option(parser)
+    v92p.add_option(parser)
 
     args = parser.parse_args()
 

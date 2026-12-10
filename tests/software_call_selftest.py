@@ -1039,6 +1039,80 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_v92_training_profiles(self):
+        import v92_profiles as v
+
+        for profile in v.CHOICES:
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode="v92", error_control="auto",
+                    v92_training=profile,
+                )
+            )
+            self.assertEqual(plan["v92_training"], profile)
+
+            for role in ("caller", "answerer"):
+                env = {"DSP_V92_FPE": "999", "OTHER": "keep"}
+                settings = v.configure(profile, role, env)
+                self.assertEqual(env["OTHER"], "keep")
+
+                if profile == "auto":
+                    self.assertEqual(settings, {})
+                    self.assertEqual(env["DSP_V92_FPE"], "999")
+                    continue
+
+                self.assertEqual(
+                    env["DSP_V92_SHORT2"],
+                    "0" if profile == "full" else "1",
+                )
+                self.assertEqual(
+                    env["DSP_V92_QC"],
+                    "1" if profile == "quick" else "0",
+                )
+                self.assertEqual(
+                    "DSP_V92A_FPE" in env,
+                    profile == "fpe-caller" and role == "caller",
+                )
+                self.assertEqual(
+                    "DSP_V92_FPE" in env,
+                    profile == "fpe-answerer" and role == "answerer",
+                )
+
+        with self.assertRaises(ValueError):
+            v.validate(
+                "quick", "dmodem", "binmodem", "v92",
+                "auto", "auto", "off", "off",
+            )
+
+    def test_v92_training_evidence(self):
+        import v92_profiles as v
+
+        full = "v34: V.92 connect 41333/56000"
+        short = full + "\nv34: V.92 short phase 2"
+        quick = short + (
+            "\nv34: V.92 QCA1d: quick connect"
+            "\nv34: V.92 ANSpcm: TONEq"
+        )
+
+        self.assertTrue(v.observe("full", "caller", full)["verified"])
+        self.assertTrue(v.observe("short", "caller", short)["verified"])
+        self.assertTrue(v.observe("quick", "caller", quick)["verified"])
+        self.assertFalse(v.observe("quick", "caller", short)["verified"])
+
+        digital = short + "\nv92: fast parameter exchange 1 done"
+        analogue = short + "\nv34: V.92 fast parameter exchange done"
+
+        self.assertTrue(
+            v.observe("fpe-caller", "answerer", digital)["verified"]
+        )
+        self.assertTrue(
+            v.observe("fpe-answerer", "caller", analogue)["verified"]
+        )
+        self.assertFalse(
+            v.observe("fpe-caller", "answerer", short)["verified"]
+        )
+
     def test_etc_profiles(self):
         from etc_profiles import (
             configure_etc, factory_command,
