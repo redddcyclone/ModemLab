@@ -3336,6 +3336,34 @@ unchanged during qualification.
 These tests are simulations, not physical leased-line
 or wideband hardware qualification.
 
+### Voice, ASVD and DSVD simulation
+
+    ./lab line voice
+    ./lab line voice --target dsvd_audio_test
+
+| Native suite | Passed |
+| --- | --- |
+| Voice codecs | 6/6 |
+| V.61 ASVD | 10/10 |
+| Core voice, ASVD and DSVD | 14/14 |
+| DSVD audio interface | 2/2 |
+
+All 32 native tests and seven runner selftests passed.
+
+The initial DSVD audio target built successfully,
+but its executable was sought in the source-relative
+directory instead of CMake's dmodemd build directory.
+
+The corrected runner supports targeted revalidation
+of individual targets using --target.
+
+These tests qualify native voice codecs, simultaneous
+voice and data, and the DSVD audio interface in
+simulation, not physical audio hardware.
+
+The upstream revision and production binary remained
+unchanged throughout qualification.
+
 ## Benchmark parameters
 
 | Option | Meaning |

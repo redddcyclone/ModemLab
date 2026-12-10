@@ -25,6 +25,12 @@ PROFILES = {
     "v52": (
         ("core_test", "core/test", "V52.*", 2),
     ),
+    "voice": (
+        ("voice_codec_test", "dsp/test", "*", 6),
+        ("pump_test", "dsp/test", "V61.*", 10),
+        ("core_test", "core/test", "Core.Voice*:Core.Dsvd*:Core.Asvd*:Core.RetrainOnRequestV61", 14),
+        ("dsvd_audio_test", "dmodemd", "*", 2),
+    ),
 }
 
 
@@ -181,7 +187,14 @@ def main():
         "profile", choices=(*PROFILES, "all", "selftest")
     )
     parser.add_argument("--jobs", type=int, default=4)
+    parser.add_argument("--target", help="Run only one target of a named profile")
     args = parser.parse_args()
+
+    if args.target and (
+        args.profile not in PROFILES
+        or args.target not in {item[0] for item in PROFILES[args.profile]}
+    ):
+        parser.error("--target must belong to a named profile")
 
     if args.jobs < 1:
         parser.error("--jobs must be positive")
@@ -200,12 +213,13 @@ def main():
     report = {
         "kind": "native-line-simulation",
         "profile": args.profile,
+        "target": args.target,
         "tests": {},
         "success": False,
     }
 
     profiles = (
-        tuple(PROFILES) if args.profile == "all"
+        ("leased", "wideband", "v52") if args.profile == "all"
         else (args.profile,)
     )
 
@@ -249,6 +263,8 @@ def main():
 
             for profile in profiles:
                 for target, subdir, selector, count in PROFILES[profile]:
+                    if args.target and target != args.target:
+                        continue
                     entry = {"success": False}
                     report["tests"][target] = entry
 
@@ -335,6 +351,7 @@ def main():
         targets = {
             item[0] for profile in profiles
             for item in PROFILES[profile]
+            if not args.target or item[0] == args.target
         }
 
         report["success"] = bool(
