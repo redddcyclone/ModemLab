@@ -84,6 +84,7 @@ ModemLab $VERSION
 Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|all|selftest}
+  ./lab line {leased|wideband|v52|all|selftest}
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]
@@ -334,6 +335,15 @@ main() {
 
             "$PYTHON" \
                 "$ROOT/runners/common/protocol_runner.py" "$@"
+            ;;
+
+        line)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" \
+                "$ROOT/runners/common/line_runner.py" "$@"
             ;;
 
         batch)

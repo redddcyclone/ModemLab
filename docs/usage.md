@@ -3299,6 +3299,43 @@ All 130 selected regression tests passed.
 All upstream revisions and the production binary
 remained unchanged.
 
+### Leased-line and wideband simulation
+
+    ./lab line leased
+    ./lab line wideband
+    ./lab line v52
+    ./lab line all
+    ./lab line selftest
+
+These commands build selected native D-Modem tests
+in an isolated temporary directory.
+
+| Test suite | Passed |
+| --- | --- |
+| Leased lines | 52/52 |
+| V.wb DSP | 10/10 |
+| V.wb simulated calls | 5/5 |
+| V.52 | 2/2 |
+| Runner selftests | 7/7 |
+
+The V.wb LAPM test transferred 400000 bytes in each
+direction in 23.5 simulated seconds, achieving
+136402 useful bit/s per direction at 148656 bit/s.
+
+The simulated line tests cover two-wire and four-wire
+circuits, retraining, automatic reconnection, V.13,
+V.54, V.52 and symmetric digital V.91.
+
+The runner verifies the complete GoogleTest inventory
+against XML results, rejecting missing, unexpected,
+failed and skipped tests.
+
+The upstream sources and production binary remained
+unchanged during qualification.
+
+These tests are simulations, not physical leased-line
+or wideband hardware qualification.
+
 ## Benchmark parameters
 
 | Option | Meaning |
