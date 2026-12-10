@@ -1039,6 +1039,87 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_clear_explicit_policies(self):
+        for policy in ("raw", "lapm"):
+            with self.subTest(policy=policy):
+                plan = build_software_plan(
+                    config(),
+                    args(
+                        modem="dmodem",
+                        server="dmodem",
+                        mode="clear",
+                        error_control=policy,
+                    ),
+                )
+
+                self.assertEqual(
+                    plan["transport"], "direct_sip"
+                )
+                self.assertEqual(
+                    plan["client_mode"], "clear"
+                )
+                self.assertEqual(
+                    plan["server_mode"], "clear"
+                )
+                self.assertEqual(
+                    plan["error_control_policy"], policy
+                )
+
+    def test_clear_requires_explicit_policy(self):
+        with self.assertRaises(ValueError):
+            build_software_plan(
+                config(),
+                args(
+                    modem="dmodem",
+                    server="dmodem",
+                    mode="clear",
+                    error_control="auto",
+                ),
+            )
+
+    def test_clear_requires_dmodem_self_pair(self):
+        backends = (
+            "dmodem", "v90modem",
+            "libv90modem", "binmodem",
+        )
+
+        for caller in backends:
+            for answerer in backends:
+                if caller == answerer == "dmodem":
+                    continue
+
+                with self.subTest(
+                    caller=caller,
+                    answerer=answerer,
+                ):
+                    with self.assertRaises(ValueError):
+                        build_software_plan(
+                            config(),
+                            args(
+                                modem=caller,
+                                server=answerer,
+                                mode="clear",
+                                error_control="raw",
+                            ),
+                        )
+
+    def test_clear_adapter_commands(self):
+        from dmodem import MODES
+        from dmodem_caller import DModemCaller
+
+        self.assertEqual(MODES["clear"], "CLEAR")
+        self.assertEqual(
+            DModemCaller.MODULATION_COMMANDS["clear"],
+            "AT+MS=CLEAR",
+        )
+
+    def test_clear_waits_for_answerer(self):
+        self.assertTrue(
+            requires_answerer_data_ready(
+                "dmodem", "dmodem", "clear"
+            )
+        )
+
     def test_dmodem_v91_self_pair(self):
         plan = build_software_plan(
             config(),

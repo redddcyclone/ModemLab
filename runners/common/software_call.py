@@ -36,7 +36,7 @@ CALLER_BINARIES = {
 PAIR_MODES = {
     ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "k56", "x2",),
     ("v90modem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm"),
-    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "zyx", "vcvm", "v61", "v70", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "k56", "x2", "v91", "vfc", "pep", "v29-fastpos", "v22-fast", "v22bis-fast", "b212-fast"),
+    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "zyx", "vcvm", "v61", "v70", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "k56", "x2", "v91", "clear", "vfc", "pep", "v29-fastpos", "v22-fast", "v22bis-fast", "b212-fast"),
     ("v90modem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
     ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "k56", "x2", "hst",),
     ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "x2", "k56"),
@@ -159,11 +159,16 @@ def build_software_plan(config, args):
 
     if policy != "auto" and not (
         pair == ("dmodem", "dmodem")
-        and args.mode in ("v32bis", "v34")
+        and args.mode in ("v32bis", "v34", "clear")
     ):
         raise ValueError(
             "Explicit software RAW/LAPM currently requires "
-            "a D-Modem self-pair using V.32bis or V.34"
+            "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE"
+        )
+
+    if args.mode == "clear" and policy not in ("raw", "lapm"):
+        raise ValueError(
+            "CLEARMODE requires explicit RAW or LAPM policy"
         )
 
     for backend in pair:
@@ -323,6 +328,7 @@ def requires_answerer_data_ready(caller, answerer, mode):
     """Coordinate local DATA readiness when required."""
 
     if mode in (
+        "clear",
         "b103", "v23c", "v26bis", "b202", "v23s",
         "v26", "v26-altb", "v33",
         "varc", "varc-qam", "varc-pcm",

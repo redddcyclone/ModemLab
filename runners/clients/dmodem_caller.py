@@ -167,6 +167,7 @@ class DModemCaller:
         "v90": "AT+MS=90",
         "v92": "AT+MS=92",
         "v91": "AT+MS=91",
+        "clear": "AT+MS=CLEAR",
     }
 
     def __init__(
@@ -351,6 +352,35 @@ class DModemCaller:
 
             print(
                 "[PASS] FastConnect S49=1 verified",
+                flush=True,
+            )
+
+        if self.mode == "clear":
+            at(
+                self.port, "AT+B2=7",
+                self.transcript,
+            )
+
+            lines = []
+
+            at(
+                self.port, "AT+B2?",
+                self.transcript,
+                lines=lines,
+            )
+
+            values = [
+                "".join(line.split()).upper()
+                for line in lines
+            ]
+
+            if values.count("+B2:7") != 1:
+                raise RuntimeError(
+                    "CLEARMODE B2 readback mismatch"
+                )
+
+            print(
+                "[PASS] CLEARMODE B2=7 verified",
                 flush=True,
             )
 

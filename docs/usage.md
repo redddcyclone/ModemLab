@@ -2831,6 +2831,39 @@ certification.
 The conventional interoperability matrix remains
 182 qualified routes out of 219.
 
+### Permanent CLEARMODE integration
+
+Direct D-Modem software calls support CLEARMODE
+with explicit RAW or LAPM policy:
+
+    ./lab run dmodem dmodem --mode clear --error-control raw --size 16K
+    ./lab run dmodem dmodem --mode clear --error-control lapm --size 16K
+
+Both endpoints select AT+MS=CLEAR and verify AT+B2=7.
+
+| Policy | Carrier bit/s | Useful bit/s per direction | Dial-to-CONNECT |
+| --- | --- | --- | --- |
+| RAW | 64000 | 38109.45 | 0.141101 s |
+| LAPM | 64000 | 37454.50 | 0.660873 s |
+
+Both calls verified 16384 bytes in each direction,
+matching SHA-256 hashes, the requested native
+error-control policy and clean teardown.
+
+Both SIP offers and answers advertised
+CLEARMODE/8000 on payload type 97.
+
+The captures contained 366 and 425 packets,
+respectively, without kernel drops or truncation.
+
+All 139 selected ModemLab regression tests passed.
+
+The four upstream revisions remained unchanged.
+
+This permanent integration is restricted to
+direct software calls between two D-Modem endpoints.
+Physical ISDN and Asterisk CLEARMODE are not included.
+
 ## Benchmark parameters
 
 | Option | Meaning |

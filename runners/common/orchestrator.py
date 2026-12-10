@@ -459,6 +459,12 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if args.mode == "clear":
+        raise ValueError(
+            "CLEARMODE currently requires a D-Modem "
+            "direct software self-pair"
+        )
+
     policy = validate_server_policy(
         args.server,
         select_policy(

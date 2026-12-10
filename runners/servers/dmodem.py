@@ -36,6 +36,7 @@ from live_log import LiveLog, live_log_enabled, dmodem_visible
 MODES = {
     "v90": "90",
     "v91": "91",
+    "clear": "CLEAR",
     "v92": "92",
     "v34": "34",
     "v21": "V21",
@@ -479,6 +480,17 @@ def run(args):
 
     server = config["servers"]["dmodem"]
 
+    if args.mode == "clear":
+        if not server.get("direct_sip", False):
+            raise ValueError(
+                "CLEARMODE currently requires direct SIP"
+            )
+
+        if args.error_control not in ("raw", "lapm"):
+            raise ValueError(
+                "CLEARMODE requires explicit RAW or LAPM policy"
+            )
+
     repository = project_path(server["repository"])
     binary = repository / "build/dmodemd/dmodemd"
 
@@ -756,6 +768,32 @@ def run(args):
 
                     print(
                         "[PASS] FastConnect S49=1 verified",
+                        flush=True,
+                    )
+
+                if args.mode == "clear":
+                    at_command(
+                        port, "AT+B2=7", transcript,
+                    )
+
+                    lines = at_command(
+                        port, "AT+B2?", transcript,
+                    )
+
+                    values = [
+                        "".join(line.split()).upper()
+                        for line in lines
+                    ]
+
+                    if values.count("+B2:7") != 1:
+                        raise RuntimeError(
+                            "CLEARMODE B2 readback mismatch"
+                        )
+
+                    result["clear_b2"] = 7
+
+                    print(
+                        "[PASS] CLEARMODE B2=7 verified",
                         flush=True,
                     )
 
