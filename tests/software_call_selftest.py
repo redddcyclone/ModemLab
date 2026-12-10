@@ -1117,6 +1117,44 @@ class SoftwareTests(unittest.TestCase):
             )["verified"]
         )
 
+    def test_sip_media_options(self):
+        import srtp_policy as sip
+
+        for mode in ("v34", "clear"):
+            plan = build_software_plan(
+                config(), args(
+                    modem="dmodem", server="dmodem",
+                    mode=mode, error_control="lapm",
+                    sip_red=3, sip_jitter=120,
+                )
+            )
+            self.assertEqual(
+                plan["sip_media"],
+                {"SIP_RED": "3", "SIP_JITTER": "120"},
+            )
+
+        for options in (
+            {"sip_red": 4},
+            {"sip_jitter": 19},
+            {"sip_jitter": 1001},
+        ):
+            with self.assertRaises(ValueError):
+                sip.media_options(
+                    args(**options), "dmodem", "dmodem",
+                    "v34", "lapm",
+                )
+
+        log = (
+            "audio: 0 ms lost (played as silence), "
+            "0 packets recovered from redundancy, "
+            "100 sent with it (RFC 2198)"
+        )
+        self.assertTrue(sip.observe_red(log)["verified"])
+        self.assertFalse(sip.observe_red(log.replace(
+            "100 sent", "0 sent"
+        ))["verified"])
+        self.assertFalse(sip.observe_red("")["verified"])
+
     def test_srtp_policy(self):
         import srtp_policy
 

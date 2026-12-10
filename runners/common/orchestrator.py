@@ -465,6 +465,9 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None:
+        raise ValueError("Explicit SIP media options require software calls")
+
     if getattr(args, "srtp", False):
         raise ValueError("SRTP requires direct software calls")
 
@@ -692,6 +695,9 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None:
+        raise ValueError("Explicit SIP media options require software calls")
+
     if getattr(args, "srtp", False):
         raise ValueError("SRTP requires direct software calls")
 

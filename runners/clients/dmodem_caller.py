@@ -246,6 +246,8 @@ class DModemCaller:
             "DMODEM_REC": str(self.work / "audio"),
         })
 
+        env.update(getattr(self, "sip_media", {}))
+
         self.v92_training_environment = v92p.configure(
             getattr(self, "v92_training", "auto"), "caller", env
         )

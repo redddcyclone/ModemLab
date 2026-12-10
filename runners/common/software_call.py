@@ -213,6 +213,10 @@ def build_software_plan(config, args):
         args.modem, args.server, args.mode, policy,
     )
 
+    media = srtp_policy.media_options(
+        args, args.modem, args.server, args.mode, policy
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -254,6 +258,7 @@ def build_software_plan(config, args):
         "etc": etc,
         "v92_training": training,
         "srtp": srtp,
+        "sip_media": media,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -624,6 +629,8 @@ def supervise_software(config, plan, directory, child_factory):
         etc = plan.get("etc", "off")
         training = plan.get("v92_training", "auto")
         srtp = plan.get("srtp", False)
+        media = plan.get("sip_media", {})
+        result["sip_media_requested"] = media
         result["srtp_requested"] = srtp
         result["v92_training_requested"] = training
         result["etc_requested"] = etc
@@ -665,6 +672,13 @@ def supervise_software(config, plan, directory, child_factory):
 
         if srtp:
             command.append("--srtp")
+
+        for key, option in (
+            ("SIP_RED", "--sip-red"),
+            ("SIP_JITTER", "--sip-jitter"),
+        ):
+            if key in media:
+                command.extend([option, media[key]])
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -759,6 +773,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if srtp:
             originator.srtp = True
+
+        if media:
+            originator.sip_media = media
 
         device = originator.start()
 
@@ -998,6 +1015,18 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if "SIP_RED" in plan.get("sip_media", {}):
+                result["caller_red"] = srtp_policy.observe_red(
+                    caller_native_log
+                )
+                result["red_verified"] = bool(
+                    result["caller_red"]["verified"]
+                    and answer.get("red", {}).get("verified")
+                )
+
+                if not result["red_verified"]:
+                    raise RuntimeError("Bilateral RED evidence missing")
 
             if plan.get("srtp", False):
                 result["caller_srtp"] = srtp_policy.observe(

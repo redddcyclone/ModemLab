@@ -531,7 +531,11 @@ def run(args):
         "dmodem", "dmodem", args.mode, args.error_control,
     )
 
-    if srtp and (
+    media = srtp_policy.media_options(
+        args, "dmodem", "dmodem", args.mode, args.error_control
+    )
+
+    if (srtp or media) and (
         not server.get("direct_sip", False)
         or args.smoke
         or args.expected_bytes is None
@@ -708,6 +712,9 @@ def run(args):
             ),
             "DMODEM_NVRAM": "none",
         })
+
+        env.update(media)
+        result["sip_media_environment"] = media
 
         env.pop("DMODEM_REC", None)
         env.pop("SIP_LISTEN_ADDR", None)
@@ -1042,6 +1049,15 @@ def run(args):
             stop_process(process)
         finally:
             live.stop()
+
+        if "SIP_RED" in media and result.get("success"):
+            result["red"] = srtp_policy.observe_red(
+                (directory / "server.log").read_text(errors="replace")
+            )
+            if not result["red"]["verified"]:
+                result["red_error"] = "Native RED evidence missing"
+                result["success"] = False
+                status = 1
 
         if srtp and result.get("success"):
             try:

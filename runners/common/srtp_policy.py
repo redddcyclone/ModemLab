@@ -5,6 +5,14 @@ import re
 
 def add_option(parser):
     parser.add_argument(
+        "--sip-red", type=int, choices=range(4), default=0,
+        help="Number of RFC 2198 redundant audio blocks",
+    )
+    parser.add_argument(
+        "--sip-jitter", type=int, default=None,
+        help="D-Modem jitter buffer in milliseconds (20-1000)",
+    )
+    parser.add_argument(
         "--srtp", action="store_true",
         help="Require SRTP on a direct D-Modem V.34 or CLEARMODE call",
     )
@@ -31,4 +39,49 @@ def observe(log):
     return {
         "suites": suites,
         "verified": bool(suites),
+    }
+
+
+def media_options(args, caller, answerer, mode, policy):
+    red = getattr(args, "sip_red", 0)
+    jitter = getattr(args, "sip_jitter", None)
+
+    if red not in range(4):
+        raise ValueError("Invalid SIP RED depth")
+
+    if jitter is not None and not 20 <= jitter <= 1000:
+        raise ValueError("SIP jitter must be 20-1000 ms")
+
+    if red or jitter is not None:
+        validate(True, caller, answerer, mode, policy)
+
+    settings = {}
+
+    if red:
+        settings["SIP_RED"] = str(red)
+
+    if jitter is not None:
+        settings["SIP_JITTER"] = str(jitter)
+
+    return settings
+
+
+def observe_red(log):
+    counters = [
+        {
+            "lost_ms": int(lost),
+            "recovered": int(recovered),
+            "sent": int(sent),
+        }
+        for lost, recovered, sent in re.findall(
+            r"audio: (\d+) ms lost \(played as silence\), "
+            r"(\d+) packets recovered from redundancy, "
+            r"(\d+) sent with it",
+            log,
+        )
+    ]
+
+    return {
+        "counters": counters,
+        "verified": any(c["sent"] > 0 for c in counters),
     }

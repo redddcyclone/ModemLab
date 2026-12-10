@@ -3265,6 +3265,40 @@ The default direct-call transport remains plain RTP.
 SRTP uses SDES; SIP signaling and capture artifacts
 must be treated as sensitive.
 
+### Direct SIP media options
+
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --sip-red 2
+    ./lab run dmodem dmodem --mode clear --error-control lapm --sip-red 3 --sip-jitter 120
+
+Explicit RFC 2198 redundancy supports depths 0 through 3.
+The optional jitter buffer setting accepts 20 through 1000 ms.
+
+Both options currently require direct D-Modem V.34
+or CLEARMODE self-pairs with explicit LAPM.
+
+| Mode | RED depth | Useful bit/s per direction |
+| --- | --- | --- |
+| V.34 | 2 | 26972.76 |
+| CLEARMODE | 3 | 34680.31 |
+
+Both calls verified 16384 bytes per direction,
+matching SHA-256 hashes and confirmed hangup.
+
+Packet inspection independently confirmed the
+requested redundancy depth in both calls.
+
+Both answerers recovered one packet from redundancy,
+without residual lost audio time.
+
+The CLEARMODE call requested a 120 ms jitter buffer.
+Actual end-to-end latency was not independently measured.
+
+Both captures were complete, with zero kernel drops.
+All 130 selected regression tests passed.
+
+All upstream revisions and the production binary
+remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
