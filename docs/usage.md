@@ -2483,6 +2483,67 @@ tests passed.
 The temporary adapter hooks were restored.
 No upstream modifications were made.
 
+### Native ISDN audit and 56000 bit/s LAPM
+
+The previously unsuccessful 56000 bit/s RAW SIP
+profile was retested with required LAPM.
+
+Both endpoints selected:
+
+    AT+MS=CLEAR
+    AT+B2=7
+    AT+CBST=83,0,0
+    AT+ES=3,3,5
+    AT+ER=1
+
+The call established native V.110 octet adaptation
+at 56000 bit/s in both directions.
+
+Captured SIP offer and answer confirmed
+CLEARMODE/8000 on RTP payload type 97.
+
+Both endpoints verified LAPM and negotiated
+FCS-32 and zstd compression.
+
+| Metric | Result |
+| --- | --- |
+| Payload bytes per direction | 16384 |
+| Transfer seconds | 3.519509 |
+| Useful bit/s per direction | 37241.56 |
+| Aggregate useful bit/s | 74483.12 |
+| SHA-256 match | Yes |
+| Captured packets | 407 |
+| Kernel drops | 0 |
+| Truncated packets | 0 |
+| Confirmed teardown | Yes |
+
+The nested answerer result matched the caller's
+record. Both modem processes returned zero.
+
+No serial buffer flushing workaround was used.
+
+The successful LAPM call does not qualify the
+previously failed RAW SIP profile.
+
+An isolated build of the pinned D-Modem
+clear_call_test executable passed all 36 tests.
+
+The suite covered all ten supported V.110 rates,
+RA0, E7, autodetection, synchronization loss,
+disconnect, PPP frame transport and invalid FCS
+rejection, X.75 and V.120 recovery, and ZyXEL
+DES and Triple DES link encryption.
+
+These native tests exercise simulated digital
+channels. PPP and encrypted physical ISDN or SIP
+sessions are not established by this audit.
+
+All 123 ModemLab regressions and four additional
+configuration tests passed.
+
+The isolated build and temporary configuration
+hook were removed. All upstreams remain unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
