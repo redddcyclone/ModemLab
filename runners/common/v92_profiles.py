@@ -6,13 +6,15 @@ import re
 CHOICES = (
     "auto", "full", "short", "quick",
     "fpe-caller", "fpe-answerer",
+    "moh-caller-grant", "moh-caller-deny",
+    "moh-answerer-grant", "moh-answerer-deny",
 )
 
 
 def add_option(parser):
     parser.add_argument(
         "--v92-training", choices=CHOICES, default="auto",
-        help="Explicit D-Modem V.92 training/FPE profile",
+        help="Explicit D-Modem V.92 training/FPE/MOH profile",
     )
 
 
@@ -44,7 +46,7 @@ def configure(profile, role, env):
 
     for key in (
         "DSP_V92A_FPE", "DSP_V92_FPE",
-        "DSP_V92_MOH_REQ", "DSP_V92_RENEG",
+        "DSP_V92_MOH_REQ", "DSP_V92_MOH", "DSP_V92_RENEG",
     ):
         env.pop(key, None)
 
@@ -62,11 +64,88 @@ def configure(profile, role, env):
     if profile == "fpe-answerer" and role == "answerer":
         settings["DSP_V92_FPE"] = "3000"
 
+    if profile.startswith("moh-"):
+        _, requester, decision = profile.split("-")
+
+        settings["DSP_V92_MOH"] = (
+            "5" if role != requester and decision == "grant"
+            else "0"
+        )
+
+        if role == requester:
+            settings["DSP_V92_MOH_REQ"] = "3000:5"
+
     env.update(settings)
     return settings
 
 
+def observe_moh(profile, role, log):
+    _, requester, decision = profile.split("-")
+
+    initial = [
+        line.strip()
+        for line in log.splitlines()
+        if "v34: V.92 connect " in line
+    ]
+
+    requested = "modem-on-hold request" in log
+
+    if role == requester:
+        if decision == "grant":
+            marker = "v34: MHack, T1 60 s:"
+        else:
+            marker = "v34: MHnack: MHfrr"
+    else:
+        marker = (
+            "v34: MHreq: MHack (on hold)"
+            if decision == "grant"
+            else "v34: MHreq: MHnack"
+        )
+
+    index = log.find(marker)
+    negotiated = index >= 0
+
+    after = log[index:] if negotiated else ""
+
+    resumed = re.findall(
+        r"v34: V\.92 (?:back from hold,|retrained,?) "
+        r"(\d+)/(\d+)",
+        after,
+    )
+
+    expected = (
+        ("41333", "56000")
+        if role == "caller"
+        else ("56000", "41333")
+    )
+
+    request_verified = (
+        requested if role == requester else not requested
+    )
+
+    return {
+        "profile": profile,
+        "role": role,
+        "requester": requester,
+        "decision": decision,
+        "native_connect": initial,
+        "request_verified": request_verified,
+        "negotiated": negotiated,
+        "negotiation_marker": marker,
+        "resumed_v92": bool(resumed),
+        "resumed_rates": [list(pair) for pair in resumed],
+        "original_rates_restored": expected in resumed,
+        "verified": bool(
+            initial and request_verified and negotiated
+            and expected in resumed
+        ),
+    }
+
+
 def observe(profile, role, log):
+    if profile.startswith("moh-"):
+        return observe_moh(profile, role, log)
+
     native = [
         line.strip()
         for line in log.splitlines()

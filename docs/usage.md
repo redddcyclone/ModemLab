@@ -3124,6 +3124,62 @@ parameters across calls or actual FPE rate changes.
 All upstream revisions and the D-Modem production
 binary remained unchanged.
 
+### Permanent V.92 modem-on-hold profiles
+
+The direct D-Modem V.92 self-pair exposes four
+modem-on-hold test profiles:
+
+    ./lab run dmodem dmodem --mode v92 --v92-training moh-caller-grant
+    ./lab run dmodem dmodem --mode v92 --v92-training moh-caller-deny
+    ./lab run dmodem dmodem --mode v92 --v92-training moh-answerer-grant
+    ./lab run dmodem dmodem --mode v92 --v92-training moh-answerer-deny
+
+The requester triggers MOH three seconds into DATA,
+requesting a five-second hold. Grant profiles use
+T1=60 seconds.
+
+| Profile | Negotiation | Recovery | Verified bytes |
+| --- | --- | --- | --- |
+| Caller grant | MHack | PASS | 65536 |
+| Caller deny | MHnack | FAIL | 8192 |
+| Answerer grant | MHack | FAIL | 10752 |
+| Answerer deny | MHnack | FAIL | 10240 |
+
+All four original calls established native V.92
+at 56000/41333 bit/s.
+
+All four negotiated their requested MOH response.
+
+Only caller grant completed recovery, restored the
+original rates, verified the full binary payload
+and confirmed clean teardown.
+
+Its transfer time was 32.259872 seconds, with
+16252.02 useful bit/s per direction.
+
+The other three profiles remain experimental and
+are not qualified as working MOH recovery modes.
+Their failures are reported as failures, not passes.
+
+The answerer-grant profile reproduced the analogue
+no-tone-B timeout during recovery.
+Both denial profiles exchanged MHnack and MHfrr
+without successful DATA recovery.
+
+All 155 selected ModemLab regressions passed.
+All four nested answerer results matched.
+
+The original answerer-grant capture had four
+kernel drops. A targeted recheck collected a
+complete capture of that experimental profile.
+
+The integration does not modify the upstream DSP,
+implement real call waiting or establish physical
+modem interoperability.
+
+All upstream revisions and the D-Modem production
+binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |

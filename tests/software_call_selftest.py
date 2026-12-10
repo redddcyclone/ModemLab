@@ -1039,6 +1039,84 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_v92_moh_configuration(self):
+        import v92_profiles as v
+
+        for requester in ("caller", "answerer"):
+            for decision in ("grant", "deny"):
+                profile = f"moh-{requester}-{decision}"
+
+                for role in ("caller", "answerer"):
+                    env = {
+                        "DSP_V92_MOH_REQ": "123:99",
+                        "DSP_V92_MOH": "15",
+                    }
+
+                    settings = v.configure(profile, role, env)
+
+                    self.assertEqual(
+                        "DSP_V92_MOH_REQ" in settings,
+                        role == requester,
+                    )
+
+                    if role == requester:
+                        self.assertEqual(
+                            env["DSP_V92_MOH_REQ"], "3000:5"
+                        )
+                    else:
+                        self.assertNotIn("DSP_V92_MOH_REQ", env)
+
+                    self.assertEqual(
+                        env["DSP_V92_MOH"],
+                        "5" if role != requester
+                        and decision == "grant" else "0",
+                    )
+
+    def test_v92_moh_evidence(self):
+        import v92_profiles as v
+
+        profile = "moh-caller-grant"
+
+        caller = (
+            "v34: V.92 connect 41333/56000\n"
+            "v34: retrain: modem-on-hold request\n"
+            "v34: MHack, T1 60 s: the remote on hold for 5 s\n"
+            "v34: V.92 back from hold, 41333/56000\n"
+        )
+
+        answerer = (
+            "v34: V.92 connect 56000/41333\n"
+            "v34: MHreq: MHack (on hold)\n"
+            "v34: V.92 back from hold, 56000/41333\n"
+        )
+
+        self.assertTrue(
+            v.observe(profile, "caller", caller)["verified"]
+        )
+
+        self.assertTrue(
+            v.observe(profile, "answerer", answerer)["verified"]
+        )
+
+        failed = v.observe(
+            profile, "caller",
+            caller.split("v34: V.92 back from hold")[0],
+        )
+
+        self.assertTrue(failed["negotiated"])
+        self.assertFalse(failed["resumed_v92"])
+        self.assertFalse(failed["verified"])
+
+        self.assertFalse(
+            v.observe(
+                profile, "answerer",
+                answerer.replace(
+                    "back from hold, 56000/41333",
+                    "back from hold, 56000/32000",
+                ),
+            )["verified"]
+        )
+
     def test_v92_training_profiles(self):
         import v92_profiles as v
 
