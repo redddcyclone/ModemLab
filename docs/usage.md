@@ -3180,6 +3180,51 @@ modem interoperability.
 All upstream revisions and the D-Modem production
 binary remained unchanged.
 
+### SIP modem relay and voice-band data qualification
+
+The native D-Modem reference peers are available through:
+
+    ./lab protocol v150
+    ./lab protocol v152-red
+    ./lab protocol v152-ptime10
+    ./lab protocol all
+    ./lab protocol selftest
+
+Each protocol profile exercises outgoing and incoming
+SIP calls against a native upstream reference peer.
+
+| Profile | Carrier bit/s | Result |
+| --- | --- | --- |
+| V.150.1 modem relay | 33600 | PASS |
+| V.152 with RFC 2198 redundancy | 64000 | PASS |
+| V.152 with 10 ms packetization | 64000 | PASS |
+
+V.150.1 validates SSE, SPRT, relay initialization,
+bidirectional data and remote CLEARDOWN.
+
+The V.152 redundancy test deliberately drops one
+packet in three. The original two calls recovered
+7 and 8 packets without residual lost audio time.
+
+The packetization profile validates the negotiated
+10 ms packet size and bidirectional data delivery.
+
+All eight protocol runner selftests passed.
+
+The original V.150.1 capture had 29 kernel drops.
+The shared capture runner now requests a 32 MiB
+capture buffer while preserving immediate mode,
+full packet snapshots and strict capture validation.
+
+The live PCAP selftest and targeted V.150.1
+capture revalidation passed.
+
+These are live protocol qualification tests against
+reference peers, not arbitrary payload throughput
+benchmarks or physical gateway qualification.
+
+No upstream sources or production binaries were changed.
+
 ## Benchmark parameters
 
 | Option | Meaning |

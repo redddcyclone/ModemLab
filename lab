@@ -83,6 +83,7 @@ ModemLab $VERSION
 
 Usage:
   ./lab help
+  ./lab protocol {v150|v152-red|v152-ptime10|all}
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]
@@ -324,6 +325,15 @@ main() {
                     return 2
                     ;;
             esac
+            ;;
+
+        protocol)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" \
+                "$ROOT/runners/common/protocol_runner.py" "$@"
             ;;
 
         batch)

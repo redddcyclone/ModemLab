@@ -189,6 +189,7 @@ class PacketCapture:
                 "-n",
                 "-p",
                 "-s", "0",
+                "-B", "32768",
                 "--immediate-mode",
                 "-U",
                 "-w", "-",
@@ -202,6 +203,7 @@ class PacketCapture:
                 "interface": interface,
                 "peer": peer,
                 "filter": expression,
+                "buffer_kib_requested": 32768,
                 "status": "starting",
             })
 
