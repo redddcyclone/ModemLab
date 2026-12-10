@@ -85,6 +85,7 @@ Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|all|selftest}
   ./lab line {leased|wideband|v52|voice|fax|services|all|selftest}
+  ./lab network [ppp|proxy|calls|all]
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]
@@ -344,6 +345,20 @@ main() {
 
             "$PYTHON" \
                 "$ROOT/runners/common/line_runner.py" "$@"
+            ;;
+
+        network)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            if [ -d "$HOME/.cargo/bin" ]; then
+                export PATH="$HOME/.cargo/bin:$PATH"
+            fi
+
+            "$ROOT/lab" batch --name network -- \
+                "$PYTHON" \
+                "$ROOT/runners/common/network_runner.py" "$@"
             ;;
 
         batch)

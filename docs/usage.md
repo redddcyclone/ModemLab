@@ -3393,6 +3393,51 @@ physical telephone network qualification.
 All four upstream revisions and the D-Modem
 production binary remained unchanged.
 
+### Native PPP and network qualification
+
+    ./lab network ppp
+    ./lab network proxy
+    ./lab network calls
+    ./lab network all
+
+The BinModem network runner builds native Rust tests
+in an isolated temporary target directory, using
+the existing Cargo lockfile and offline cache.
+
+| Native suite | Passed |
+| --- | --- |
+| PPP | 140/140 |
+| Proxy unit tests | 13/14 |
+| Proxy direct integration | 5/5 |
+| Proxy end-to-end integration | 9/9 |
+| Proxy pump | 1/1 |
+| PPP modem calls | 4/4 |
+| HTTP modem calls | 2/2 |
+
+174 of 175 native tests passed.
+
+The proxy unit test
+client::tests::a_browser_waits_while_the_route_is_found_out
+failed in both the original run and targeted revalidation,
+reporting zero waiting browser connections instead of one.
+
+The cause has not been established. All 15 proxy
+integration tests passed.
+
+The failing test remains enabled and causes a nonzero
+qualification result. No upstream workaround is applied.
+
+Cargo uses --no-fail-fast to retain results from every
+test target. Failed and ignored tests are rejected.
+
+All seven runner parser selftests passed.
+
+The BinModem revision, tracked sources and production
+binaries remained unchanged.
+
+This qualification exercises simulated modem calls,
+not live SIP PPP or operating-system routing.
+
 ## Benchmark parameters
 
 | Option | Meaning |
