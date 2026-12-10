@@ -2864,6 +2864,64 @@ This permanent integration is restricted to
 direct software calls between two D-Modem endpoints.
 Physical ISDN and Asterisk CLEARMODE are not included.
 
+### Permanent V.110, X.75 and V.120 integration
+
+The direct D-Modem adapters share a verified ISDN
+profile configuration module.
+
+Examples:
+
+    ./lab run dmodem dmodem --mode v110-9600 --error-control raw --size 4K
+    ./lab run dmodem dmodem --mode v110-56000 --error-control lapm --size 16K
+    ./lab run dmodem dmodem --mode clear-x75 --error-control auto
+    ./lab run dmodem dmodem --mode clear-v120 --error-control auto
+    ./lab run dmodem dmodem --mode v110-x75-9600 --error-control auto
+    ./lab run dmodem dmodem --mode v110-v120-19200 --error-control auto
+
+| Profile | User bit/s | Useful bit/s per direction |
+| --- | --- | --- |
+| clear RAW | 64000 | 38385.79 |
+| clear LAPM | 64000 | 37670.53 |
+| v110-300 RAW | 300 | 226.09 |
+| v110-1200 RAW | 1200 | 908.38 |
+| v110-2400 RAW | 2400 | 1816.83 |
+| v110-4800 RAW | 4800 | 3633.23 |
+| v110-9600 RAW | 9600 | 7267.08 |
+| v110-14400 RAW | 14400 | 10607.63 |
+| v110-19200 RAW | 19200 | 14539.48 |
+| v110-28800 RAW | 28800 | 21215.07 |
+| v110-38400 RAW | 38400 | 29068.07 |
+| v110-9600 LAPM | 9600 | 6529.31 |
+| v110-56000 LAPM | 56000 | 37243.96 |
+| clear-x75 | 64000 | 38109.94 |
+| clear-v120 | 64000 | 38108.95 |
+| v110-x75-9600 | 9600 | 8032.54 |
+| v110-v120-19200 | 19200 | 16304.96 |
+
+All seventeen calls passed binary integrity,
+native CONNECT rate verification and teardown.
+
+X.75 and V.120 were verified independently
+from the modem's generic error-control reporting.
+
+Both endpoints verified B2 and CBST settings.
+
+All seventeen captures were complete and all
+nested answerer results matched.
+
+All 142 selected ModemLab regression tests passed.
+
+The V.110 56000 profile requires LAPM.
+Other asynchronous profiles accept RAW or LAPM,
+although not every LAPM rate was benchmarked.
+X.75 and V.120 use their native link policy (auto).
+
+Physical ISDN, automatic rate detection and
+synchronous PPP are not included in this integration.
+
+All upstream pins and the D-Modem production
+binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |

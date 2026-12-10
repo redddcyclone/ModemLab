@@ -12,6 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from configuration import ROOT, project_path
+from isdn_profiles import ISDN_PROFILES, validate_isdn_policy
 from error_control import select_policy
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
@@ -51,6 +52,10 @@ PAIR_MODES = {
     ("libv90modem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
     ("libv90modem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
 }
+
+PAIR_MODES[("dmodem", "dmodem")] += tuple(
+    mode for mode in ISDN_PROFILES if mode != "clear"
+)
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
 
@@ -159,17 +164,18 @@ def build_software_plan(config, args):
 
     if policy != "auto" and not (
         pair == ("dmodem", "dmodem")
-        and args.mode in ("v32bis", "v34", "clear")
+        and (
+            args.mode in ("v32bis", "v34")
+            or args.mode in ISDN_PROFILES
+        )
     ):
         raise ValueError(
             "Explicit software RAW/LAPM currently requires "
             "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE"
         )
 
-    if args.mode == "clear" and policy not in ("raw", "lapm"):
-        raise ValueError(
-            "CLEARMODE requires explicit RAW or LAPM policy"
-        )
+    if args.mode in ISDN_PROFILES:
+        validate_isdn_policy(args.mode, policy)
 
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
@@ -327,8 +333,10 @@ def native_software_ec_policy(backend, mode):
 def requires_answerer_data_ready(caller, answerer, mode):
     """Coordinate local DATA readiness when required."""
 
+    if mode in ISDN_PROFILES:
+        return True
+
     if mode in (
-        "clear",
         "b103", "v23c", "v26bis", "b202", "v23s",
         "v26", "v26-altb", "v33",
         "varc", "varc-qam", "varc-pcm",

@@ -23,6 +23,10 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+from isdn_profiles import (
+    ISDN_PROFILES, validate_isdn_policy,
+    configure_isdn, verify_isdn_connect,
+)
 from error_control import (
     add_option, select_policy, policy_fields,
     configure_at, observe_lines, require_match,
@@ -36,7 +40,7 @@ from live_log import LiveLog, live_log_enabled, dmodem_visible
 MODES = {
     "v90": "90",
     "v91": "91",
-    "clear": "CLEAR",
+    **{mode: "CLEAR" for mode in ISDN_PROFILES},
     "v92": "92",
     "v34": "34",
     "v21": "V21",
@@ -480,16 +484,13 @@ def run(args):
 
     server = config["servers"]["dmodem"]
 
-    if args.mode == "clear":
+    if args.mode in ISDN_PROFILES:
         if not server.get("direct_sip", False):
             raise ValueError(
-                "CLEARMODE currently requires direct SIP"
+                "ISDN profiles currently require direct SIP"
             )
 
-        if args.error_control not in ("raw", "lapm"):
-            raise ValueError(
-                "CLEARMODE requires explicit RAW or LAPM policy"
-            )
+        validate_isdn_policy(args.mode, args.error_control)
 
     repository = project_path(server["repository"])
     binary = repository / "build/dmodemd/dmodemd"
@@ -771,31 +772,15 @@ def run(args):
                         flush=True,
                     )
 
-                if args.mode == "clear":
-                    at_command(
-                        port, "AT+B2=7", transcript,
+                if args.mode in ISDN_PROFILES:
+                    result["isdn_profile"] = configure_isdn(
+                        args.mode,
+                        lambda text: at_command(
+                            port, text, transcript
+                        ),
                     )
 
-                    lines = at_command(
-                        port, "AT+B2?", transcript,
-                    )
-
-                    values = [
-                        "".join(line.split()).upper()
-                        for line in lines
-                    ]
-
-                    if values.count("+B2:7") != 1:
-                        raise RuntimeError(
-                            "CLEARMODE B2 readback mismatch"
-                        )
-
-                    result["clear_b2"] = 7
-
-                    print(
-                        "[PASS] CLEARMODE B2=7 verified",
-                        flush=True,
-                    )
+                    result["clear_b2"] = result["isdn_profile"]["b2"]
 
                 if args.mode == "v70":
                     at_command(
@@ -883,6 +868,11 @@ def run(args):
                         result,
                         complete_crlf=True,
                     )
+
+                    if args.mode in ISDN_PROFILES:
+                        verify_isdn_connect(
+                            args.mode, result["connect"]
+                        )
 
                     result["connected"] = True
                     require_match(result)

@@ -13,6 +13,9 @@ from pathlib import Path
 
 import serial
 
+from isdn_profiles import (
+    ISDN_PROFILES, configure_isdn, verify_isdn_connect,
+)
 from error_control import (
     configure_at, policy_fields,
     observe_lines, require_match,
@@ -167,7 +170,10 @@ class DModemCaller:
         "v90": "AT+MS=90",
         "v92": "AT+MS=92",
         "v91": "AT+MS=91",
-        "clear": "AT+MS=CLEAR",
+        **{
+            mode: "AT+MS=CLEAR"
+            for mode in ISDN_PROFILES
+        },
     }
 
     def __init__(
@@ -355,33 +361,17 @@ class DModemCaller:
                 flush=True,
             )
 
-        if self.mode == "clear":
-            at(
-                self.port, "AT+B2=7",
-                self.transcript,
-            )
-
-            lines = []
-
-            at(
-                self.port, "AT+B2?",
-                self.transcript,
-                lines=lines,
-            )
-
-            values = [
-                "".join(line.split()).upper()
-                for line in lines
-            ]
-
-            if values.count("+B2:7") != 1:
-                raise RuntimeError(
-                    "CLEARMODE B2 readback mismatch"
+        if self.mode in ISDN_PROFILES:
+            def isdn_command(text):
+                lines = []
+                at(
+                    self.port, text,
+                    self.transcript, lines=lines,
                 )
+                return lines
 
-            print(
-                "[PASS] CLEARMODE B2=7 verified",
-                flush=True,
+            self.isdn_profile = configure_isdn(
+                self.mode, isdn_command
             )
 
         if self.mode == "v70":
@@ -499,6 +489,9 @@ class DModemCaller:
 
             require_match(self.native_ec)
 
+        if self.mode in ISDN_PROFILES:
+            verify_isdn_connect(self.mode, connect)
+
         return connect
 
     def hangup(self):
@@ -506,6 +499,9 @@ class DModemCaller:
         self.port = None
 
     def close(self, result):
+        if hasattr(self, "isdn_profile"):
+            result["caller_isdn_profile"] = self.isdn_profile
+
         if self.native_ec is not None:
             result["caller_native_ec"] = dict(
                 self.native_ec

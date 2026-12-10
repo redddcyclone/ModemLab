@@ -18,6 +18,7 @@ from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
+from isdn_profiles import ISDN_PROFILES
 from error_control import (
     add_option, add_peer_option,
     select_policy, validate_server_policy,
@@ -459,7 +460,7 @@ def positive(value):
 
 
 def build_plan(config, args):
-    if args.mode == "clear":
+    if args.mode in ISDN_PROFILES:
         raise ValueError(
             "CLEARMODE currently requires a D-Modem "
             "direct software self-pair"
@@ -663,6 +664,12 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if args.mode in ISDN_PROFILES:
+        raise ValueError(
+            "ISDN profiles currently require a D-Modem "
+            "direct software self-pair"
+        )
+
     policy = validate_server_policy(
         args.server,
         select_policy(

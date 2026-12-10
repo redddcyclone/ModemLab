@@ -1039,6 +1039,90 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_isdn_profile_planning(self):
+        from isdn_profiles import ISDN_PROFILES
+
+        for mode, profile in ISDN_PROFILES.items():
+            rate, _, _, _, link = profile
+
+            policies = (
+                ("auto",) if link else
+                ("lapm",) if rate == 56000 else
+                ("raw", "lapm")
+            )
+
+            for policy in ("auto", "raw", "lapm"):
+                values = dict(
+                    modem="dmodem",
+                    server="dmodem",
+                    mode=mode,
+                    error_control=policy,
+                )
+
+                with self.subTest(mode=mode, policy=policy):
+                    if policy in policies:
+                        plan = build_software_plan(
+                            config(), args(**values)
+                        )
+                        self.assertEqual(plan["client_mode"], mode)
+                    else:
+                        with self.assertRaises(ValueError):
+                            build_software_plan(
+                                config(), args(**values)
+                            )
+
+    def test_isdn_profile_configuration(self):
+        from isdn_profiles import (
+            ISDN_PROFILES, configure_isdn,
+        )
+
+        for mode, profile in ISDN_PROFILES.items():
+            rate, speed, bearer, b2, link = profile
+            commands = []
+
+            def command(text):
+                commands.append(text)
+                if text == "AT+B2?":
+                    return [f"+B2: {b2}"]
+                if text == "AT+CBST?":
+                    return [f"+CBST: {speed},{bearer},0"]
+                return ["OK"]
+
+            result = configure_isdn(mode, command)
+
+            self.assertEqual(result["rate_bps"], rate)
+            self.assertIn(f"AT+B2={b2}", commands)
+            self.assertIn(
+                f"AT+CBST={speed},{bearer},0", commands
+            )
+            self.assertEqual(
+                r"AT\V1" in commands, link is not None
+            )
+
+        with self.assertRaises(RuntimeError):
+            configure_isdn("clear", lambda text: ["OK"])
+
+    def test_isdn_connect_verification(self):
+        from isdn_profiles import (
+            ISDN_PROFILES, verify_isdn_connect,
+        )
+
+        for mode, profile in ISDN_PROFILES.items():
+            rate, _, _, _, link = profile
+            connect = f"CONNECT {rate}"
+
+            if link:
+                connect += "/" + link
+
+            verify_isdn_connect(mode, connect)
+
+            with self.assertRaises(RuntimeError):
+                verify_isdn_connect(mode, "CONNECT 33600")
+
+            if link:
+                with self.assertRaises(RuntimeError):
+                    verify_isdn_connect(mode, f"CONNECT {rate}")
+
     def test_clear_explicit_policies(self):
         for policy in ("raw", "lapm"):
             with self.subTest(policy=policy):
