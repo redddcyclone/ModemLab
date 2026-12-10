@@ -2406,6 +2406,83 @@ this experiment.
 
 All four upstream repositories remain unchanged.
 
+### V.110 rate adaptation over CLEARMODE
+
+Fourteen D-Modem self-pair calls evaluated V.110
+rate adaptation and its supported link protocols.
+
+| Profile | User bit/s | Payload bytes | Useful bit/s per direction | Result |
+| --- | --- | --- | --- | --- |
+| RAW | 300 | 128 | 226.10 | Pass |
+| RAW | 1200 | 512 | 908.45 | Pass |
+| RAW | 2400 | 1024 | 1816.79 | Pass |
+| RAW | 4800 | 2048 | 3634.03 | Pass |
+| RAW | 9600 | 4096 | 7266.61 | Pass |
+| RAW | 14400 | 4096 | 10539.01 | Pass |
+| RAW | 19200 | 8192 | 14533.79 | Pass |
+| RAW | 28800 | 8192 | 21215.01 | Pass |
+| RAW | 38400 | 16384 | 29067.93 | Pass |
+| RAW | 56000 | 16384 | 0 verified | Fail |
+| Autodetected RAW | 9600 | 4096 | 7267.54 | Pass |
+| LAPM | 9600 | 4096 | 6554.31 | Pass |
+| Synchronous X.75 | 9600 | 4096 | 8032.66 | Pass |
+| Synchronous V.120 | 19200 | 8192 | 16284.49 | Pass |
+
+All calls negotiated CLEARMODE and reported
+the requested user rate at both endpoints.
+
+All nine framed asynchronous rates passed,
+including RA0 at 14400 and 28800 bit/s.
+
+The answerer with +CBST=0 independently
+detected the caller's 9600 bit/s frames.
+
+The 56000 bit/s octet adaptation established
+CONNECT at both endpoints but failed binary
+verification at offset zero.
+
+Before application transfer, the caller
+already had 319 buffered bytes.
+
+Direct inspection of the captured RTP packets
+showed initial payloads of 160 repetitions
+of 0xD5, followed by 0xFF idle octets.
+
+0xD5 is A-law silence but represents data
+on a transparent CLEARMODE channel.
+
+The unframed 56000 bit/s adaptation enters
+DATA immediately, unlike the synchronized
+framed V.110 profiles.
+
+The initial media is therefore the leading
+explanation for the unsolicited DTE bytes.
+
+The expected first application byte was
+0x19, while the received byte was 0xB5.
+No application bytes were verified.
+
+SIP BYE and its 200 OK were captured,
+but the bounded answerer did not complete
+its expected transfer and timed out.
+
+The 56000 bit/s RAW SIP profile remains
+unqualified. No buffer flushing workaround
+was used to hide the failure.
+
+All thirteen successful calls completed
+exact SHA-256-verified binary transfers
+and clean teardown.
+
+All fourteen captures were complete and
+all fourteen nested answerer results matched.
+
+All 123 regressions and 56 configuration
+tests passed.
+
+The temporary adapter hooks were restored.
+No upstream modifications were made.
+
 ## Benchmark parameters
 
 | Option | Meaning |
