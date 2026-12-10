@@ -27,6 +27,12 @@ from isdn_profiles import (
     ISDN_PROFILES, validate_isdn_policy,
     configure_isdn, verify_isdn_connect,
 )
+from compression import (
+    add_compression_option,
+    validate_compression,
+    configure_compression,
+    verify_compression,
+)
 from error_control import (
     add_option, select_policy, policy_fields,
     configure_at, observe_lines, require_match,
@@ -484,6 +490,18 @@ def run(args):
 
     server = config["servers"]["dmodem"]
 
+    compression = getattr(args, "compression", "auto")
+
+    validate_compression(
+        compression, "dmodem", "dmodem",
+        args.mode, args.error_control,
+    )
+
+    if compression != "auto" and not server.get("direct_sip", False):
+        raise ValueError(
+            "Explicit compression currently requires direct SIP"
+        )
+
     if args.mode in ISDN_PROFILES:
         if not server.get("direct_sip", False):
             raise ValueError(
@@ -823,6 +841,16 @@ def run(args):
                     result,
                 )
 
+                if compression != "auto":
+                    result["compression_configuration"] = (
+                        configure_compression(
+                            compression,
+                            lambda text: at_command(
+                                port, text, transcript
+                            ),
+                        )
+                    )
+
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 5
@@ -876,6 +904,11 @@ def run(args):
 
                     result["connected"] = True
                     require_match(result)
+
+                    if compression != "auto":
+                        result["compression"] = verify_compression(
+                            compression, result["connect"]
+                        )
 
                     if args.expected_bytes is None:
                         echo_data(
@@ -999,6 +1032,7 @@ def main():
     )
 
     add_option(parser)
+    add_compression_option(parser)
 
     args = parser.parse_args()
 

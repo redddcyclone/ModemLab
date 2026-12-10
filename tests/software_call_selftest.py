@@ -1039,6 +1039,97 @@ class SoftwareTests(unittest.TestCase):
 
         finish_software_answerer(None, result)
 
+    def test_compression_planning(self):
+        from compression import CHOICES
+
+        for profile in CHOICES:
+            plan = build_software_plan(
+                config(),
+                args(
+                    modem="dmodem", server="dmodem",
+                    mode="v34", error_control="lapm",
+                    compression=profile,
+                ),
+            )
+            self.assertEqual(plan["compression"], profile)
+
+    def test_compression_rejects_unsupported_routes(self):
+        from compression import validate_compression
+
+        for caller, answerer, mode, policy in (
+            ("dmodem", "binmodem", "v34", "lapm"),
+            ("binmodem", "dmodem", "v34", "lapm"),
+            ("dmodem", "dmodem", "v34", "raw"),
+            ("dmodem", "dmodem", "v34", "auto"),
+            ("dmodem", "dmodem", "v32bis", "lapm"),
+        ):
+            with self.assertRaises(ValueError):
+                validate_compression(
+                    "v44", caller, answerer, mode, policy
+                )
+
+    def test_compression_configuration(self):
+        from compression import (
+            PROFILES, configure_compression,
+        )
+
+        for name, expected in PROFILES.items():
+            values = {}
+            commands = []
+
+            def command(text):
+                commands.append(text)
+                if text.startswith("AT+") and "=" in text:
+                    key, value = text[3:].split("=", 1)
+                    values[key] = value
+                elif text.startswith("AT+") and text.endswith("?"):
+                    key = text[3:-1]
+                    return [f"+{key}: {values[key]}"]
+                return ["OK"]
+
+            result = configure_compression(name, command)
+
+            self.assertTrue(result["configuration_verified"])
+            self.assertEqual(
+                tuple(
+                    int(values[k].split(",")[0])
+                    for k in ("DS", "DS44", "DSZ")
+                ),
+                expected,
+            )
+            self.assertIn(r"AT\V1", commands)
+
+        with self.assertRaises(RuntimeError):
+            configure_compression("v44", lambda text: ["OK"])
+
+        self.assertIsNone(
+            configure_compression(
+                "auto", lambda text: self.fail(text)
+            )
+        )
+
+    def test_compression_connect_evidence(self):
+        from compression import verify_compression
+
+        for name, connect in (
+            ("none", "CONNECT 33600/LAPM"),
+            ("v42bis", "CONNECT 33600/LAPM/V42bis"),
+            ("v44", "CONNECT 33600/LAPM/V44"),
+            ("zstd", "CONNECT 33600/LAPM/ZSTD"),
+        ):
+            result = verify_compression(name, connect)
+            self.assertTrue(result["verified"])
+
+        for name, connect in (
+            ("none", "CONNECT 33600/LAPM/ZSTD"),
+            ("v44", "CONNECT 33600/LAPM/V42bis"),
+            ("v42bis", "CONNECT 33600/LAPM"),
+            ("zstd", "CONNECT 33600"),
+            ("none", "CONNECT 33600"),
+        ):
+            with self.assertRaises(RuntimeError):
+                verify_compression(name, connect)
+
     def test_isdn_profile_planning(self):
         from isdn_profiles import ISDN_PROFILES
 

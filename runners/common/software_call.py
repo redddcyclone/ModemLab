@@ -13,6 +13,9 @@ from types import SimpleNamespace
 
 from configuration import ROOT, project_path
 from isdn_profiles import ISDN_PROFILES, validate_isdn_policy
+from compression import (
+    validate_compression, verify_compression,
+)
 from error_control import select_policy
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
@@ -177,6 +180,11 @@ def build_software_plan(config, args):
     if args.mode in ISDN_PROFILES:
         validate_isdn_policy(args.mode, policy)
 
+    compression = validate_compression(
+        getattr(args, "compression", "auto"),
+        args.modem, args.server, args.mode, policy,
+    )
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -213,6 +221,7 @@ def build_software_plan(config, args):
         "client_mode_requested": args.client_mode,
         "listen_address": "127.0.0.1",
         "error_control_policy": policy,
+        "compression": compression,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -578,6 +587,8 @@ def supervise_software(config, plan, directory, child_factory):
         )
 
         explicit_policy = plan["error_control_policy"]
+        compression = plan.get("compression", "auto")
+        result["compression_requested"] = compression
 
         if explicit_policy != "auto":
             caller_policy = explicit_policy
@@ -599,6 +610,9 @@ def supervise_software(config, plan, directory, child_factory):
             "--hold", str(math.ceil(args.timeout + 30)),
             "--error-control", answerer_policy,
         ]
+
+        if compression != "auto":
+            command.extend(["--compression", compression])
 
         if answerer_name == "binmodem":
             command.append("--echo")
@@ -700,6 +714,11 @@ def supervise_software(config, plan, directory, child_factory):
 
         originator.initialize()
 
+        if compression != "auto":
+            result["caller_compression_configuration"] = (
+                originator.configure_compression(compression)
+            )
+
         if explicit_policy != "auto":
             result["caller_native_ec"] = (
                 originator.configure_native_ec(explicit_policy)
@@ -739,6 +758,11 @@ def supervise_software(config, plan, directory, child_factory):
         dial_started = time.monotonic()
 
         result["connect"] = originator.dial(uri)
+
+        if compression != "auto":
+            result["caller_compression"] = verify_compression(
+                compression, result["connect"]
+            )
 
         connected_at = time.monotonic()
 

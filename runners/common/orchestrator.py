@@ -19,6 +19,7 @@ from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
 from isdn_profiles import ISDN_PROFILES
+from compression import add_compression_option
 from error_control import (
     add_option, add_peer_option,
     select_policy, validate_server_policy,
@@ -460,6 +461,12 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "compression", "auto") != "auto":
+        raise ValueError(
+            "Explicit compression currently requires "
+            "a direct D-Modem software self-pair"
+        )
+
     if args.mode in ISDN_PROFILES:
         raise ValueError(
             "CLEARMODE currently requires a D-Modem "
@@ -664,6 +671,12 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "compression", "auto") != "auto":
+        raise ValueError(
+            "Explicit compression currently requires "
+            "a direct D-Modem software self-pair"
+        )
+
     if args.mode in ISDN_PROFILES:
         raise ValueError(
             "ISDN profiles currently require a D-Modem "
@@ -1196,6 +1209,7 @@ def main():
     )
 
     add_option(parser)
+    add_compression_option(parser)
     add_peer_option(parser)
 
     args = parser.parse_args()

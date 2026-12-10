@@ -2922,6 +2922,43 @@ synchronous PPP are not included in this integration.
 All upstream pins and the D-Modem production
 binary remained unchanged.
 
+### Permanent LAPM compression selection
+
+Direct D-Modem V.34 self-pairs support explicit compression:
+
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --compression v42bis
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --compression v44
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --compression zstd
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --compression none
+
+The default remains auto.
+
+| Compression | Useful bit/s per direction |
+| --- | --- |
+| None | 28496.98 |
+| V.42bis | 28374.65 |
+| V.44 | 28376.58 |
+| Zstandard | 26973.14 |
+
+All four calls established V.34 at 33600 bit/s with
+required LAPM and the requested compression profile.
+
+Both endpoints verified the AT configuration and
+the negotiated compression through extended CONNECT.
+
+All calls verified 16384 bytes in each direction,
+matching SHA-256 hashes, confirmed hangup and
+complete packet captures without kernel drops.
+
+All nested answerer results matched.
+All 146 selected ModemLab regressions passed.
+
+These results describe pseudo-random payloads,
+not compression ratios on compressible data.
+
+All upstream pins and the D-Modem production
+binary remained unchanged.
+
 ## Benchmark parameters
 
 | Option | Meaning |
