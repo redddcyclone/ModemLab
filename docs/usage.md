@@ -2544,6 +2544,68 @@ configuration tests passed.
 The isolated build and temporary configuration
 hook were removed. All upstreams remain unchanged.
 
+### V.150.1 modem relay and V.152 transport
+
+The pinned D-Modem production binary passed
+three upstream SIP reference-peer scenarios,
+each exercising originating and answering calls.
+
+| Scenario | Originating | Answering |
+| --- | --- | --- |
+| V.150.1 modem relay | Pass | Pass |
+| V.152 RFC 2198 redundancy | Pass | Pass |
+| V.152 10 ms packetization | Pass | Pass |
+
+The relay established sessions reporting
+33600 bit/s, exchanged data in both directions
+and exercised remote CLEARDOWN.
+
+The reported rate describes the relay session,
+not a modulated V.34 waveform over the IP path.
+
+The redundancy scenario deliberately discarded
+one in three packets in each direction.
+
+| D-Modem role | Recovered packets | Sent with redundancy | Residual media loss |
+| --- | --- | --- | --- |
+| Caller | 8 | 21 | 0 ms |
+| Answerer | 7 | 19 | 0 ms |
+
+Both redundant CLEARMODE calls transferred
+data successfully at 64000 bit/s.
+
+Both 10 ms packetization scenarios passed,
+including SDP packetization negotiation.
+
+All three SIP scenarios produced PCAP files
+without reported kernel capture drops.
+
+An isolated native build also completed:
+
+| Executable | Passed | Total |
+| --- | --- | --- |
+| v150_test | 10 | 10 |
+| rtp_red_test | 8 | 8 |
+
+These tests covered SSE, SPRT headers,
+reliable lossy transport, modulation selection,
+bidirectional session data, session teardown,
+compression capabilities and RFC 2198 encoding,
+decoding and malformed-packet rejection.
+
+All 123 ModemLab regressions passed.
+
+The production binary SHA-256 remained:
+
+    5e5bbfcadcbcd85d98fdbaa539244c176e4fda90c9d11548fdb805e7d343d140
+
+No upstream sources or production binaries
+were modified.
+
+These results establish the tested reference-peer
+scenarios, not full V.150.1 or V.152 conformance
+or interoperability with commercial gateways.
+
 ## Benchmark parameters
 
 | Option | Meaning |
