@@ -88,6 +88,7 @@ Usage:
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
+  ./lab v90-clear {transparent|ppp|ppp-56|all|selftest}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
@@ -392,6 +393,13 @@ main() {
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
             "$PYTHON" "$ROOT/runners/common/bin_native.py" "$@"
+            ;;
+
+        v90-clear)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/v90_clear.py" "$@"
             ;;
 
         v90-native)

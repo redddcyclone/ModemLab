@@ -797,3 +797,28 @@ from ten external-peer dependencies. The standalone inventory is now
 886 fast + 26 slow = 912 selected, 11 blocked, 923 total. A local
 recording is not copied into the isolated frozen checkout implicitly.
 Historical counts in earlier sections describe earlier runs.
+
+## Stage 6B4f: transparent and RFC 1662 clear-channel transport
+
+```sh
+./lab v90-clear transparent
+./lab v90-clear ppp
+./lab v90-clear ppp-56
+./lab v90-clear all
+```
+
+Use two pinned sip_v90_modem processes with split DTEs, direct localhost
+SIP and native ME_DATA_FRAMING=transparent/ppp. Do not route these
+profiles through the binary echo planner. Exchange independent RFC 1662
+frames in each direction (including all octet values, a 1500-byte
+payload, and escaped flag/control bytes). The transparent case requires
+exact stuffed frame bytes and accepts only idle 0xff or empty flags
+outside frames; PPP requires valid FCS and identical decoded frames,
+including native RX/TX frame totals and zero bad DTE FCS/overlong frames.
+Both sides must report negotiated CLEARMODE, exact CONNECT rates and
+native framing, and disconnect naturally after ATH. Transparent is
+64k only because the restricted bearer robs one bit. A single private
+bundle contains results, native logs, serial transcripts, frame bytes
+and optional packet capture. This tests transport, not PPP LCP/IP
+negotiation, pppd routing, or multilink. Manual and CI runs are strict;
+no failure is attributed to the upstream automatically. Pending CI.

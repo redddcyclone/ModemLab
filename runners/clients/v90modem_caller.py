@@ -48,7 +48,7 @@ class V90ModemCaller:
 
     def __init__(
         self, binary, directory, sip_port,
-        handshake, answerer_port, mode="v34",
+        handshake, answerer_port, mode="v34", *, clear_framing=None,
     ):
         self.binary = Path(binary)
         self.directory = Path(directory)
@@ -64,6 +64,11 @@ class V90ModemCaller:
             raise ValueError(f"Unsupported caller mode: {mode}")
 
         self.mode = mode
+        if clear_framing not in (None, "transparent", "ppp") or (
+                clear_framing is not None and mode not in ("clear", "clear-56")) or (
+                clear_framing == "transparent" and mode != "clear"):
+            raise ValueError("Unsupported clear-channel framing/rate")
+        self.clear_framing = clear_framing
 
         self.control_path = self.directory / "caller-control.pty"
         self.data_path = self.directory / "caller-data.pty"
@@ -82,6 +87,8 @@ class V90ModemCaller:
 
     def start(self):
         env = caller_environment(self.mode)
+        if self.clear_framing:
+            env["ME_DATA_FRAMING"] = self.clear_framing
 
         print(
             "Caller PCM role: "
