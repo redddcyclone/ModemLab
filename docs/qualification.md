@@ -1,6 +1,8 @@
 # Qualification
 
-For the current candidate's evidence snapshot, exact pins and outstanding
+The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071) completed all 327 routes at `5708213`. All four shards passed the execution/evidence gate. This is **286 routes with verified payload or dedicated positive framing evidence, including 61 strict passes**, not 327 successful modem connections. The 41 negative outcomes remain visible. The V.26bis BinModem-to-D-Modem natural-finalization fix was exercised in this run: the call remains a qualification failure but its complete native evidence was preserved.
+
+For the final v2.0.0 evidence snapshot, exact pins and outstanding
 scope see [release status](release-status.md). This manual retains detailed
 campaign commands and revision-specific historical observations. A
 historical 'pending CI' note is not the current result if the status page

@@ -1,6 +1,6 @@
 # Changelog
 
-## 2.0.0 (release candidate; not yet tagged)
+## 2.0.0 - 2026-12-11
 
 Frozen upstream integration across four independently maintained modem engines.
 
@@ -21,10 +21,12 @@ Frozen upstream integration across four independently maintained modem engines.
 - Bilateral library x2/K56flex banner parsing, including the receiver's optional CONNECT prefix.
 - Stale link-policy and native frontend regression checks; V.80 post-resume data verification.
 - Synchronous V.110 idle handling in the dedicated framed fixture, not generic user payload filtering.
+- Exact native negative-call classification, preserving failed qualification results and rejecting missing evidence.
+- Bounded BinModem natural finalization after peer release before DATA readiness.
 
 ### Validation and limits
 
-At the 2026-12-11 evidence snapshot, BinModem explicit link 35/35, V.80 13/13, native digital PPP 4/4 and two x2 staging fixtures passed at their recorded revisions. Additional campaigns and the complete route census were still queued or running. The 327 accepted routes are not a pass count. No new DSP or upstream source modification is included. Full release evidence, non-operational controls and remaining physical limits are tracked in [release status](docs/release-status.md) and [upstream parity](docs/upstream-parity.md).
+All 22 selected qualification workflows completed successfully at their recorded revisions. Final census at 5708213: 327/327 attempted, 61 strict passes, 225 payload passes without bilateral carrier confirmation, 41 qualification failures and zero integration/evidence failures. BinModem explicit link 35/35, V.80 13/13, native digital PPP 4/4 and two x2 staging fixtures passed in their bounded campaigns. No new DSP or upstream source modification is included. Outstanding operational controls and physical limits are explicitly deferred, not certified. See [release status](docs/release-status.md), [release notes](docs/history/v2.0.0-release.md) and [upstream parity](docs/upstream-parity.md).
 
 ## 1.1.1 - 2026-12-10
 

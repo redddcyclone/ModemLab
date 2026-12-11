@@ -72,8 +72,10 @@ Version 2 integrates 327 accepted direct software routes across all
 campaigns. Accepted routes are not successful calls. See the
 [v2 qualification status](docs/release-status.md), [frozen parity ledger](docs/upstream-parity.md)
 and [qualification guide](docs/qualification.md) for evidence and limits.
-The v2 development branch is a release candidate until tagged; the
-last published stable release is available from [Releases](https://github.com/redddcyclone/ModemLab/releases).
+The v2.0.0 census completed all 327 routes: 61 strict passes, 225 verified
+payloads without bilateral carrier proof, and 41 qualification failures.
+No integration/evidence failures remained. See [release notes](docs/history/v2.0.0-release.md)
+and [Releases](https://github.com/redddcyclone/ModemLab/releases).
 
 ## Quick start
 

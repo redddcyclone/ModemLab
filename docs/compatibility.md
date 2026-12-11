@@ -1,5 +1,7 @@
 # Compatibility and validation
 
+The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071) completed all 327 routes at `5708213`. All four shards passed the execution/evidence gate. This is **286 routes with verified payload or dedicated positive framing evidence, including 61 strict passes**, not 327 successful modem connections. The 41 negative outcomes remain visible. The V.26bis BinModem-to-D-Modem natural-finalization fix was exercised in this run: the call remains a qualification failure but its complete native evidence was preserved.
+
 [Back to ModemLab](../README.md)
 
 These results summarize the initial physical validation campaign and
@@ -11,7 +13,7 @@ and laboratory conditions, not universal compatibility.
 ## Historical reference upstream revisions (v1.0/1.1)
 
 These pins apply to the historical physical measurements below, not the
-version 2 candidate. The current four pins are listed in [release status](release-status.md).
+version 2 release. The current four pins are listed in [release status](release-status.md).
 
 | Backend | Revision |
 | --- | --- |
@@ -170,12 +172,12 @@ This does not rerun the historical matrix or physical qualification.
 
 ## Version 2 qualification
 
-The candidate accepts 327 direct routes across 16 ordered backend pairs.
+Version 2.0.0 accepts 327 direct routes across 16 ordered backend pairs.
 Confirmed revision-specific evidence includes 35/35 BinModem link cases,
 13/13 V.80 cases, 4/4 digital native PPP sessions and two read-only x2
 host fixtures. The full route census and other campaigns have separate
 status; do not treat the route count as successful calls. See
-[release status](release-status.md) for exact runs, pins, pending evidence
+[release status](release-status.md) for exact runs, pins, final census evidence
 and limitations. The earlier physical measurements are not requalified
 at the v2 pins by these software tests.
 

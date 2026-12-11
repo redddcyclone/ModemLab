@@ -1,0 +1,95 @@
+{
+  "version": "2.0.0",
+  "reviewed": true,
+  "candidate": "57082133bdc5e5b6693324732930de6b199def81",
+  "runs": {
+    "BinModem explicit link qualification": {
+      "id": 48872345968,
+      "sha": "57082133bdc5e5b6693324732930de6b199def81"
+    },
+    "BinModem fax qualification": {
+      "id": 48868215160,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Fax voice and supplementary services": {
+      "id": 48868214839,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Infrastructure checks": {
+      "id": 48872346103,
+      "sha": "57082133bdc5e5b6693324732930de6b199def81"
+    },
+    "Library link qualification": {
+      "id": 48856261117,
+      "sha": "525d23604e915dcc9db54ed09180856e10de5c93"
+    },
+    "Link and recovery qualification": {
+      "id": 48868215138,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Mixed native fax over SIP": {
+      "id": 48868214815,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native BBS and ZMODEM over SIP": {
+      "id": 48859468791,
+      "sha": "4ba11d9645cbb9ddbb9ec2a438697dded5f05a5f"
+    },
+    "Native PPP stack over digital clear channel": {
+      "id": 48858522274,
+      "sha": "f4766005d812ed3380d71a6e32adc5e97a8cb88a"
+    },
+    "Native V.80 synchronous access over SIP": {
+      "id": 48859468680,
+      "sha": "4ba11d9645cbb9ddbb9ec2a438697dded5f05a5f"
+    },
+    "Native analyzer qualification": {
+      "id": 48868214848,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native circuit and synchronous access qualification": {
+      "id": 48859802998,
+      "sha": "bb737af4a78c689a5948d073a4376dbce6a9cba3"
+    },
+    "Native clear channel framing over SIP": {
+      "id": 48868214898,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native external interfaces": {
+      "id": 48868214828,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native frontend build and CLI qualification": {
+      "id": 48859802886,
+      "sha": "bb737af4a78c689a5948d073a4376dbce6a9cba3"
+    },
+    "Native library API qualification": {
+      "id": 48868214944,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native library option qualification": {
+      "id": 48863688171,
+      "sha": "f1e1f5f9fed84eaf17a78ed9f11dae5c54e64324"
+    },
+    "Native replay qualification": {
+      "id": 48868214864,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Native x2 host staging qualification": {
+      "id": 48855083767,
+      "sha": "d2b85641344ed4a0fa152341820c2df6f058a3c4"
+    },
+    "PPP and dial-in qualification": {
+      "id": 48868214870,
+      "sha": "b167088cbc7395c57f8f4865197610f112602c8f"
+    },
+    "Upstream baseline": {
+      "id": 48872346092,
+      "sha": "57082133bdc5e5b6693324732930de6b199def81"
+    },
+    "v2 final route census": {
+      "id": 48872346071,
+      "sha": "57082133bdc5e5b6693324732930de6b199def81"
+    }
+  }
+}

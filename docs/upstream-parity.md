@@ -1,5 +1,21 @@
 # Frozen upstream parity ledger
 
+## Final v2.0.0 release decision (2026-12-11)
+
+The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071) completed all 327 routes at `5708213`. All four shards passed the execution/evidence gate. This is **286 routes with verified payload or dedicated positive framing evidence, including 61 strict passes**, not 327 successful modem connections. The 41 negative outcomes remain visible. The V.26bis BinModem-to-D-Modem natural-finalization fix was exercised in this run: the call remains a qualification failure but its complete native evidence was preserved.
+
+The release is a bounded integration milestone, not a claim of complete
+upstream operational parity. The remaining controls in the outstanding
+scope section are deferred, not implemented or certified by this release.
+Native frontends and fixtures do not substitute for dedicated operational
+controls or physical interoperability. No additional DSP or upstream pin
+changes are included.
+
+See [release status](release-status.md) for all 22 successful campaign runs,
+negative routes, pins and deferred controls. The progression below is a
+historical engineering ledger; its earlier pending notes are not current
+workflow status. No further stage is required to publish this bounded release.
+
 [Current release scope and CI status](release-status.md) | [Operational manual](usage.md)
 
 This ledger preserves the original staged audit as engineering history.

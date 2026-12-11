@@ -1,8 +1,13 @@
 # Capabilities and accepted routes
 
+The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071) completed all 327 routes at `5708213`. All four shards passed the execution/evidence gate. This is **286 routes with verified payload or dedicated positive framing evidence, including 61 strict passes**, not 327 successful modem connections. The 41 negative outcomes remain visible. The V.26bis BinModem-to-D-Modem natural-finalization fix was exercised in this run: the call remains a qualification failure but its complete native evidence was preserved.
+
+The progression below records historical development observations; consult
+[release status](release-status.md) for the final census and campaign outcomes.
+
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
 
-**Version 2 candidate inventory:** 16 ordered backend pairs and
+**Version 2.0.0 inventory:** 16 ordered backend pairs and
 327 accepted mode routes. The exact current list is available with
 `./lab capabilities` (JSON, generated from the planner). The table below
 is the historical 1.1.1 inventory (233 routes), retained for comparison.
@@ -58,7 +63,7 @@ claiming physical interoperability.
 
 ## Version 2 additions (historical inventory progression)
 
-The first frozen development expansion took the planner from 233 to 295 routes; subsequent additions below bring the final candidate inventory to 327.
+The first frozen development expansion took the planner from 233 to 295 routes; subsequent additions below bring the final inventory to 327.
 This is an integration inventory, not a compatibility certification.
 
 | Modulation | Newly accepted direct routes |
