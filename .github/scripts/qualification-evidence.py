@@ -6,7 +6,11 @@ Only documented, revision-specific outcomes are non-blocking.
 import argparse
 import json
 import tarfile
+import sys
 from pathlib import Path, PurePosixPath
+
+sys.path.insert(0, str(Path(__file__).resolve().parents[2] / 'runners/common'))
+from call_evidence import pass_errors
 
 DMODEM_PIN = "eca65efb557680bd723bb46d3124465fc7dd9d9b"
 KNOWN_PROFILES = {
@@ -51,6 +55,7 @@ def classify(report, rc, name, caller, answerer, mode, size):
         require(report.get("data_success") is True and
                 report.get("hangup_confirmed") is True and
                 report.get("answerer_byte_match") is True, "Incomplete pass evidence")
+        require(not pass_errors(report, report.get("plan", {})), "Missing positive payload or control evidence")
         return "PASS"
 
     # Only the failures reproduced by the same-host old/new comparison
@@ -145,7 +150,20 @@ def selftest():
     passed = dict(base, success=True, data_success=True,
                   hangup_confirmed=True, answerer_byte_match=True, answerer_returncode=0)
     del passed["error"]
+    passed.update(connected=True, error_control_verified=True,
+                  plan={"size":16384,"error_control_policy":"lapm"},
+                  answerer_result={"success":True,"rx_bytes":16384,"tx_bytes":16384},
+                  roundtrip={"status":"ok","success":True,"hash_match":True,
+                             "requested_bytes":16384,"sent_bytes":16384,"received_bytes":16384,
+                             "verified_bytes":16384,"sent_sha256":"a"*64,"received_sha256":"a"*64})
     require(check(passed, rc=0) == "PASS", "Strict pass")
+    for bad in (dict(passed, error_control_verified=False),
+                dict(passed, roundtrip=dict(passed["roundtrip"], received_sha256="b"*64))):
+        try:
+            check(bad, rc=0)
+        except RuntimeError:
+            continue
+        raise RuntimeError("Accepted invalid positive proof")
     print("Evidence gate selftests passed")
 
 

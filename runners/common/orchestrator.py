@@ -1064,6 +1064,13 @@ def execute_one(config, plan):
 
     verify_call_policy(report, plan)
 
+    if software and report.get("success"):
+        from call_evidence import pass_errors
+        missing = pass_errors(report, plan)
+        if missing:
+            report["success"] = False
+            report["positive_evidence_error"] = missing
+
     report["plan"] = plan
 
     (directory / "result.json").write_text(

@@ -5,8 +5,13 @@ from pathlib import Path
 import re
 import subprocess
 import tarfile
+import sys
+from importlib import import_module
 
 ROOT = Path(__file__).resolve().parents[2]
+sys.path.insert(0, str(ROOT / 'runners/common'))
+from call_evidence import pass_errors
+read_report = import_module('qualification-evidence').read_report
 CASES = [
     ("dmodem", "dmodem", "x2-symm", 4096),
     ("dmodem", "dmodem", "varc", 4096),
@@ -97,13 +102,25 @@ def main():
                 row["status"] = "INTEGRATION_OR_STARTUP_FAILURE"
                 failed = True
             elif report["success"] and rc == 0 and storage == "archived":
+                if read_report(directory) != report or pass_errors(report, plan):
+                    raise RuntimeError("Incomplete positive call evidence")
+                capture = report.get("capture", {})
+                if not (capture.get("success") is True and capture.get("packets", 0) > 0
+                        and capture.get("truncated_packets") == 0 and capture.get("tcpdump_kernel_dropped") == 0):
+                    raise RuntimeError("Missing or incomplete capture")
                 row["status"] = "PAYLOAD_PASS"
             elif storage == "retained" and not report.get("server", {}).get("forced") and not report.get("client", {}).get("forced"):
                 row["status"] = "ARCHIVE_FAILURE"
                 failed = True
+            elif storage == "retained":
+                row["status"] = "INCOMPLETE_TEARDOWN"
             else:
                 row["status"] = "QUALIFICATION_FAILED"
             row["carrier"] = carrier(report, caller, answerer, mode)
+            row["carrier_confirmed"] = row["status"] == "PAYLOAD_PASS" and row["carrier"] in (
+                "BILATERAL_HST_XID_MNP", "BILATERAL_SWITCHED_CARRIER", "BILATERAL_CARRIER_MATCH")
+            if row["status"] == "PAYLOAD_PASS" and not row["carrier_confirmed"]:
+                row["status"] = "PAYLOAD_PASS_CARRIER_UNCONFIRMED" if row["carrier"] != "LIBRARY_CARRIER_MATCH" else "PAYLOAD_PASS_LIBRARY_CARRIER_ONLY"
         except (OSError, ValueError, RuntimeError, KeyError, tarfile.TarError) as exc:
             row.update(status="EVIDENCE_FAILURE", error=str(exc))
             failed = True

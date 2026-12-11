@@ -33,6 +33,8 @@ jobs:
             test "$(git ls-tree HEAD -- "$path" | cut -d' ' -f1)" = 160000 || exit 1
           done
           python tests/maintenance_selftest.py
+          python runners/common/call_evidence.py
+          python .github/scripts/qualification-evidence.py --selftest
           python -O tests/maintenance_selftest.py
           for name in host deps asterisk windows-setup software bridge roundtrip orchestrator; do
             ./lab selftest "$name" || exit 1

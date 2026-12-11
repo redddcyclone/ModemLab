@@ -602,3 +602,19 @@ required. This is not an arbitrary interactive half-duplex terminal
 or an automatic multi-burst protocol. A standalone answerer needs
 testing.v23_half_bytes configured to the expected burst size.
 Existing asymmetric V.23 profiles are unchanged. Pending live CI.
+
+## Stage 6A: positive evidence audit
+
+Software roundtrip success now requires explicit positive byte counts,
+matching full SHA-256 values, clean process completion, native peer byte
+counts and success, and affirmative verification of requested explicit
+controls. The shared proof is applied after error-control verification
+and independently by the baseline/modulation CI gates. PCAP remains
+optional for manual lab runs, required for positive CI observations.
+A payload that traverses a fallback does not qualify the requested
+carrier: the modulation campaign distinguishes confirmed bilateral
+carrier, library-side-only confirmation, and unconfirmed carrier.
+Forced retained runs are labeled incomplete teardown, not a pass;
+they are kept as non-blocking observations in this campaign rather
+than asserted to be upstream defects. Known baseline failures retain
+their existing explicit classification. No changes to native DSP.
