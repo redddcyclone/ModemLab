@@ -93,6 +93,7 @@ Usage:
   ./lab textphone {all|selftest|PROFILE}
   ./lab voice-data {v61|v70|all|selftest}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
+  ./lab bbs {terminal|download-text|download-binary|all|selftest|file} [--mode v32bis|v34] [--file FILE]
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
   ./lab fax {native|sip|all|selftest}
@@ -396,6 +397,13 @@ main() {
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
             "$PYTHON" "$ROOT/runners/common/bin_native.py" "$@"
+            ;;
+
+        bbs)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/bbs_sip.py" "$@"
             ;;
 
         voice-data)

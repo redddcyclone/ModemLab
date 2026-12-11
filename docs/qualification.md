@@ -1031,3 +1031,23 @@ termination. Every frame must arrive byte-exact with valid async FCS
 and native frame counts. This is a scripted DTE transcript, not an
 independent PPP stack, pppd network session or IP routing test.
 Pending live CI; no upstream edits.
+
+## Stage 6B5c: native BBS and ZMODEM over mixed SIP
+
+```sh
+./lab bbs selftest
+./lab bbs all --mode v32bis
+./lab bbs all --mode v34
+./lab bbs file --file ./example.bin --mode v34
+```
+
+The pinned BinModem `modem-sip --bbs` serves its own ANSI screens,
+login demo, bulletins, online list, chat and goodbye. D-Modem originates
+on localhost. Three profiles per mode exercise terminal and native
+ZMODEM sending of text and binary files through real SIP. The independent
+lrzsz `rz` receiver must return success, exactly one file, matching bytes
+and SHA-256, and the native sender must report Done. User file (1..65536
+bytes) is copied into the private campaign directory as MODEMLAB.BIN;
+its contents and the received copy remain in the resulting bundle.
+Use non-sensitive inputs. Demo login does not authenticate users. No
+public BBS deployment or new protocol implementation. Pending CI.
