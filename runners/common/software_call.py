@@ -398,7 +398,7 @@ def requires_answerer_data_ready(caller, answerer, mode):
     )
 
 
-def wait_answerer_data(server, backend, timeout):
+def wait_answerer_data(server, backend, timeout, *, library_policy="raw"):
     """Wait for positive DATA readiness from a local answerer.
 
     This is a laboratory coordination barrier, not a
@@ -407,7 +407,7 @@ def wait_answerer_data(server, backend, timeout):
 
     native_markers = {
         "binmodem": b"modem: Data",
-        "libv90modem": b"MODEMLAB_EC_PROTOCOL raw",
+        "libv90modem": ("MODEMLAB_EC_PROTOCOL " + library_policy).encode("ascii"),
     }
 
     if backend == "dmodem":
@@ -905,6 +905,7 @@ def supervise_software(config, plan, directory, child_factory):
 
             evidence = wait_answerer_data(
                 server, answerer_name, remaining,
+                library_policy="lapm" if explicit_policy == "lapm" else "raw",
             )
 
             result["answerer_data_ready"] = True

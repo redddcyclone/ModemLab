@@ -986,6 +986,21 @@ class SoftwareTests(unittest.TestCase):
                         evidence["source"], str(path),
                     )
 
+    def test_library_lapm_answerer_readiness(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            live = root / "call"
+            live.mkdir()
+            log = live / "server.log"
+            server = SimpleNamespace(directory=root, process=Mock())
+            server.process.poll.return_value = None
+            log.write_bytes(b"MODEMLAB_EC_PROTOCOL raw\n")
+            with self.assertRaisesRegex(RuntimeError, "DATA readiness timeout"):
+                wait_answerer_data(server, "libv90modem", 0.01, library_policy="lapm")
+            log.write_bytes(b"MODEMLAB_EC_PROTOCOL lapm\n")
+            evidence = wait_answerer_data(server, "libv90modem", 1, library_policy="lapm")
+            self.assertEqual(evidence["marker"], "MODEMLAB_EC_PROTOCOL lapm")
+
     def test_answerer_data_rejects_startup_marker(self):
         with tempfile.TemporaryDirectory() as tmp:
             root = Path(tmp)
