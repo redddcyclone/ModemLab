@@ -10,6 +10,8 @@ on:
       - runners/bridges/dmodem_fax_document.cpp
       - .github/scripts/tiff-qualification.py
       - runners/common/protocol_runner.py
+      - runners/common/service_sip.py
+      - runners/clients/dmodem_caller.py
       - .github/scripts/service-qualification.py
       - .github/scripts/link-qualification.py
       - .github/scripts/bearer-qualification.py
@@ -22,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [fax, voice, services, t38-transport, tiff]
+        profile: [fax, voice, services, t38-transport, tiff, service-sip]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -54,6 +56,9 @@ jobs:
         run: |
           if [ "${{ matrix.profile }}" = tiff ]; then
             .venv/bin/python .github/scripts/tiff-qualification.py
+          elif [ "${{ matrix.profile }}" = service-sip ]; then
+            ./lab services selftest
+            ./lab services all
           else
             .venv/bin/python .github/scripts/service-qualification.py "${{ matrix.profile }}"
           fi

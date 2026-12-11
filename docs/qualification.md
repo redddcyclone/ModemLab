@@ -852,3 +852,28 @@ decoded samples and preview equality page by page, not equality with the
 original lossy source. Three new CI calls cover grey audio, two colour
 T.38 pages and colour V.34. Existing monochrome profiles unchanged.
 Pending CI; no D-Modem colour interoperability claim.
+
+## Stage 6B4g2: D-Modem supplementary services over direct SIP
+
+```sh
+./lab services sms
+./lab services sms-deliver
+./lab services sms-empty
+./lab services contactid
+./lab services contactid-retry
+./lab services all
+```
+
+These bounded local qualification calls use two unmodified D-Modem
+processes and native +MS=SMS or +MS=CONTACTID on their serial DTEs.
+The SMS cases exercise GSM 7-bit (including escapes), UCS2, raw TPDU,
+invalid input, a named service-centre delivery and empty SMS_REL.
+Contact ID uses synthetic reports, automatic checksum insertion,
+invalid input and a deliberately bad checksum followed by a valid
+report. Require exact native DTE messages and ACK/NAK/error order,
+CONNECT 1200 or 40 respectively, positive native pump markers and
+remote NO CARRIER after release/HUPCL. No external SIP targets or
+alarm/SMS services are contacted. Capture is optional as elsewhere;
+results and native logs are consolidated per invocation. These are
+qualification interfaces, not public SMS gateways or alarm receivers.
+Pending CI; V.18 and concurrent audio/data remain separate work.
