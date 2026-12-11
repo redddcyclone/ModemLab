@@ -206,3 +206,26 @@ disconnect and drain, then calls v90m_cleardown. The test requires the
 local native end event, the remote native cleardown reason, and the
 remote SIP BYE, with no caller SIP BYE shortcut. A bounded timeout
 retains failure evidence. Default SIP hangup is unchanged.
+
+## Stage 3A: native RAS and PPP qualification
+
+```sh
+./lab network login
+./lab network ras
+./lab network all
+./lab line ppp-sync --allow-fetch
+```
+
+The login crate adds 19 native tests and dialin_call adds three
+end-to-end simulated modem calls (text login and PPP/ping, direct
+CHAP, refusal of invalid credentials). The PPP suite must include
+the existing PAP, CHAP and authentication rejection cases. CI
+requalifies these together with PPP, HTTP proxy and simulated calls.
+Every test outcome and summary must agree; missing/ignored tests and
+build/process failures remain CI failures. A completed upstream test
+assertion failure remains a strict CLI failure and is reported
+separately by the campaign. The D-Modem link CI also runs its existing
+PPP synchronous framing test. Counts from previous versions are
+candidate expectations pending validation at the frozen pin.
+This is not a live SIP RAS service or OS PPP routing, and the
+BinModem PPP protocol list does not include RFC 1990 multilink PPP.

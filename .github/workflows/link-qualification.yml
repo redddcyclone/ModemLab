@@ -7,6 +7,7 @@ on:
       - lab
       - runners/common/compression.py
       - runners/common/line_runner.py
+      - runners/common/network_runner.py
       - runners/common/mnp10.py
       - runners/common/software_call.py
       - runners/clients/dmodem_caller.py

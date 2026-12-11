@@ -20,9 +20,11 @@ PROFILES = {
     "ppp": ("-p", "ppp", "--lib", "--tests"),
     "proxy": ("-p", "proxy", "--lib", "--tests"),
     "calls": ("-p", "modem", "--test", "ppp_call", "--test", "web_call"),
+    "login": ("-p", "login", "--lib", "--tests"),
+    "ras": ("-p", "modem", "--test", "dialin_call"),
 }
 
-EXPECTED_COUNTS = {"ppp": 140, "proxy": 29, "calls": 6}
+EXPECTED_COUNTS = {"ppp": 140, "proxy": 29, "calls": 6, "login": 19, "ras": 3}
 
 REQUIRED_CALLS = {
     "a_ping_crosses_a_call",
@@ -32,6 +34,21 @@ REQUIRED_CALLS = {
     "a_page_comes_back_over_a_call",
     "a_page_comes_back_over_a_v34_call",
 }
+
+
+REQUIRED_RAS = {
+    "a_caller_logs_in_at_the_prompt_types_ppp_and_pings",
+    "a_caller_that_goes_straight_to_ppp_is_asked_with_chap",
+    "a_caller_with_the_wrong_password_gets_no_link",
+}
+REQUIRED_AUTH = {
+    "the_right_account_gets_in_over_chap",
+    "an_account_without_a_password_is_let_in_over_pap",
+    "a_wrong_password_is_refused_and_the_link_ends_with_the_reason",
+    "a_caller_that_stays_silent_is_not_let_through",
+    "a_caller_with_no_account_is_told_no_rather_than_hanging",
+}
+REQUIRED = {"calls": REQUIRED_CALLS, "ras": REQUIRED_RAS, "ppp": REQUIRED_AUTH}
 
 
 def inspect(output, expected=None):
@@ -45,18 +62,29 @@ def inspect(output, expected=None):
     failed = sum(int(row[2]) for row in summaries)
     ignored = sum(int(row[3]) for row in summaries)
 
-    names = set(re.findall(
-        r"^test (\S+) \.\.\. ok\s*$",
-        output, re.MULTILINE,
-    ))
+    rows = re.findall(r"^test (\S+) \.\.\. (ok|FAILED|ignored)(?:,.*)?\s*$", output, re.M)
+    names = {name for name, state in rows if state == "ok"}
+    failed_names = {name for name, state in rows if state == "FAILED"}
+    ignored_names = {name for name, state in rows if state == "ignored"}
+    # Count per-test lines as well as summaries: a build failure, abort,
+    # skipped executable or duplicated result cannot masquerade as coverage.
+    complete = bool(summaries and len(rows) == passed + failed + ignored
+                    and len({name for name, state in rows}) == len(rows)
+                    and len(names) == passed and len(failed_names) == failed
+                    and len(ignored_names) == ignored
+                    and all((row[0] == "ok") == (int(row[2]) == 0) for row in summaries)
+                    and (expected is None or len(rows) == expected))
 
     return {
         "passed": passed,
         "failed": failed,
         "ignored": ignored,
         "passed_names": sorted(names),
+        "failed_names": sorted(failed_names),
+        "ignored_names": sorted(ignored_names),
+        "complete": complete,
         "success": bool(
-            summaries
+            complete
             and passed > 0
             and failed == 0
             and ignored == 0
@@ -82,6 +110,10 @@ def selftest():
         not inspect(good.replace("0 failed", "1 failed"))["success"],
         not inspect(good.replace("0 ignored", "1 ignored"))["success"],
         not inspect(good.replace("result: ok", "result: FAILED"))["success"],
+        inspect(good, 1)["complete"],
+        not inspect(good.replace("test sample ... ok\n", ""), 1)["complete"],
+        not inspect(good + "\n" + good, 2)["complete"],
+        inspect(good.replace("... ok", "... FAILED").replace("ok. 1 passed; 0 failed", "FAILED. 0 passed; 1 failed"), 1)["complete"],
     ]
 
     print(f"Passed: {sum(checks)}/{len(checks)}")
@@ -141,6 +173,7 @@ def main():
 
     report = {
         "kind": "native-network-qualification",
+        "profile": args.profile,
         "profiles": {},
         "success": False,
     }
@@ -200,12 +233,13 @@ def main():
                 entry["returncode"] = rc
                 entry["success"] = entry["success"] and rc == 0
 
+                required = REQUIRED.get(profile, set())
+                completed = set(entry["passed_names"]) | set(entry["failed_names"])
+                entry["missing_required_tests"] = sorted(required - completed)
+                entry["failed_required_tests"] = sorted(required - set(entry["passed_names"]))
                 if profile == "calls":
-                    missing = sorted(
-                        REQUIRED_CALLS - set(entry["passed_names"])
-                    )
-                    entry["missing_required_calls"] = missing
-                    entry["success"] = entry["success"] and not missing
+                    entry["missing_required_calls"] = entry["failed_required_tests"]
+                entry["success"] = entry["success"] and not entry["failed_required_tests"]
 
                 report["profiles"][profile] = entry
 

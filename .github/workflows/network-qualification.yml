@@ -1,0 +1,53 @@
+name: PPP and dial-in qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - BinModem
+      - lab
+      - runners/common/network_runner.py
+      - runners/common/qualification.py
+      - .github/scripts/network-qualification.py
+      - .github/workflows/network-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  network:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          rustup update stable
+          rustup default stable
+          ./lab deps install binmodem
+          ./lab deps check binmodem
+          cargo fetch --manifest-path BinModem/Cargo.toml --locked
+      - name: Build pinned BinModem
+        run: ./lab build binmodem
+      - name: Native PPP, proxy and dial-in
+        run: .venv/bin/python .github/scripts/network-qualification.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: ppp-dialin-qualification
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+          if-no-files-found: warn
+          retention-days: 14

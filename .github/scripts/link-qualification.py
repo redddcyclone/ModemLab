@@ -10,7 +10,8 @@ ROOT = Path(__file__).resolve().parents[2]
 read_report = import_module("qualification-evidence").read_report
 PIN = "eca65efb557680bd723bb46d3124465fc7dd9d9b"
 NATIVE = {"link": {"link_test": 63},
-          "recovery": {"core_test": 6, "v34_b1_test": 3}}
+          "recovery": {"core_test": 6, "v34_b1_test": 3},
+          "ppp-sync": {"clear_call_test": 1}}
 CALLS = [
     ("mnp7", "mnp", ["--compression", "mnp7"]),
     ("mnp5", "mnp", ["--compression", "mnp5"]),
