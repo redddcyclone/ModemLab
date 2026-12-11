@@ -56,13 +56,19 @@ def native_evidence(profile, connect, log, caller):
                 and marker in log)
 
 
+def service_readback(mode, lines):
+    # The frozen core returns the numeric pump ID, automode and rate limits.
+    pump = {"SMS": 12, "CONTACTID": 5}[mode]
+    return any(re.fullmatch(rf"{pump},0,\d+,\d+", line.strip()) for line in lines)
+
+
 def configure(peer, mode):
     from dmodem_caller import at
-    for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0", "ATS7=45", "AT+MS="+mode):
+    for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0", "ATS7=45", "ATS113=0", "AT+ES=1,0,1", "AT+MS="+mode+",0"):
         at(peer.port, text, peer.transcript)
     lines = []
     at(peer.port, "AT+MS?", peer.transcript, lines=lines)
-    require(any(re.match(r"^\+MS:\s*"+mode+r"(?:,|$)", line, re.I) for line in lines),
+    require(service_readback(mode, lines),
             "Service modulation readback mismatch")
 
 
@@ -107,7 +113,7 @@ def campaign(config, binary, directory, profile):
             path.mkdir()
             # Use the existing lifecycle, but configure the service directly:
             # ordinary modem initialization/EC would overwrite native service mode.
-            peer = DModemCaller(binary,path,port,45,mode="v21")
+            peer = DModemCaller(binary,path,port,45,mode="v21",listen=label=="answerer")
             peers[label] = peer
             peer.start()
             configure(peer,mode)
@@ -164,7 +170,10 @@ def campaign(config, binary, directory, profile):
 
 
 def selftest():
-    checks=[]
+    checks=[service_readback("SMS",["12,0,300,56000","OK"]),
+            service_readback("CONTACTID",["5,0,300,56000","OK"]),
+            not service_readback("SMS",["5,0,300,56000"]),
+            not service_readback("SMS",["12,1,300,56000"])]
     for profile,(left,right) in EXPECTED.items():
         if right is None:
             right=b'+CMT: "Centre",,"26/12/11,12:40:00+00"\r\nYour code is 1234\r\n\r\nNO CARRIER\r\n'

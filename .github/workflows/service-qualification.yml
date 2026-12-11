@@ -12,6 +12,7 @@ on:
       - runners/common/protocol_runner.py
       - runners/common/service_sip.py
       - runners/common/textphone.py
+      - runners/common/voice_data.py
       - runners/clients/dmodem_caller.py
       - .github/scripts/service-qualification.py
       - .github/scripts/link-qualification.py
@@ -25,7 +26,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [fax, voice, services, t38-transport, tiff, service-sip, textphone]
+        profile: [fax, voice, services, t38-transport, tiff, service-sip, textphone, voice-data]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -57,6 +58,9 @@ jobs:
         run: |
           if [ "${{ matrix.profile }}" = tiff ]; then
             .venv/bin/python .github/scripts/tiff-qualification.py
+          elif [ "${{ matrix.profile }}" = voice-data ]; then
+            ./lab voice-data selftest
+            ./lab voice-data all
           elif [ "${{ matrix.profile }}" = textphone ]; then
             ./lab textphone selftest
             ./lab textphone all

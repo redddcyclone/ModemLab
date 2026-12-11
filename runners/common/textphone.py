@@ -41,7 +41,7 @@ def configure(peer, mode, baudot):
         rows = []
         at(peer.port,text,peer.transcript,lines=rows)
         return rows
-    for text in ("AT","ATE0Q0V1","ATX3","ATS0=0","ATS7=60"):
+    for text in ("AT","ATE0Q0V1","ATX3","ATS0=0","ATS7=60","ATS113=0","AT+ES=1,0,1"):
         command(text)
     if baudot:
         command("AT+MBAUDOT="+baudot)
@@ -129,7 +129,7 @@ def campaign(config,binary,directory,profile):
         for label,port,mode,setting in (("answerer",p2,b,bb),("caller",p1,a,ba)):
             path=directory/label
             path.mkdir()
-            peer=DModemCaller(binary,path,port,60,mode="v21")
+            peer=DModemCaller(binary,path,port,60,mode="v21",listen=label=="answerer")
             peers[label]=peer
             peer.start()
             configure(peer,mode,setting)

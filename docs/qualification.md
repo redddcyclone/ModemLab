@@ -903,3 +903,27 @@ guard. Require remote NO CARRIER after HUPCL. New CI job and parser/
 negative evidence selftests. No claim of an interactive accessibility
 service, additional upstream-unimplemented V.18 options or physical
 textphone interoperability. Pending live qualification.
+
+## Stage 6B4g4: simultaneous voice and data over native SIP
+
+```sh
+./lab voice-data v61
+./lab voice-data v70
+./lab voice-data all
+```
+
+Two D-Modem processes use the pinned --dsvd-audio interface and V.8 bis
+ASVD/DSVD negotiation. Each voice subprocess supplies an independent
+440/700 Hz S16_LE 8 kHz tone and records the received PCM with monotonic
+sample timestamps. During bidirectional paced DTE payload transfer,
+require opposite-tone energy in both receivers, exact bytes and native
+channel open/close, V.61 4800 or V.70 V.76 audio/data evidence. No audio
+loopback, injected receive samples or external calls. This is a bounded
+qualification of concurrent channels, not a microphone/speaker UI.
+
+CI triage: textphone run 48821632539 failed with SIP 480 before answer;
+the reused originator did not pass -L. Artifact 16542418636 also showed
+MNP10 start at V.22. Service artifact 16543011724 showed numeric +MS
+readback (12 SMS, 5 Contact ID), not a name. Enable listening only for
+answerers, disable MNP10 and EC on text/service pumps, and verify actual
+numeric selection. Original failures remain recorded; reruns pending.

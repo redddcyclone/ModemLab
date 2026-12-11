@@ -187,7 +187,7 @@ class DModemCaller:
 
     def __init__(
         self, binary, directory, sip_port, handshake,
-        mode="v34",
+        mode="v34", *, listen=False, voice_command=None,
     ):
         self.binary = Path(binary)
         self.directory = Path(directory)
@@ -200,6 +200,8 @@ class DModemCaller:
             )
 
         self.mode = mode
+        self.listen = listen
+        self.voice_command = voice_command
 
         self.privileged = os.geteuid() == 0
 
@@ -272,6 +274,10 @@ class DModemCaller:
                 "--nortpriority",
             ])
 
+        if self.listen:
+            command.append("-L")
+        if self.voice_command:
+            command.extend(["--dsvd-audio", self.voice_command])
         command.append(name)
 
         print(
