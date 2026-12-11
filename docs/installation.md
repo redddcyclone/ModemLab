@@ -16,11 +16,11 @@ Docker and Windows are optional.
 
 ## Initial setup
 
-Use a published tag for reproducible stable installation, or the v2
-candidate branch only when testing unreleased integration. GitHub's
+Use a published tag for reproducible stable installation. The main branch
+may contain maintenance changes after the tag. GitHub's
 source ZIP does not populate Git submodules; clone with Git instead.
 
-    git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
+    git clone --recurse-submodules --branch v2.0.0 https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
 
@@ -100,8 +100,9 @@ explicitly, then run `git submodule update --init --recursive`, `./lab setup`,
 configuration before switching; do not use `git submodule update --remote`.
 See [release status](release-status.md) for the four frozen v2 pins.
 Native frontend builds are separate: `./lab native-frontends list` shows
-available programs, and `./lab native-frontends build PROGRAM` prepares
-the selected program without replacing the production modem executable.
+available programs. For the seven Cargo programs, `./lab native-frontends build PROGRAM`
+prepares an isolated executable. For dmodemd and sip_v90_modem use
+`./lab build dmodem` or `./lab build v90modem` respectively.
 
 ## Native serial access
 

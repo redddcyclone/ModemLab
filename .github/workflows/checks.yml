@@ -50,6 +50,7 @@ jobs:
             ./lab "$campaign" selftest || exit 1
           done
           python tests/parity_inventory_selftest.py
+          python .github/scripts/repository-audit.py
           python .github/scripts/modulation-qualification.py --selftest
           python .github/scripts/release-matrix.py --selftest
   windows:

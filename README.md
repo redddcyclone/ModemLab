@@ -81,7 +81,7 @@ and [Releases](https://github.com/redddcyclone/ModemLab/releases).
 
 Linux or WSL and Python 3.9 or newer are required.
 
-    git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
+    git clone --recurse-submodules --branch v2.0.0 https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
     ./lab deps check all

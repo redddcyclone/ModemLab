@@ -4,9 +4,9 @@ The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/4887234
 
 For the final v2.0.0 evidence snapshot, exact pins and outstanding
 scope see [release status](release-status.md). This manual retains detailed
-campaign commands and revision-specific historical observations. A
-historical 'pending CI' note is not the current result if the status page
-lists a later completed run. Native tests and live SIP fixtures do not
+campaign commands and revision-specific historical observations. The commands and scope below are retained from development. Current
+workflow outcomes are in the release status; historical observations
+are not assertions of current failure or success. Native tests and live SIP fixtures do not
 constitute general physical interoperability certification.
 
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
@@ -114,7 +114,7 @@ without rebuilding production executables. Read [security](security.md)
 before sharing artifacts, especially SRTP captures. Detailed original
 results and retests remain in the [campaign record](history/v1.1.0-campaign.md).
 
-## Candidate digital bearer and media controls
+## Digital bearer and media controls
 
 ```sh
 ./lab run dmodem dmodem --mode v110-9600 --error-control raw --isdn-auto-rate
@@ -147,7 +147,7 @@ loss/jitter measurement. Unspecified options retain the previous
 mu-law/20 ms account defaults. No A-law support is inferred for the
 libv90modem SIP adapter or v90modem.
 
-## Candidate link and recovery qualification
+## Link and recovery qualification
 
 ```sh
 ./lab run dmodem dmodem --mode v34 --error-control mnp --compression mnp7
@@ -155,7 +155,7 @@ libv90modem SIP adapter or v90modem.
 ./lab line recovery --allow-fetch
 ```
 
-At the frozen candidate pin, D-Modem's %C1 offers MNP5 and MNP7 and
+At the frozen upstream pin, D-Modem's %C1 offers MNP5 and MNP7 and
 prefers MNP7 when both peers support it. Both profiles request this
 native setting, but require their own exact CONNECT compression token.
 MNP5-only selection is not exposed by this upstream control; a
@@ -235,7 +235,7 @@ build/process failures remain CI failures. A completed upstream test
 assertion failure remains a strict CLI failure and is reported
 separately by the campaign. The D-Modem link CI also runs its existing
 PPP synchronous framing test. Counts from previous versions are
-candidate expectations pending validation at the frozen pin.
+historical expectations; see the final campaign evidence for the frozen pin.
 This is not a live SIP RAS service or OS PPP routing, and the
 BinModem PPP protocol list does not include RFC 1990 multilink PPP.
 
@@ -308,7 +308,7 @@ The T.38 reference peer tests incoming/outgoing TCP and RTP with
 DTE HDLC frames in both directions, plus refusal of TCP for version
 zero. The parser requires all five cases, not merely PASS, and PCAP
 includes TCP. This is transport qualification, not a live end-to-end
-SIP document transfer. All inventories are pending CI validation.
+SIP document transfer. See final campaign evidence for the validated inventory.
 
 ## Stage 4B: BinModem fax qualification
 
@@ -590,7 +590,7 @@ report complementary initial HST rates, native evidence and exact
 roundtrip payload; fallback to V.22bis is not accepted. Adds one
 live self-pair route, leaving legacy HST and other peer routes
 unchanged. Native simulator API qualification already passed;
-live SIP qualification pending.
+see final campaign evidence for live SIP scope.
 
 ### Stage 5D2: V.23 switched carrier
 
@@ -610,7 +610,7 @@ counts. A normal binary roundtrip hash and bilateral turn proof are
 required. This is not an arbitrary interactive half-duplex terminal
 or an automatic multi-burst protocol. A standalone answerer needs
 testing.v23_half_bytes configured to the expected burst size.
-Existing asymmetric V.23 profiles are unchanged. Pending live CI.
+Existing asymmetric V.23 profiles are unchanged. See final campaign evidence.
 
 ## Stage 6A: positive evidence audit
 
@@ -642,7 +642,7 @@ requests V.34 plus the proprietary mode, and rejects an unexpected
 caller carrier before accepting DTE bytes. CI independently records
 both native CONNECT names and verifies payload and teardown. Existing
 answerer routes are unchanged. These are not general analogue clients;
-no physical or mixed-backend qualification is claimed. Pending CI.
+no physical or mixed-backend qualification is claimed. See final campaign evidence.
 
 ## Stage 6B2: V.91 and native digital bearers
 
@@ -664,7 +664,7 @@ uses its automatic V.14 framing; V.120 has UI and acknowledged
 profiles. Require both negotiated codec logs, exact CONNECT rates,
 native data/framing status and zero V.120 UI fallbacks with positive
 acknowledged-link or release evidence. The live campaign samples nine
-bearer profiles; other rates are accepted, not yet live qualified.
+bearer profiles; the final census exercises the accepted rates.
 Restricted 56k, transparent/PPP clear channel, V.120 verification and
 Annex C compression are not claimed in this package. No upstream edits.
 
@@ -737,7 +737,7 @@ negotiation; incompressible payload is not expected to shrink.
 Generic roundtrip cannot qualify transparent or PPP clear channel:
 transparent forwards idle octets, PPP needs actual RFC 1662 frames.
 These and V.120 XID verification remain covered by native clear_channel_test,
-not claimed as live ModemLab data profiles. Pending CI.
+not claimed as live ModemLab data profiles. See final campaign evidence.
 
 ## Stage 6B4c: BinModem V.23 mode 1 and reverse direction
 
@@ -751,8 +751,8 @@ The native +MS receive limits select the forward direction independently
 at each endpoint. Require bilateral CONNECT rx/tx banners with 600/75,
 75/1200 or 75/600 on the caller, and reciprocal answerer rates. Reverse
 600 follows the same pinned V.23 plan's forward-rate selection; it is
-a candidate pending live tests, not a previously observed native pair.
-No mixed backend routes are added. Pending CI.
+a candidate introduced for live testing; see final census.
+No mixed backend routes are added. See final campaign evidence.
 
 ## Stage 6B4d: libv90modem G.711 A-law
 
@@ -771,7 +771,7 @@ clients receive original codewords. Explicit law requires positive
 bilateral native configuration and received/sent RTP; x2/K56 also
 require native final negotiation fields and matching carrier. CI adds
 10 self-pair cases (five modes, two laws). Fixed 20 ms; default PCMU,
-no new mixed-backend routes and no analogue x2/K56 claims. Pending CI.
+no new mixed-backend routes and no analogue x2/K56 claims. See final campaign evidence.
 
 ## Stage 6B4e: proprietary PCM negotiation profiles
 
@@ -791,7 +791,7 @@ requires the answerer's actual version advertisement and agreed v2;
 The 60k tables are private to this library, mu-law only. All four
 profiles are restricted to direct localhost self-pairs; do not use them
 with physical or other backend clients. No version-1 interoperability
-claim. These four calls are candidates pending live CI.
+claim. These four calls are candidates see final campaign evidence.
 
 ### Native v90modem CI evidence correction
 
@@ -830,7 +830,7 @@ native framing, and disconnect naturally after ATH. Transparent is
 bundle contains results, native logs, serial transcripts, frame bytes
 and optional packet capture. This tests transport, not PPP LCP/IP
 negotiation, pppd routing, or multilink. Manual and CI runs are strict;
-no failure is attributed to the upstream automatically. Pending CI.
+no failure is attributed to the upstream automatically. See final campaign evidence.
 
 ### BinModem native inventory correction
 
@@ -860,7 +860,7 @@ receiver JPEG, CIELAB samples and an sRGB PPM preview. Require exact JPEG,
 decoded samples and preview equality page by page, not equality with the
 original lossy source. Three new CI calls cover grey audio, two colour
 T.38 pages and colour V.34. Existing monochrome profiles unchanged.
-Pending CI; no D-Modem colour interoperability claim.
+No D-Modem colour interoperability claim.
 
 ## Stage 6B4g2: D-Modem supplementary services over direct SIP
 
@@ -885,7 +885,7 @@ remote NO CARRIER after release/HUPCL. No external SIP targets or
 alarm/SMS services are contacted. Capture is optional as elsewhere;
 results and native logs are consolidated per invocation. These are
 qualification interfaces, not public SMS gateways or alarm receivers.
-Pending CI; V.18 and concurrent audio/data remain separate work.
+V.18 and concurrent audio/data have separate dedicated campaigns.
 
 ## Stage 6B4g3: native V.18 text telephones over SIP
 
@@ -911,7 +911,7 @@ DTE bytes without flushing. Half-duplex turns are separated by a quiet
 guard. Require remote NO CARRIER after HUPCL. New CI job and parser/
 negative evidence selftests. No claim of an interactive accessibility
 service, additional upstream-unimplemented V.18 options or physical
-textphone interoperability. Pending live qualification.
+textphone interoperability. See final campaign evidence.
 
 ## Stage 6B4g4: simultaneous voice and data over native SIP
 
@@ -935,7 +935,7 @@ the reused originator did not pass -L. Artifact 16542418636 also showed
 MNP10 start at V.22. Service artifact 16543011724 showed numeric +MS
 readback (12 SMS, 5 Contact ID), not a name. Enable listening only for
 answerers, disable MNP10 and EC on text/service pumps, and verify actual
-numeric selection. Original failures remain recorded; reruns pending.
+numeric selection. Original failures remain recorded; see final campaign evidence for subsequent runs.
 
 ## Stage 6B4g5a: vendor native controls and numeric SIP dial targets
 
@@ -957,7 +957,7 @@ selection. The frozen Modem::read_dial_mods scans the whole URI for
 J/K/O; O in anonymous sets reliable MNP and overrides +ES. For direct
 D-Modem self-pairs use numeric sip:99@127.0.0.1, also in SMS, textphone
 and voice/data. Verify RAW readback for the two carrierless services.
-Mixed-backend routing remains unchanged pending a separate URI audit.
+Mixed-backend routing remains unchanged in that historical change.
 Rerun baseline, link and service campaigns because this changes actual
 link selection, not merely a label. Prior voice/data run passed both
 profiles but was affected by the accidental dial modifier; retain
@@ -982,7 +982,7 @@ D-Modem's dial modifiers also affect the other backend names, all of
 which contain O. Use numeric sip:99 for every D-Modem direct originator,
 matching the already-used v90modem destination convention. Keep other
 originators' URIs and all physical/user dial strings unchanged. Rerun
-mixed baseline to verify the change. Pending CI; no upstream edits.
+mixed baseline to verify the change. See final campaign evidence; no upstream edits.
 
 ## Stage 6B4g5c: native x2 upgrade host qualification
 
@@ -1017,7 +1017,7 @@ wrong library carrier before releasing data. Five V.32-family self-pair
 profiles expose the native symmetric ceiling at 4800, 7200, 9600,
 12000 and 14400; both initial connection banners must match the requested
 rate. These are rate profiles, not a forced V.32 handshake. All 17 routes
-have live CI cases with exact payload and normal termination; pending CI.
+have live CI cases with exact payload and normal termination; see final campaign evidence.
 
 ## Stage 6B5b: digital-bearer XID and PPP protocol transcript
 
@@ -1039,7 +1039,7 @@ frames in protocol order, including LCP, IPCP, IPv4 ICMP echo/reply and
 termination. Every frame must arrive byte-exact with valid async FCS
 and native frame counts. This is a scripted DTE transcript, not an
 independent PPP stack, pppd network session or IP routing test.
-Pending live CI; no upstream edits.
+See final campaign evidence; no upstream edits.
 
 ## Stage 6B5c: native BBS and ZMODEM over mixed SIP
 
@@ -1059,7 +1059,7 @@ and SHA-256, and the native sender must report Done. User file (1..65536
 bytes) is copied into the private campaign directory as MODEMLAB.BIN;
 its contents and the received copy remain in the resulting bundle.
 Use non-sensitive inputs. Demo login does not authenticate users. No
-public BBS deployment or new protocol implementation. Pending CI.
+public BBS deployment or new protocol implementation. See final campaign evidence.
 
 ## Stage 6B5d: explicit BinModem link controls
 

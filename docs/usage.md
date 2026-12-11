@@ -2,7 +2,7 @@
 
 [Home](../README.md) | [Quick start](quickstart.md) | [Capabilities](capabilities.md)
 
-Operational manual for ModemLab 2.0 (candidate). See [compatibility](compatibility.md)
+Operational manual for ModemLab 2.0.0. See [compatibility](compatibility.md)
 for recorded results, [qualification](qualification.md) for native tests,
 and the [historical record](history/v1.1.0-campaign.md) for experiment details.
 
