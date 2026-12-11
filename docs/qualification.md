@@ -832,3 +832,23 @@ CP437 cases. The frozen sources contain 60 lib.rs, 5 format.rs and
 6 cp437.rs tests. Correct the expected count to 71, for 355 inventoried
 cases, 350 active and five explicitly ignored. No test is waived.
 The original run remains failed due to our inventory mismatch.
+
+## Stage 6B4g1: BinModem tone fax document adapter
+
+```sh
+./lab fax document page.pgm --tone grey --profile audio
+./lab fax document page1.ppm page2.ppm --tone colour --profile t38
+./lab fax document page.ppm --tone colour --profile v34
+```
+
+Accept canonical 8-bit P5 (grey) or P6 (colour), 1728 pixels across,
+1–2287 lines, up to ten pages of the same tone. The pinned native
+Picture/JPEG API performs CIELAB conversion and encoding at 200 ppi.
+No silent resampling or monochrome fallback qualifies as tone fax.
+Both endpoints must positively report JPEG and the requested component
+count. Archive the caller's encoded JPEG and its native decoded reference,
+receiver JPEG, CIELAB samples and an sRGB PPM preview. Require exact JPEG,
+decoded samples and preview equality page by page, not equality with the
+original lossy source. Three new CI calls cover grey audio, two colour
+T.38 pages and colour V.34. Existing monochrome profiles unchanged.
+Pending CI; no D-Modem colour interoperability claim.
