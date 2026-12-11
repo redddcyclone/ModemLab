@@ -1,0 +1,70 @@
+name: D-Modem baseline comparison
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - .github/workflows/dmodem-baseline.yml
+      - .github/scripts/dmodem-baseline.sh
+      - .github/scripts/dmodem-baseline-report.py
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  compare:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+      MODEMLAB_LIVE_LOG: '0'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          path: candidate
+          persist-credentials: false
+      - uses: actions/checkout@v4
+        with:
+          ref: bfe1b09d596d1fd8c40d3c7c44234b150f928712
+          path: reference
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare identical host for both revisions
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          for variant in reference candidate; do
+            (
+              cd "$variant"
+              git submodule update --init --recursive -- D-Modem
+              python -m venv .venv
+              .venv/bin/python -m pip install -r requirements.txt
+              ./lab deps install dmodem
+            )
+          done
+          uname -a
+          cmake --version
+          cc --version
+          clang --version
+      - name: Compare old and new D-Modem on the same host
+        run: bash candidate/.github/scripts/dmodem-baseline.sh
+      - name: Summarize native evidence from both revisions
+        if: always()
+        run: python candidate/.github/scripts/dmodem-baseline-report.py
+      - name: Preserve both sets of evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: dmodem-baseline-comparison
+          path: |
+            reference/artifacts/
+            reference/logs/build/
+            reference/build/receipts/
+            candidate/artifacts/
+            candidate/logs/build/
+            candidate/build/receipts/
+          if-no-files-found: warn
+          retention-days: 14
