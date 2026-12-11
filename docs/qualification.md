@@ -461,3 +461,27 @@ explicit profile; refusal or negotiation timeout fails. Not V.34
 relay; BinModem does not implement that feature. This is mixed fax
 engines, not mixed SIP stacks. Independent TIFF endpoints retain
 their existing PCMU-only interface.
+
+## Stage 5A: native D-Modem external interfaces
+
+```sh
+./lab interface capi --allow-fetch
+./lab interface q931 --allow-fetch
+./lab interface misdn --allow-fetch
+./lab interface embed --allow-fetch
+./lab interface all --allow-fetch
+```
+
+CAPI 2.0 (13 native cases, including RCAPI TCP and PTY/DTR,
+X.75, V.110, V.120, clear channel and modem calls); Q.931 call
+control (14 native cases); fake mISDN cards with four call outcomes
+(clear channel 64000 and V.22bis 2400 with bilateral data, BUSY,
+NO ANSWER); public embedded library with AT/ATI3, SIP connection,
+payload and rejection of a disallowed source address.
+Build into a temporary directory, retain native GTest XML and
+inventories, native reference logs, fake-card log and SIP PCAP.
+Verify frozen revision and production daemon unchanged.
+The native embedded test transfers data B to A, not a bilateral
+binary payload. The fake card test uses upstream LD_PRELOAD and is
+not a physical ISDN qualification. These are qualification commands,
+not a new CAPI server provisioning or hardware management CLI.

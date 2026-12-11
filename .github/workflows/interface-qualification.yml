@@ -1,0 +1,56 @@
+name: Native external interfaces
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - lab
+      - runners/common/interface_runner.py
+      - runners/common/line_runner.py
+      - runners/common/qualification.py
+      - runners/common/packet_capture.py
+      - .github/scripts/interface-qualification.py
+      - .github/workflows/interface-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interfaces:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin libgtest-dev
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install dmodem
+          ./lab deps check dmodem
+      - name: Build pinned D-Modem
+        run: ./lab build dmodem
+      - name: Native CAPI Q931 mISDN and embed
+        run: .venv/bin/python .github/scripts/interface-qualification.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-external-interfaces
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+          if-no-files-found: warn
+          retention-days: 14

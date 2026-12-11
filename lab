@@ -85,6 +85,7 @@ Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|t38-transport|all|selftest}
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
+  ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab fax {native|sip|all|selftest}
   ./lab fax document PAGE.pbm [PAGE.pbm ...] [--profile t38|fallback|audio|v34]
   ./lab fax tiff FILE.tif [--profile ulaw|alaw|udptl|fec|rtp|tcp|v34|all] [--allow-fetch]
@@ -357,6 +358,14 @@ main() {
 
             "$PYTHON" \
                 "$ROOT/runners/common/protocol_runner.py" "$@"
+            ;;
+
+        interface)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" "$ROOT/runners/common/interface_runner.py" "$@"
             ;;
 
         line)
