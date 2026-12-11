@@ -3,7 +3,6 @@
 import argparse
 import errno
 import json
-import sip_audio
 import os
 import socket
 import subprocess
@@ -17,6 +16,7 @@ sys.path.insert(
     str(Path(__file__).resolve().parents[1] / "common"),
 )
 
+import sip_audio
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture

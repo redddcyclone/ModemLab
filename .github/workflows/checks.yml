@@ -26,6 +26,8 @@ jobs:
           source .venv/bin/activate
           for script in lab runners/build runners/common/archive-bundle; do bash -n "$script" || exit 1; done
           python -m compileall -q runners tests windows
+          python runners/servers/binmodem.py --help > /dev/null
+          python runners/servers/dmodem.py --help > /dev/null
           for path in D-Modem BinModem libv90modem v90modem; do
             test "$(git ls-tree HEAD -- "$path" | cut -d' ' -f1)" = 160000 || exit 1
           done
