@@ -90,10 +90,11 @@ commands below for bounded live sessions, not host network routing.
 | Link | Explicit compression choices |
 | --- | --- |
 | LAPM | none, v42bis, v44, zstd, adc |
-| MNP | none, mnp5, v42bis |
+| MNP | none, mnp5, mnp7, v42bis |
 
 Compression defaults to auto; explicit MNP requires compatible explicit
-compression. MNP10 native requires MNP and none, upgrade requires auto
+compression. MNP7 shares the native %C1 offer with MNP5; the negotiated
+algorithm must be verified. MNP10 native requires MNP and none, upgrade requires auto
 link and compression. MNP10 defaults to off. Pseudo-random benchmark
 data does not establish compression ratios for compressible files.
 
@@ -162,6 +163,7 @@ Jitter configuration is not a measurement of end-to-end latency.
 | --bin-mnp-class | Native BinModem MNP class ceiling (2, 3, 4) |
 | --library-option | Repeatable role/mode-scoped native library option |
 | --library-recovery, --library-cleardown | Scoped library recovery/termination fixtures |
+| --isdn-auto-rate | D-Modem self-pair automatic V.110 receive rate (1200, 2400, 4800, 9600, 19200, 38400) |
 
 Size suffixes are binary. 64K means 65,536 bytes.
 4M means 4,194,304 bytes.

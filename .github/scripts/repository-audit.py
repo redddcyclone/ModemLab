@@ -42,6 +42,18 @@ def main():
         for cmd in re.findall(r"\./lab ([a-z][a-z-]*)", s):
             if cmd not in commands:
                 errors.append(f"{p.relative_to(ROOT)}: undocumented dispatcher command {cmd}")
+    run_help = subprocess.check_output([sys.executable,
+        str(ROOT / "runners/common/orchestrator.py"), "--help"], cwd=ROOT, text=True)
+    run_flags = set(re.findall(r"--[a-z][a-z-]*", run_help))
+    for p, s in docs.items():
+        if "history" in p.parts:
+            continue
+        for line in s.splitlines():
+            if "./lab run " not in line:
+                continue
+            for flag in re.findall(r"--[a-z][a-z-]*", line.split("./lab run ", 1)[1]):
+                if flag not in run_flags:
+                    errors.append(f"{p.relative_to(ROOT)}: unknown run flag {flag}")
     source = {p: s for p, s in texts.items() if p.suffix != ".md"}
     tokens = Counter(word for s in source.values() for word in re.findall(r"\b\w+\b", s))
     print(f"Audited {len(docs)} Markdown files and {len(source)} tracked source/config files")
@@ -55,8 +67,17 @@ def main():
                 print(f"REVIEW single-reference function {p.relative_to(ROOT)}:{node.lineno} {node.name}")
         if "runners" in p.parts and tokens[p.stem] == 0:
             print(f"REVIEW module without textual name reference {p.relative_to(ROOT)}")
+    # Report exact configuration key references, excluding the example itself.
+    # Some names are shared by unrelated report fields; inspect before removal.
+    for key in ("verify_data", "phone_line", "log_dir", "archive_format",
+                "pcap_smoke", "ppp", "rtp", "audio", "serial", "compress"):
+        matches = [str(p.relative_to(ROOT)) for p, s in source.items()
+                   if p.suffix in (".py", ".rs", ".c", ".cpp", ".sh")
+                   and p != Path(__file__).resolve()
+                   and re.search(r"['\"]" + key + r"['\"]", s)]
+        print(f"CONFIG REVIEW {key}: {', '.join(matches) or 'no literal reference'}")
     for p, s in source.items():
-        if p.suffix in (".py", ".rs", ".c", ".cpp"):
+        if p.suffix in (".py", ".rs", ".c", ".cpp") and p != Path(__file__).resolve():
             for n, line in enumerate(s.splitlines(), 1):
                 if re.search(r"\b(experimental|obsolete|deprecated|unused|TODO|FIXME)\b", line, re.I):
                     print(f"REVIEW marker {p.relative_to(ROOT)}:{n}: {line.strip()}")

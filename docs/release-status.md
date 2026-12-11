@@ -110,6 +110,9 @@ to an upstream without independent evidence.
 
 ## Deferred operational scope
 
+See the [current upstream gap audit](upstream-parity.md) for concrete
+native features and API controls, separated from failed qualification.
+
 The following are explicitly not claimed as complete: general library
 RAW/V.8 controls, all V.80 transparent/flow variants, arbitrary fax DTE
 and leased-line operational controls, vendor management/callback

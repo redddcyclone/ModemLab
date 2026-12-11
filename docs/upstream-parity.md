@@ -33,6 +33,7 @@ limitations and ZyX real-hardware uncertainty are not ModemLab inventions.
 | Existing upstream feature | Current ModemLab boundary |
 | --- | --- |
 | [V.34 controls and auxiliary bytes](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/status.md) | Native trellis/nonlinear/shaping/precoding knobs, S75/S76 link reports and arbitrary auxiliary data are not dedicated lab controls. Annex A modem control is absent upstream and excluded. |
+| [V.92 MOH and additional native modes](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/status.md) | Native MOH/QC test coverage exists, but `--v92-training` is D-Modem-only. BinModem's native 600-bit/s switched V.23 and V.91 transparent 64k are not separate direct profiles; the existing `v23s` and `v91` profiles are retained. |
 | [PPP dial-in, HTTP/HTTPS proxy and direct routing](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/network.md) | Native tests, bounded PAP/CHAP/terminal/HTTP SIP sessions; general user-selected dial-in/ISP proxy and HTTPS CONNECT/direct-route operation are not managed lab sessions. The original GUI/native executable is accessible. |
 | [Sound card, terminal, Telnet and file transfer](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/usage.md) | Original frontend invocation, native tests and bounded BBS/ZMODEM downloads exist. No dedicated sound-card/virtual-cable lab transport or general interactive bidirectional transfer/terminal orchestration. |
 | [Fax](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/fax.md) | Native colour/grey/monochrome document fixtures and standalone/mixed endpoints; not all upstream fax transport/format/settings are exposed by each endpoint. Mixed TIFF remains monochrome. |
@@ -48,6 +49,7 @@ The public [header](https://github.com/v9x-labs/libv90modem/blob/1078843fb7cf902
 | Existing upstream feature | Current ModemLab boundary |
 | --- | --- |
 | General explicit RAW/V.14 | Bridge has native async handling for selected paths; `error_control.py` rejects general explicit RAW for this backend. |
+| Explicit native MNP and compression configuration | Native V.42 endpoint supports optional MNP and configurable link/compression fields. ModemLab's general explicit MNP policy rejects the library; HST uses native policy. Explicit LAPM compression is limited to V.34/V.90/V.92. |
 | V.8 bypass and HST controls | `V90M_OPT_NO_V8`, `HST_FWD_FULL`, `HST_FULL_LEVEL`, `HST_ADAPT` are not configured by the bridge. The old ECHO_SEARCH enable bit is now a no-op upstream; not a missing capability. |
 | Host line notifications and link reporting | `v90m_line_gap`, `v90m_line_slip`, `v90m_line_hint`, `v90m_link_report` are not called by the bridge; native API fixtures are separate. |
 | Link break/abort | `v90m_ec_send_break`, `v90m_ec_get_break`, `v90m_ec_abort` not integrated as host controls. |
@@ -65,6 +67,8 @@ findings, not missing DSP implementations.
 | --- | --- |
 | [Multi-line server](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/multi_line.md) | `--lines N`, worker recycling and isolation are native functionality; no dedicated ModemLab multi-line server orchestration. Native executable invocation is available. |
 | [Fax AT interface](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/fax_class_at.md) | Native fax test access; ModemLab's operational fax endpoints are D-Modem/BinModem, not v90modem class 1/2.0/2.1 DTE sessions. Do not claim upstream legacy class 2 or T.38. |
+| [Explicit AT link and V.92 controls](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/at_commands.md) | Native MNP2–4/MNP5, explicit compression, QC and MOH are implemented upstream. The direct-call planner does not expose explicit v90modem link/compression profiles or V.92 training/MOH controls; native AT access and tests remain available. |
+| [V.91 transparent mode and loop 3](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/v91_conformance_audit.md) | Native transparent 64k, escape/retrain and V.54 loop control are not distinct operational V.91 profiles. |
 | [Stored profiles and split DTE](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/usage.md) | Split PTYs are integrated for calls; persistent native AT profiles and arbitrary external DTE session management are not dedicated controls. |
 | [GUI and browser monitor](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/gui_mode.md) | Original executable invocation is available; no managed GUI/browser session. Not a missing modulation. |
 | [Native diagnostics and tools](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/README.md) | Native test lists are exposed; not every operational AT/line/recovery or offline tool is mapped to a lab command. |
@@ -81,7 +85,10 @@ passes without bilateral carrier proof, 41 negative outcomes, zero
 integration/evidence failures. The 41 and 225 are not additional features.
 Native test lists, physical devices, external HSF/Courier peers, missing
 recordings and independent pppd interoperability are separate evidence
-or environment constraints. A protocol already implemented but not
+or environment constraints. The upstream's
+[MLPPP hardware campaign](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/eicon_mlppp_20261107.md)
+uses external pppd; it is not proof of an embedded v90modem MLPPP stack.
+Do not count a new PPP implementation as parity. A protocol already implemented but not
 qualified is not an absent protocol.
 
 This is a source-backed inventory of operational feature families and

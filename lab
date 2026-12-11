@@ -87,6 +87,7 @@ Usage:
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|fax-at|services|vendor|ppp-sync|v80-native|all|selftest} [--allow-fetch]
   ./lab line {leased-2wire|leased-4wire|leased-recovery|leased-loops|leased-v13|leased-v91} [--allow-fetch]
   ./lab native-frontends {list|selftest|build|check|run} [PROGRAM] [-- NATIVE_ARGS]
+  ./lab native-frontends build PROGRAM [--offline]   # Cargo programs only
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
@@ -104,7 +105,7 @@ Usage:
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
   ./lab fax {native|sip|all|selftest}
-  ./lab fax document PAGE.pbm [PAGE.pbm ...] [--profile t38|fallback|audio|v34]
+  ./lab fax document PAGE [PAGE ...] [--profile t38|fallback|audio|v34] [--tone grey|colour]
   ./lab fax tiff FILE.tif [--profile ulaw|alaw|udptl|fec|rtp|tcp|v34|all] [--allow-fetch]
   ./lab fax send PAGE.pbm [...] --local-port PORT --peer-port PORT
   ./lab fax receive --local-port PORT --peer-port PORT
