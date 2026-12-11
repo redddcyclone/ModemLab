@@ -47,7 +47,9 @@ jobs:
           .venv/bin/python -m pip install -r requirements.txt
           rustup update stable
           rustup default stable
-          sudo apt-get update
+          # Only the signed Ubuntu package sources are needed by this job.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
           sudo apt-get install -y tcpdump libcap2-bin
           sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
           ./lab deps install binmodem

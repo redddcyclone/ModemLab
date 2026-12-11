@@ -32,7 +32,9 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt -r v90modem/requirements-tools.txt
-          sudo apt-get update
+          # Only the signed Ubuntu package sources are needed by this job.
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
           ./lab deps install v90modem
           ./lab deps check v90modem
       - name: Native list and evidence selftest
