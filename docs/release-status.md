@@ -2,8 +2,8 @@
 
 [Home](../README.md) | [Usage](usage.md) | [Capabilities](capabilities.md) | [Qualification](qualification.md) | [Parity ledger](upstream-parity.md) | [Changelog](../CHANGELOG.md)
 
-This is a release-candidate evidence snapshot taken on 2026-12-11 before
-the documentation/evidence consolidation commit. It is not a claim of
+This is a release-candidate evidence snapshot taken on 2026-12-11 after
+the documentation/evidence consolidation commit b167088. It is not a claim of
 a tagged stable release or complete upstream operational parity.
 The scope is fixed at four pinned engines and 327 planner-accepted direct
 routes across 16 ordered pairs. Native campaigns are additional and are
@@ -29,34 +29,34 @@ accepted routes; earlier results are not automatically requalified.
 
 | Campaign | Run | Revision | Observed status |
 | --- | --- | --- | --- |
-| Infrastructure checks | [48863688134](https://github.com/redddcyclone/ModemLab/actions/runs/48863688134) | `f1e1f5f` | Queued |
-| Upstream baseline | [48863688228](https://github.com/redddcyclone/ModemLab/actions/runs/48863688228) | `f1e1f5f` | Queued |
-| Native library options | [48863688171](https://github.com/redddcyclone/ModemLab/actions/runs/48863688171) | `f1e1f5f` | Queued |
-| Final route census | [48862479330](https://github.com/redddcyclone/ModemLab/actions/runs/48862479330) | `ac39220` | Queued; prior evidence parser |
-| Fax, voice, supplementary services | [48862098932](https://github.com/redddcyclone/ModemLab/actions/runs/48862098932) | `97922dc` | Queued |
-| Native analyzer | [48862098918](https://github.com/redddcyclone/ModemLab/actions/runs/48862098918) | `97922dc` | Queued |
-| Library API | [48862098632](https://github.com/redddcyclone/ModemLab/actions/runs/48862098632) | `97922dc` | Running |
-| PPP and dial-in | [48862098611](https://github.com/redddcyclone/ModemLab/actions/runs/48862098611) | `97922dc` | Running |
-| Link and recovery | [48862098608](https://github.com/redddcyclone/ModemLab/actions/runs/48862098608) | `97922dc` | Passed |
-| Replay | [48862098545](https://github.com/redddcyclone/ModemLab/actions/runs/48862098545) | `97922dc` | Passed |
-| BinModem fax | [48862098538](https://github.com/redddcyclone/ModemLab/actions/runs/48862098538) | `97922dc` | Queued |
-| Mixed fax | [48862098523](https://github.com/redddcyclone/ModemLab/actions/runs/48862098523) | `97922dc` | Running |
-| External interfaces | [48862098513](https://github.com/redddcyclone/ModemLab/actions/runs/48862098513) | `97922dc` | Passed |
-| Clear channel framing | [48862098482](https://github.com/redddcyclone/ModemLab/actions/runs/48862098482) | `97922dc` | Queued |
-| Circuit/synchronous access | [48859802998](https://github.com/redddcyclone/ModemLab/actions/runs/48859802998) | `bb737af` | Passed |
-| Native frontend build/CLI | [48859802886](https://github.com/redddcyclone/ModemLab/actions/runs/48859802886) | `bb737af` | Passed |
-| BBS/ZMODEM | [48859468791](https://github.com/redddcyclone/ModemLab/actions/runs/48859468791) | `4ba11d9` | Running |
-| V.80 | [48859468680](https://github.com/redddcyclone/ModemLab/actions/runs/48859468680) | `4ba11d9` | Passed (13/13) |
-| Native digital PPP | [48858522274](https://github.com/redddcyclone/ModemLab/actions/runs/48858522274) | `f476600` | Passed (4/4) |
-| BinModem explicit link | [48858522025](https://github.com/redddcyclone/ModemLab/actions/runs/48858522025) | `f476600` | Passed (35/35) |
-| Library link | [48856261117](https://github.com/redddcyclone/ModemLab/actions/runs/48856261117) | `525d236` | Passed |
-| x2 host staging | [48855083767](https://github.com/redddcyclone/ModemLab/actions/runs/48855083767) | `d2b8564` | Passed (2 fixtures) |
+| BinModem fax qualification | [48868215160](https://github.com/redddcyclone/ModemLab/actions/runs/48868215160) | `b167088` | Running |
+| Link and recovery qualification | [48868215138](https://github.com/redddcyclone/ModemLab/actions/runs/48868215138) | `b167088` | Queued |
+| Infrastructure checks | [48868215016](https://github.com/redddcyclone/ModemLab/actions/runs/48868215016) | `b167088` | Passed |
+| Native library API qualification | [48868214944](https://github.com/redddcyclone/ModemLab/actions/runs/48868214944) | `b167088` | Running |
+| Native clear channel framing over SIP | [48868214898](https://github.com/redddcyclone/ModemLab/actions/runs/48868214898) | `b167088` | Running |
+| v2 final route census | [48868214889](https://github.com/redddcyclone/ModemLab/actions/runs/48868214889) | `b167088` | Running |
+| PPP and dial-in qualification | [48868214870](https://github.com/redddcyclone/ModemLab/actions/runs/48868214870) | `b167088` | Running |
+| Native replay qualification | [48868214864](https://github.com/redddcyclone/ModemLab/actions/runs/48868214864) | `b167088` | Passed |
+| Native analyzer qualification | [48868214848](https://github.com/redddcyclone/ModemLab/actions/runs/48868214848) | `b167088` | Passed |
+| Fax voice and supplementary services | [48868214839](https://github.com/redddcyclone/ModemLab/actions/runs/48868214839) | `b167088` | Queued |
+| Native external interfaces | [48868214828](https://github.com/redddcyclone/ModemLab/actions/runs/48868214828) | `b167088` | Passed |
+| Upstream baseline | [48868214818](https://github.com/redddcyclone/ModemLab/actions/runs/48868214818) | `b167088` | Running |
+| Mixed native fax over SIP | [48868214815](https://github.com/redddcyclone/ModemLab/actions/runs/48868214815) | `b167088` | Running |
+| Native library option qualification | [48863688171](https://github.com/redddcyclone/ModemLab/actions/runs/48863688171) | `f1e1f5f` | Passed |
+| Native circuit and synchronous access qualification | [48859802998](https://github.com/redddcyclone/ModemLab/actions/runs/48859802998) | `bb737af` | Passed |
+| Native frontend build and CLI qualification | [48859802886](https://github.com/redddcyclone/ModemLab/actions/runs/48859802886) | `bb737af` | Passed |
+| Native BBS and ZMODEM over SIP | [48859468791](https://github.com/redddcyclone/ModemLab/actions/runs/48859468791) | `4ba11d9` | Passed |
+| Native V.80 synchronous access over SIP | [48859468680](https://github.com/redddcyclone/ModemLab/actions/runs/48859468680) | `4ba11d9` | Passed |
+| Native PPP stack over digital clear channel | [48858522274](https://github.com/redddcyclone/ModemLab/actions/runs/48858522274) | `f476600` | Passed |
+| BinModem explicit link qualification | [48858522025](https://github.com/redddcyclone/ModemLab/actions/runs/48858522025) | `f476600` | Passed |
+| Library link qualification | [48856261117](https://github.com/redddcyclone/ModemLab/actions/runs/48856261117) | `525d236` | Passed |
+| Native x2 host staging qualification | [48855083767](https://github.com/redddcyclone/ModemLab/actions/runs/48855083767) | `d2b8564` | Passed |
 
 See [historical baseline](history/v2.0.0-baseline.md) for original
 observations and comparisons. Earlier infrastructure MNP-policy failures
 and native frontend failures have later successful infrastructure/frontend
-runs; the most recent infrastructure run at the time of the snapshot was
-still queued. Earlier failed calls, including mixed legacy/V.FC routes,
+runs; the infrastructure run at f1e1f5f passed (48863688134); the new
+b167088 run is tracked in the table. Earlier failed calls, including mixed legacy/V.FC routes,
 remain negative or inconclusive evidence. The x2/K56flex log banners
 showed asymmetric rates on both peers, but the evidence parser required
 CONNECT on the answerer; the consolidation corrects this and checks
@@ -97,3 +97,17 @@ stable tag. An observed negotiation failure is not a reason to suppress
 a test or claim success. An unresolved integration/evidence failure
 blocks stable publication. This document is deliberately date-stamped;
 update the evidence snapshot when making the release decision.
+
+
+### Source release publication
+
+The reviewed publication workflow is armed only by adding
+`.github/release/v2.0.0.json` to main. It verifies successful named
+Actions runs, the candidate revision, ancestry, version, release notes
+and absence of unreviewed code changes before creating the stable tag
+and source release. The manifest is intentionally absent until the
+census and all required campaigns have been reviewed. Earlier campaign
+runs may be selected only after confirming relevant source is unchanged.
+The release notes must record the actual census totals and explicitly
+accepted limitations; the gate does not certify physical interoperability
+or convert unsuccessful calls into passes.

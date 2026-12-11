@@ -1,0 +1,40 @@
+name: Publish reviewed v2.0.0
+on:
+  push:
+    branches: [main]
+    paths: ['.github/release/v2.0.0.json']
+  workflow_dispatch:
+permissions:
+  contents: write
+  actions: read
+concurrency:
+  group: publish-v2.0.0
+  cancel-in-progress: false
+jobs:
+  publish:
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+          persist-credentials: false
+      - name: Validate reviewed release evidence
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: python3 .github/scripts/publish-v2.py
+      - name: Publish source release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if gh release view v2.0.0 --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            test "$(gh api "repos/$GITHUB_REPOSITORY/commits/v2.0.0" --jq .sha)" = "$GITHUB_SHA"
+          else
+            if gh api "repos/$GITHUB_REPOSITORY/git/ref/tags/v2.0.0" >/dev/null 2>&1; then
+              echo "::error::Unexpected existing release tag; review before publishing"
+              exit 1
+            fi
+            gh release create v2.0.0 --repo "$GITHUB_REPOSITORY" --target "$GITHUB_SHA" --title "ModemLab 2.0.0" --notes-file docs/history/v2.0.0-release.md --latest
+          fi
+          gh release view v2.0.0 --repo "$GITHUB_REPOSITORY" --json url,tagName,isDraft,isPrerelease
