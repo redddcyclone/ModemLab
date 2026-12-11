@@ -2017,6 +2017,30 @@ class SoftwareTests(unittest.TestCase):
                             ),
                         )
 
+    def test_binmodem_asymmetric_v23(self):
+        from bin_v23 import PROFILES, observe
+        from binmodem import MODES
+        from binmodem_caller import BinModemCaller
+        from call_evidence import required_controls
+        for mode, rates in PROFILES.items():
+            plan = build_software_plan(config(), args(modem="binmodem",
+                server="binmodem", mode=mode, error_control="auto", size=128))
+            self.assertIn("binmodem_v23_verified", required_controls(plan))
+            caller = BinModemCaller(ROOT/"unused", ROOT, 15060, 90, 120, mode=mode)
+            if "reverse" in mode:
+                fast = rates[1]
+                self.assertEqual(caller.native_mode, f"V23C,0,0,{fast},0,75")
+                self.assertEqual(MODES[mode], f"V23C,0,0,{fast},0,{fast}")
+            else:
+                self.assertEqual(caller.native_mode, "V23C,0,0,600")
+                self.assertEqual(MODES[mode], caller.native_mode)
+            left = f"CONNECT {rates[0]}/{rates[1]} V.23"
+            right = f"CONNECT {rates[1]}/{rates[0]} V.23"
+            self.assertTrue(observe(mode,left,right))
+            self.assertFalse(observe(mode,right,left))
+            self.assertFalse(observe(mode,left,left))
+            self.assertFalse(observe(mode,left,right.replace("V.23","V.21")))
+
     def test_frozen_digital_bearers(self):
         import v90_bearer as bearer
         from v90modem import native_mode, MODES

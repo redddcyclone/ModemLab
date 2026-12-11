@@ -729,3 +729,18 @@ Generic roundtrip cannot qualify transparent or PPP clear channel:
 transparent forwards idle octets, PPP needs actual RFC 1662 frames.
 These and V.120 XID verification remain covered by native clear_channel_test,
 not claimed as live ModemLab data profiles. Pending CI.
+
+## Stage 6B4c: BinModem V.23 mode 1 and reverse direction
+
+```sh
+./lab run binmodem binmodem --mode v23-600 --size 128 --error-control auto --timeout 180
+./lab run binmodem binmodem --mode v23-reverse --size 128 --error-control auto --timeout 180
+./lab run binmodem binmodem --mode v23-reverse-600 --size 128 --error-control auto --timeout 180
+```
+
+The native +MS receive limits select the forward direction independently
+at each endpoint. Require bilateral CONNECT rx/tx banners with 600/75,
+75/1200 or 75/600 on the caller, and reciprocal answerer rates. Reverse
+600 follows the same pinned V.23 plan's forward-rate selection; it is
+a candidate pending live tests, not a previously observed native pair.
+No mixed backend routes are added. Pending CI.

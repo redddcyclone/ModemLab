@@ -41,7 +41,7 @@ class BinModemCaller:
         self.data_timeout = data_timeout
 
         if mode not in (
-            "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
+            "v21", "b103", "b212", "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "v22bis", "v22-1200",
             "v32", "v32bis", "v32terbo", "v34", "v90", "v91", "v92", "x2", "k56", "hst", "hst96", "varc", "varc-qam", "varc-pcm", "v26ter", "v26bis", "b202", "v23s", "v26", "v26-altb", "v33",
         ):
             raise ValueError(
@@ -51,7 +51,10 @@ class BinModemCaller:
         self.mode = mode
         self.ec_policy = "auto"
         self.native_ec = None
-        self.native_mode = NATIVE_MODES[mode]
+        self.native_mode = {
+            "v23-reverse": "V23C,0,0,1200,0,75",
+            "v23-reverse-600": "V23C,0,0,600,0,75",
+        }.get(mode, NATIVE_MODES[mode])
 
         self.process = None
         self.port = None

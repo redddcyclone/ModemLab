@@ -91,7 +91,7 @@ class Maintenance(unittest.TestCase):
     def test_capabilities(self):
         result = report()
         self.assertEqual(result["pairs"], 16)
-        self.assertEqual(result["routes"], 300)
+        self.assertEqual(result["routes"], 303)
         routes = {(p["caller"], p["answerer"]): p["modes"] for p in result["pair_modes"]}
         for mode in ("hst-xid", "v23-half", "v23-half-600"):
             self.assertEqual([pair for pair, modes in routes.items() if mode in modes],

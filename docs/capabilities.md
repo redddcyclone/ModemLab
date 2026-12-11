@@ -82,3 +82,7 @@ Stage 6B4b extends the accepted route inventory to 300, with v90modem
 restricted CLEAR and V.120 at 56000 bit/s and V.120 Annex C compression
 at 64000/56000 bit/s. All require auto policy and a direct self-pair;
 compression is intrinsic to the named native V.120 profile.
+
+Stage 6B4c adds the BinModem self-pair V.23 mode 1 and the reversed
+1200/75 and 600/75 profiles (303 accepted routes). Both reported rates
+and V.23 identity are required in each direction. Pending SIP evidence.

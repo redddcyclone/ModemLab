@@ -5,7 +5,7 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 300 accepted routes are not 300 successful calls.
+The 303 accepted routes are not 303 successful calls.
 
 ## Source references
 
@@ -25,7 +25,7 @@ The 300 accepted routes are not 300 successful calls.
 | D-Modem V.18, SMS, Contact ID, voice, DSVD, supplementary services | Native services and voice tests; V.61/V.70 routes | Interactive service endpoints and actual simultaneous voice stream not established |
 | D-Modem fax and T.38 | Native fax tests, document TIFF and mixed engines, reference TCP/RTP | Class 1/2/2.0 user interface, colour/grey and native live migration not all exposed; existing mixed TIFF path is limited to monochrome |
 | D-Modem vendor security/callback/fax and x2 upgrade | Native service campaign is not equivalent to a full user-facing feature inventory | Map pinned native tests to individual vendor functions before claiming coverage; no new crypto or provisioning |
-| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 self-pair added in 6B2; native V.23 600/reverse, V.92 MOH/QC, cable fault and two-wire tests integrated in 6B4; live extra profiles and auxiliary channel controls remain open |
+| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 self-pair added in 6B2; native V.23 600/reverse, V.92 MOH/QC, cable fault and two-wire tests integrated in 6B4a; V.23 600/reversed profiles added in 6B4c. Live evidence and auxiliary channel controls remain open |
 | BinModem link/PPP/proxy | Native network tests and live PAP/CHAP/terminal/HTTP | HTTPS CONNECT/direct route live coverage and general user-facing RAS not established; explicit link and compression options incomplete |
 | BinModem fax | Native 268-case campaign; independent PBM and mixed TIFF/T.38 | User documents limited to monochrome; native colour/grey codec tests do not establish live arbitrary colour transfer |
 | BinModem terminal, telnet, ZMODEM, WAV/sound card | Stage 6B4 native terminal, Telnet, ZMODEM, file-over-modem, simulated sound-card loop and recovery suites | Interactive/user-file SIP and physical sound-card paths not yet demonstrated |

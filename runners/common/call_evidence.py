@@ -38,6 +38,9 @@ def required_controls(plan):
         checks.append("v90_bearer_verified")
     if plan.get("modem") == plan.get("server_name") == "binmodem" and plan.get("client_mode") == "v91":
         checks.append("binmodem_v91_verified")
+    from bin_v23 import PROFILES as BIN_V23
+    if plan.get("modem") == plan.get("server_name") == "binmodem" and plan.get("client_mode") in BIN_V23:
+        checks.append("binmodem_v23_verified")
     return checks
 
 

@@ -1076,6 +1076,12 @@ def supervise_software(config, plan, directory, child_factory):
                 if not result["binmodem_v91_verified"]:
                     result["binmodem_v91_error"] = "Missing bilateral V.91 carrier proof"
 
+            from bin_v23 import PROFILES as BIN_V23, observe as observe_bin_v23
+            if caller_name == answerer_name == "binmodem" and plan["client_mode"] in BIN_V23:
+                result["binmodem_v23_verified"] = observe_bin_v23(plan["client_mode"], result.get("connect"), answer.get("connect"))
+                if not result["binmodem_v23_verified"]:
+                    result["binmodem_v23_error"] = "Missing bilateral asymmetric V.23 rates"
+
             if plan["client_mode"] in ("v23-half", "v23-half-600"):
                 from v23_half import observe_half
                 result["caller_v23_half"] = observe_half(caller_native_log, True, plan["client_mode"], plan["size"])
