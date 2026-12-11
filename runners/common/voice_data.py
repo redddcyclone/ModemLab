@@ -163,7 +163,8 @@ def campaign(config,binary,directory,profile):
             configure(peer,profile)
         caller=peers["caller"]
         answer=peers["answerer"]
-        dial=f"ATDsip:anonymous@127.0.0.1:{p2}\r".encode("ascii")
+        from dmodem_caller import local_service_uri
+        dial=("ATD"+local_service_uri(p2)+"\r").encode("ascii")
         require(caller.port.write(dial)==len(dial),"Short dial")
         for label in ("answerer","caller"):
             peer=peers[label]

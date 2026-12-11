@@ -39,6 +39,19 @@ from dmodem import (
 )
 
 
+def local_service_uri(port):
+    """A numeric direct SIP user cannot be parsed as a legacy dial modifier.
+
+    The pinned core scans its entire dial string for J, K and O, including
+    SIP URIs. O in 'anonymous' forces MNP reliable despite +ES settings.
+    This helper is only for local D-Modem listeners, not arbitrary SIP
+    destinations or physical modems.
+    """
+    if type(port) is not int or not 1 <= port <= 65535:
+        raise ValueError("Invalid local SIP port")
+    return f"sip:99@127.0.0.1:{port}"
+
+
 def read_reply(
     port, transcript, timeout,
     connect=False, lines=None,

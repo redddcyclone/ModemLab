@@ -43,6 +43,7 @@ def configure(peer, mode, baudot):
         return rows
     for text in ("AT","ATE0Q0V1","ATX3","ATS0=0","ATS7=60","ATS113=0","AT+ES=1,0,1"):
         command(text)
+    require("+ES:1,0,1" in ["".join(x.split()) for x in command("AT+ES?")], "Textphone RAW readback mismatch")
     if baudot:
         command("AT+MBAUDOT="+baudot)
         require("+MBAUDOT:"+baudot in ["".join(x.split()) for x in command("AT+MBAUDOT?")],
@@ -134,7 +135,8 @@ def campaign(config,binary,directory,profile):
             peer.start()
             configure(peer,mode,setting)
         caller,answerer=peers["caller"],peers["answerer"]
-        command=f"ATDsip:anonymous@127.0.0.1:{p2}\r"
+        from dmodem_caller import local_service_uri
+        command="ATD"+local_service_uri(p2)+"\r"
         caller.transcript.write("> "+command.strip()+"\n")
         caller.transcript.flush()
         send(caller,command.encode("ascii"))

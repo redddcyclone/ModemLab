@@ -85,6 +85,16 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(V90ModemCaller(ROOT / "unused", ROOT, 15060, 90, 15061,
                                        mode="v91").mode, "v91")
 
+    def test_dmodem_local_uri_avoids_legacy_dial_modifiers(self):
+        from dmodem_caller import local_service_uri
+        for port in (1, 5060, 65535):
+            uri = local_service_uri(port)
+            self.assertEqual(uri, f"sip:99@127.0.0.1:{port}")
+            self.assertFalse(set(uri.upper()) & set("JKO"))
+        for port in (0, 65536, -1, True, "5060"):
+            with self.assertRaises(ValueError):
+                local_service_uri(port)
+
     def test_sip_port_available_on_both_transports(self):
         from software_call import free_sip_port
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:

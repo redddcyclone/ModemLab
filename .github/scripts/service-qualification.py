@@ -14,6 +14,7 @@ PROFILES = {
             "dmodem_fax_test": 16},
     "voice": {"voice_codec_test": 6, "pump_test": 10, "core_test": 14, "dsvd_audio_test": 2},
     "services": {"core_test": 33, "sms_pdu_test": 9},
+    "vendor": {"core_test": 8, "hayes_test": 14, "zcrypt_test": 6, "link_test": 3},
 }
 
 

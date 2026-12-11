@@ -34,7 +34,7 @@ from roundtrip import transfer, parse_size, parse_rate
 sys.path.insert(0, str(ROOT / "runners/servers"))
 sys.path.insert(0, str(ROOT / "runners/clients"))
 
-from dmodem_caller import DModemCaller
+from dmodem_caller import DModemCaller, local_service_uri
 from v90modem_caller import V90ModemCaller
 from binmodem_caller import BinModemCaller
 from libv90modem_caller import LibV90Caller
@@ -910,7 +910,8 @@ def supervise_software(config, plan, directory, child_factory):
             else answerer["sip_user"]
         )
 
-        uri = f"sip:{sip_user}@127.0.0.1:{answerer_port}"
+        uri = (local_service_uri(answerer_port) if caller_name == answerer_name == "dmodem"
+               else f"sip:{sip_user}@127.0.0.1:{answerer_port}")
 
         result["dial_uri"] = uri
 

@@ -84,7 +84,7 @@ ModemLab $VERSION
 Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|t38-transport|all|selftest}
-  ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
+  ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|vendor|ppp-sync|all|selftest} [--allow-fetch]
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]

@@ -67,6 +67,9 @@ def configure(peer, mode):
     for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0", "ATS7=45", "ATS113=0", "AT+ES=1,0,1", "AT+MS="+mode+",0"):
         at(peer.port, text, peer.transcript)
     lines = []
+    at(peer.port, "AT+ES?", peer.transcript, lines=lines)
+    require("+ES:1,0,1" in ["".join(x.split()) for x in lines], "Service RAW readback mismatch")
+    lines = []
     at(peer.port, "AT+MS?", peer.transcript, lines=lines)
     require(service_readback(mode, lines),
             "Service modulation readback mismatch")
@@ -118,7 +121,8 @@ def campaign(config, binary, directory, profile):
             peer.start()
             configure(peer,mode)
         caller,answerer = peers["caller"],peers["answerer"]
-        command = f"ATDsip:anonymous@127.0.0.1:{p2}"
+        from dmodem_caller import local_service_uri
+        command = "ATD" + local_service_uri(p2)
         caller.transcript.write("> "+command+"\n")
         caller.transcript.flush()
         require(caller.port.write(command.encode("ascii")+b"\r")==len(command)+1,"Short dial write")

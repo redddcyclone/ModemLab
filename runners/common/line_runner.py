@@ -52,6 +52,12 @@ PROFILES = {
         ("core_test", "core/test", "Modes/CoreText.*:CoreV18.*:Core.CallerId*:CoreContactId.*:CoreSms.*", 33),
         ("sms_pdu_test", "dsp/test", "*", 9),
     ),
+    "vendor": (
+        ("core_test", "core/test", "Core.SecondaryChannel:Core.ZyxelSecurity:Core.ZyxelAtck:Core.ZfaxCommands:Core.ZfaxRingCadence:Core.ZfaxPoll:Zb/CoreZfax.TwoPages/*", 8),
+        ("hayes_test", "link", "*", 14),
+        ("zcrypt_test", "link", "*", 6),
+        ("link_test", "link", "Link.UsrFeature:Link.UsrFeatureSwitches:Link.UsrFeatureLater", 3),
+    ),
     "voice": (
         ("voice_codec_test", "dsp/test", "*", 6),
         ("pump_test", "dsp/test", "V61.*", 10),

@@ -927,3 +927,29 @@ MNP10 start at V.22. Service artifact 16543011724 showed numeric +MS
 readback (12 SMS, 5 Contact ID), not a name. Enable listening only for
 answerers, disable MNP10 and EC on text/service pumps, and verify actual
 numeric selection. Original failures remain recorded; reruns pending.
+
+## Stage 6B4g5a: vendor native controls and numeric SIP dial targets
+
+```sh
+./lab line vendor --allow-fetch
+```
+
+31 pinned native GoogleTest cases: eight core (secondary-channel AT
+selection, ZyXEL security state machine, ATCK and legacy fax controls,
+two-page variants), 14 Hayes ADC/XID/AFT/E96 cases, six ZyXEL legacy
+cryptographic protocol vectors, three USR feature exchanges. Strict
+inventory and XML evidence, isolated build, no production edits. Native
+simulation is not a user-facing callback, fax or encryption service;
+legacy crypto is not recommended for protecting real information.
+
+Service CI triage: artifacts 16544746585 and 16542434245 show the
+caller failing with "no error correction: the link fails" after pump
+selection. The frozen Modem::read_dial_mods scans the whole URI for
+J/K/O; O in anonymous sets reliable MNP and overrides +ES. For direct
+D-Modem self-pairs use numeric sip:99@127.0.0.1, also in SMS, textphone
+and voice/data. Verify RAW readback for the two carrierless services.
+Mixed-backend routing remains unchanged pending a separate URI audit.
+Rerun baseline, link and service campaigns because this changes actual
+link selection, not merely a label. Prior voice/data run passed both
+profiles but was affected by the accidental dial modifier; retain
+that historical evidence and requalify with the numeric URI.
