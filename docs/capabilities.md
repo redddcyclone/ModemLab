@@ -50,3 +50,22 @@ See [usage](usage.md) for profile restrictions, [qualification](qualification.md
 for native test scope and the [campaign record](history/v1.1.0-campaign.md)
 for historical route-specific results. Live PPP networking, physical ISDN,
 RAS/MLPPP and interactive voice/fax services are not provided.
+
+## v2.0 development additions
+
+The frozen development pins expand the planner from 233 to 256 routes.
+This is an integration inventory, not a compatibility certification.
+
+| Modulation | Newly accepted direct routes |
+| --- | --- |
+| V.ARC, V.ARC/QAM, V.ARC/PCM | D-Modem self and both D-Modem/BinModem directions |
+| V.32terbo | libv90modem self and both directions with D-Modem and BinModem |
+| V.FC | libv90modem self and both directions with D-Modem |
+| Symmetric x2 | D-Modem self, both digital roles |
+| V.91 | v90modem self |
+| V.23 duplex | libv90modem self: 1200/75 or 600/75, either forward direction |
+
+V.23 self-pair profiles: `v23c` (answerer sends forward channel),
+`v23-600`, `v23-reverse`, `v23-reverse-600`.
+They use start-stop characters and automatic link policy. Half duplex
+requires separate RTS turn control. See [campaign status](history/v2.0.0-baseline.md).

@@ -361,7 +361,8 @@ def requires_answerer_data_ready(caller, answerer, mode):
         return True
 
     if mode in (
-        "b103", "v23c", "v26bis", "b202", "v23s",
+        "b103", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
+        "v26bis", "b202", "v23s",
         "v26", "v26-altb", "v33",
         "varc", "varc-qam", "varc-pcm",
         "v29-fastpos",

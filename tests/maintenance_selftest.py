@@ -91,7 +91,7 @@ class Maintenance(unittest.TestCase):
     def test_capabilities(self):
         result = report()
         self.assertEqual(result["pairs"], 16)
-        self.assertEqual(result["routes"], 233)
+        self.assertEqual(result["routes"], 256)
         self.assertEqual(result["scope"], "accepted_by_planner_not_qualification")
 
     def test_receipt_status(self):

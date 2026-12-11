@@ -26,6 +26,26 @@ PAIR_MODES[("dmodem", "dmodem")] += tuple(
     mode for mode in ISDN_PROFILES if mode != "clear"
 )
 
+# Frozen v2.0 pins: routable requests, not successful-call claims.
+for caller in ("dmodem", "binmodem"):
+    for answerer in ("dmodem", "binmodem"):
+        if (caller, answerer) != ("binmodem", "binmodem"):
+            PAIR_MODES[(caller, answerer)] += ("varc", "varc-qam", "varc-pcm")
+
+for peer in ("dmodem", "binmodem", "libv90modem"):
+    for pair in {("libv90modem", peer), (peer, "libv90modem")}:
+        PAIR_MODES[pair] += ("v32terbo",)
+
+for pair in (("libv90modem", "libv90modem"),
+             ("dmodem", "libv90modem"), ("libv90modem", "dmodem")):
+    PAIR_MODES[pair] += ("vfc",)
+
+PAIR_MODES[("dmodem", "dmodem")] += ("x2-symm",)
+PAIR_MODES[("v90modem", "v90modem")] += ("v91",)
+PAIR_MODES[("libv90modem", "libv90modem")] += (
+    "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
+)
+
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
 
 def report():

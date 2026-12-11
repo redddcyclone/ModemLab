@@ -57,6 +57,34 @@ def args(**extra):
 
 class SoftwareTests(unittest.TestCase):
 
+    def test_final_campaign_profiles(self):
+        from capabilities import PAIR_MODES
+        from dmodem_caller import DModemCaller
+        from dmodem import MODES as DMODES
+        from libv90modem import MODES as LMODES
+        from libv90modem_caller import LibV90Caller
+        from v90modem_caller import V90ModemCaller
+
+        for pair, modes in PAIR_MODES.items():
+            self.assertEqual(len(modes), len(set(modes)), pair)
+        for mode, native in (("x2-symm", "X2"), ("varc", "VARC"),
+                             ("varc-qam", "VARCQ"), ("varc-pcm", "VARCP")):
+            self.assertEqual(DMODES[mode], native)
+            self.assertEqual(DModemCaller.MODULATION_COMMANDS[mode], "AT+MS=" + native)
+        for mode in ("v32terbo", "vfc", "v23c", "v23-600",
+                     "v23-reverse", "v23-reverse-600"):
+            self.assertIn(mode, LMODES)
+            caller = LibV90Caller(ROOT / "unused", ROOT, 15060, 90, 120, mode=mode)
+            self.assertEqual(caller.mode, mode)
+            plan = build_software_plan(config(), args(modem="libv90modem",
+                                       server="libv90modem", mode=mode))
+            self.assertEqual(plan["server_mode"], mode)
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem="libv90modem",
+                                    server="libv90modem", mode=mode, error_control="lapm"))
+        self.assertEqual(V90ModemCaller(ROOT / "unused", ROOT, 15060, 90, 15061,
+                                       mode="v91").mode, "v91")
+
     def test_classification(self):
         self.assertEqual(originator_kind(config(), "courier"), "physical")
         self.assertEqual(originator_kind(config(), "manual"), "manual")
@@ -1804,7 +1832,7 @@ class SoftwareTests(unittest.TestCase):
 
         for caller in backends:
             for answerer in backends:
-                if caller == answerer == "dmodem":
+                if caller == answerer and caller in ("dmodem", "v90modem"):
                     continue
 
                 with self.subTest(
@@ -2014,7 +2042,7 @@ class SoftwareTests(unittest.TestCase):
                     )
 
     def test_v32terbo_software_matrix(self):
-        supported = {"dmodem", "binmodem"}
+        supported = {"dmodem", "binmodem", "libv90modem"}
 
         backends = (
             "v90modem", "dmodem",
@@ -2631,7 +2659,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="v23c",
                     )
 
-                    if not {caller, answerer} <= supported:
+                    if not ({caller, answerer} <= supported or caller == answerer == "libv90modem"):
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -2948,7 +2976,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="x2-symm",
                     )
 
-                    if caller != "v90modem" or answerer != "v90modem":
+                    if caller != answerer or caller not in ("v90modem", "dmodem"):
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -3503,7 +3531,8 @@ class SoftwareTests(unittest.TestCase):
                             mode=mode,
                         )
 
-                        if caller != "dmodem" or answerer != "dmodem":
+                        if not (caller == answerer == "dmodem" or
+                                mode == "vfc" and {caller, answerer} <= {"dmodem", "libv90modem"}):
                             with self.assertRaises(ValueError):
                                 build_software_plan(
                                     config(), options,
@@ -3662,7 +3691,7 @@ class SoftwareTests(unittest.TestCase):
                             mode=mode,
                         )
 
-                        if caller != "binmodem" or answerer != "binmodem":
+                        if not {caller, answerer} <= {"dmodem", "binmodem"}:
                             with self.assertRaises(ValueError):
                                 build_software_plan(
                                     config(), options,

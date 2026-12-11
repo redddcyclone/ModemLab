@@ -83,6 +83,10 @@ MODES = {
     "v22bis-fast": "V22B,0",
     "b212-fast": "B212,0",
     "x2": "X2",
+    "x2-symm": "X2",
+    "varc": "VARC",
+    "varc-qam": "VARCQ",
+    "varc-pcm": "VARCP",
     "k56": "56",
 }
 
@@ -814,7 +818,7 @@ def run(args):
                         port, command, transcript
                     )
 
-                if args.mode in ("v90", "v92"):
+                if args.mode in ("v90", "v92", "x2-symm"):
                     at_command(
                         port, "ATS117=1", transcript,
                     )

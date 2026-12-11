@@ -14,6 +14,7 @@ on:
       - requirements.txt
       - .github/workflows/baseline.yml
       - .github/scripts/qualification-evidence.py
+      - .github/scripts/modulation-qualification.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -117,6 +118,9 @@ jobs:
             tail -n +2 artifacts/baseline-calls.tsv | awk -F '\t' '{printf "| %s | %s | %s |\n", $1, $2, $3}'
           } >> "$GITHUB_STEP_SUMMARY"
           test "$result" -eq 0
+      - name: New modulation qualification
+        if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
+        run: .venv/bin/python .github/scripts/modulation-qualification.py
       - name: Preserve qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

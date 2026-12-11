@@ -36,6 +36,7 @@ MODES = (
     "v90", "v92", "v34", "v32bis",
     "v22bis", "v21", "b103", "b212",
     "x2", "k56", "hst",
+    "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
 )
 
 FRAME = 160

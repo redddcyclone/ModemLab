@@ -172,6 +172,10 @@ class DModemCaller:
         "v34": "AT+MS=34,0",
         "k56": "AT+MS=56",
         "x2": "AT+MS=X2",
+        "x2-symm": "AT+MS=X2",
+        "varc": "AT+MS=VARC",
+        "varc-qam": "AT+MS=VARCQ",
+        "varc-pcm": "AT+MS=VARCP",
         "v90": "AT+MS=90",
         "v92": "AT+MS=92",
         "v91": "AT+MS=91",
@@ -421,9 +425,10 @@ class DModemCaller:
                 flush=True,
             )
 
-        if self.mode in ("v90", "v92"):
+        if self.mode in ("v90", "v92", "x2-symm"):
+            role = 1 if self.mode == "x2-symm" else 2
             at(
-                self.port, "ATS117=2",
+                self.port, f"ATS117={role}",
                 self.transcript,
             )
 
@@ -441,13 +446,13 @@ class DModemCaller:
                 if line.strip().isdigit()
             ]
 
-            if values != [2]:
+            if values != [role]:
                 raise RuntimeError(
-                    "PCM analogue role S117 readback mismatch"
+                    "PCM role S117 readback mismatch"
                 )
 
             print(
-                "[PASS] PCM analogue role S117=2 verified",
+                f"[PASS] PCM role S117={role} verified",
                 flush=True,
             )
 

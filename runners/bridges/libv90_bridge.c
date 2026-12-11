@@ -26,6 +26,7 @@ static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
 static int hst_requested;
+static int v23_requested;
 static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
@@ -178,7 +179,7 @@ static void on_event(void *user, v90m_event event)
 
             fprintf(stderr,
                     "MODEMLAB_HST_UNEXPECTED_CARRIER %s\n",
-                    v90m_conn_name(state.modulation));
+                    v90m_conn_name(v90m_get_conn(modem)));
 
             policy_error = 1;
             break;
@@ -192,7 +193,7 @@ static void on_event(void *user, v90m_event event)
             fprintf(stderr,
                     "MODEMLAB_B212_UNEXPECTED_CARRIER "
                     "%s %d/%d\n",
-                    v90m_conn_name(state.modulation),
+                    v90m_conn_name(v90m_get_conn(modem)),
                     state.tx_bps, state.rx_bps);
 
             policy_error = 1;
@@ -207,7 +208,7 @@ static void on_event(void *user, v90m_event event)
             fprintf(stderr,
                     "MODEMLAB_B103_UNEXPECTED_CARRIER "
                     "%s %d/%d\n",
-                    v90m_conn_name(state.modulation),
+                    v90m_conn_name(v90m_get_conn(modem)),
                     state.tx_bps, state.rx_bps);
 
             policy_error = 1;
@@ -220,7 +221,7 @@ static void on_event(void *user, v90m_event event)
 
             fprintf(stderr, "CONNECT %d/%d %s\n",
                     state.tx_bps, state.rx_bps,
-                    v90m_conn_name(state.modulation));
+                    v90m_conn_name(v90m_get_conn(modem)));
 
             log_line();
 
@@ -261,7 +262,7 @@ static void on_event(void *user, v90m_event event)
         } else {
             fprintf(stderr, "CONNECT %d/%d %s\n",
                     state.tx_bps, state.rx_bps,
-                    v90m_conn_name(state.modulation));
+                    v90m_conn_name(v90m_get_conn(modem)));
         }
 
         log_line();
@@ -353,6 +354,22 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
         cfg->modulations = V90M_MOD_V34;
     } else if (!strcmp(mode, "v32bis")) {
         cfg->modulations = V90M_MOD_V32BIS;
+    } else if (!strcmp(mode, "v32terbo")) {
+        cfg->modulations = V90M_MOD_V32BIS | V90M_MOD_V32TERBO;
+        cfg->max_down_bps = cfg->max_up_bps = 19200;
+    } else if (!strcmp(mode, "vfc")) {
+        cfg->modulations = V90M_MOD_VFC;
+        cfg->max_down_bps = cfg->max_up_bps = 28800;
+    } else if (!strcmp(mode, "v23c") || !strcmp(mode, "v23-600") ||
+               !strcmp(mode, "v23-reverse") || !strcmp(mode, "v23-reverse-600")) {
+        if (strcmp(ec_policy, "auto"))
+            return -1;
+        v23_requested = 1;
+        cfg->modulations = V90M_MOD_V23;
+        if (strstr(mode, "reverse"))
+            cfg->options |= V90M_OPT_V23_CALLER_FWD;
+        if (strstr(mode, "600"))
+            cfg->max_down_bps = cfg->max_up_bps = 600;
     } else if (!strcmp(mode, "v22bis")) {
         cfg->modulations = V90M_MOD_V22;
     } else if (!strcmp(mode, "v21")) {
@@ -628,7 +645,7 @@ int main(int argc, char **argv)
      * Explicit EC policies and other modulations
      * retain their separate existing transport.
      */
-    if (((!strcmp(mode, "v21") || !strcmp(mode, "b103")) &&
+    if (((!strcmp(mode, "v21") || !strcmp(mode, "b103") || v23_requested) &&
          !strcmp(ec_policy, "auto")) ||
         (originator &&
          !strcmp(mode, "b212") &&
@@ -649,6 +666,7 @@ int main(int argc, char **argv)
                     ? "MODEMLAB_B212_RAW_TRANSPORT 1"
                     : !strcmp(mode, "b103")
                         ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
+                        : v23_requested ? "MODEMLAB_V23_ASYNC_TRANSPORT 1"
                         : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
     }
 
@@ -784,7 +802,7 @@ int main(int argc, char **argv)
                                 fprintf(stderr,
                                         "CONNECT %d/%d %s\n",
                                         state.tx_bps, state.rx_bps,
-                                        v90m_conn_name(state.modulation));
+                                        v90m_conn_name(v90m_get_conn(modem)));
                             }
                         }
 

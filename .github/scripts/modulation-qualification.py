@@ -1,0 +1,114 @@
+"""Collect new native call observations without equating modem and CI success."""
+import json
+import os
+from pathlib import Path
+import re
+import subprocess
+import tarfile
+
+ROOT = Path(__file__).resolve().parents[2]
+CASES = [
+    ("dmodem", "dmodem", "x2-symm", 4096),
+    ("dmodem", "dmodem", "varc", 4096),
+    ("dmodem", "binmodem", "varc", 4096),
+    ("binmodem", "dmodem", "varc", 4096),
+    ("dmodem", "dmodem", "varc-qam", 4096),
+    ("dmodem", "dmodem", "varc-pcm", 4096),
+    ("v90modem", "v90modem", "v91", 4096),
+    ("libv90modem", "libv90modem", "v32terbo", 4096),
+    ("libv90modem", "binmodem", "v32terbo", 4096),
+    ("binmodem", "libv90modem", "v32terbo", 4096),
+    ("libv90modem", "libv90modem", "vfc", 4096),
+    ("libv90modem", "dmodem", "vfc", 4096),
+    ("dmodem", "libv90modem", "vfc", 4096),
+    *[("libv90modem", "libv90modem", mode, 256)
+      for mode in ("v23c", "v23-600", "v23-reverse", "v23-reverse-600")],
+]
+
+def carrier(report, caller, answerer, mode):
+    banners = [str(report.get("connect", "")),
+               str(report.get("answerer_result", {}).get("connect", ""))]
+    if mode in ("v32terbo", "vfc"):
+        native = [t.lower().replace(".", "").replace(" ", "")
+                  for b, t in zip((caller, answerer), banners) if b == "libv90modem"]
+        return "LIBRARY_CARRIER_MATCH" if native and all(mode in t for t in native) else "FALLBACK_OR_UNCONFIRMED"
+    if mode.startswith("v23"):
+        fast = 600 if mode.endswith("600") else 1200
+        rates = (fast, 75) if "reverse" in mode else (75, fast)
+        parsed = [re.search(r"(\d+)/(\d+)\s+V\.?23", t, re.I) for t in banners]
+        if all(parsed) and tuple(map(int, parsed[0].groups())) == rates and tuple(map(int, parsed[1].groups())) == rates[::-1]:
+            return "BILATERAL_CARRIER_MATCH"
+        return "FALLBACK_OR_UNCONFIRMED"
+    return "UNCONFIRMED"
+
+def read_result(directory):
+    archives = list(directory.glob("software-call-*.tgz"))
+    sources = [p for p in directory.glob("software-call-*") if p.is_dir()]
+    if len(archives) == 1 and not sources:
+        path = archives[0]
+        with tarfile.open(path, "r:gz") as tar:
+            root = path.name[:-4]
+            report = json.load(tar.extractfile(root + "/result.json"))
+            plan = json.load(tar.extractfile(root + "/plan.json"))
+        return report, plan, "archived"
+    if not archives and len(sources) == 1:
+        return (json.loads((sources[0] / "result.json").read_text()),
+                json.loads((sources[0] / "plan.json").read_text()), "retained")
+    raise RuntimeError("Missing or ambiguous call evidence")
+
+def main():
+    output = ROOT / "artifacts/modulation-qualification"
+    output.mkdir(parents=True, exist_ok=False)
+    results = []
+    failed = False
+    for caller, answerer, mode, size in CASES:
+        key = f"{caller}--{answerer}--{mode}"
+        directory = output / key
+        directory.mkdir()
+        command = [str(ROOT / "lab"), "run", caller, answerer, "--mode", mode,
+                   "--error-control", "auto", "--size", str(size), "--timeout", "180"]
+        row = {"case": key, "command": command}
+        try:
+            with (directory / "console.log").open("wb") as log:
+                rc = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
+                                    env=dict(os.environ, MODEMLAB_ARTIFACT_DIR=str(directory))).returncode
+            row["cli_rc"] = rc
+            report, plan, storage = read_result(directory)
+            if (type(report.get("success")) is not bool or report.get("plan") != plan
+                    or report.get("caller") != caller or report.get("answerer") != answerer
+                    or report.get("mode_requested") != mode or report.get("requested_bytes") != size
+                    or rc not in (0, 1) or (rc == 0 and not report["success"])):
+                raise RuntimeError("Inconsistent result")
+            row.update(evidence=storage, success=report["success"],
+                       caller_connect=report.get("connect"),
+                       answerer_connect=report.get("answerer_result", {}).get("connect"),
+                       data_success=report.get("data_success"),
+                       hangup_confirmed=report.get("hangup_confirmed"),
+                       error=report.get("error"),
+                       errors={k: v for k, v in report.items() if k.endswith("_error")})
+            if not report.get("server_ready") or not report.get("dial_uri"):
+                row["status"] = "INTEGRATION_OR_STARTUP_FAILURE"
+                failed = True
+            elif report["success"] and rc == 0 and storage == "archived":
+                row["status"] = "PAYLOAD_PASS"
+            elif storage == "retained" and not report.get("server", {}).get("forced") and not report.get("client", {}).get("forced"):
+                row["status"] = "ARCHIVE_FAILURE"
+                failed = True
+            else:
+                row["status"] = "QUALIFICATION_FAILED"
+            row["carrier"] = carrier(report, caller, answerer, mode)
+        except (OSError, ValueError, RuntimeError, KeyError, tarfile.TarError) as exc:
+            row.update(status="EVIDENCE_FAILURE", error=str(exc))
+            failed = True
+        results.append(row)
+        print(json.dumps(row), flush=True)
+        (output / "results.json").write_text(json.dumps(results, indent=2) + "\n")
+    if os.environ.get("GITHUB_STEP_SUMMARY"):
+        with open(os.environ["GITHUB_STEP_SUMMARY"], "a") as stream:
+            stream.write("\n### New modulation observations\n\n| Route | Result | Carrier evidence |\n| --- | --- | --- |\n")
+            for row in results:
+                stream.write(f"| {row['case']} | {row['status']} | {row.get('carrier', '-')} |\n")
+    return int(failed)
+
+if __name__ == "__main__":
+    raise SystemExit(main())

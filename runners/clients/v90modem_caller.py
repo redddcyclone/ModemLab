@@ -57,7 +57,7 @@ class V90ModemCaller:
 
         if mode not in (
             "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
-            "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm",
+            "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm", "v91",
         ):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
