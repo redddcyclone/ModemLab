@@ -113,11 +113,9 @@ def observe_moh(profile, role, log):
         after,
     )
 
-    expected = (
-        ("41333", "56000")
-        if role == "caller"
-        else ("56000", "41333")
-    )
+    before = re.findall(r"v34: V\.92 connect (\d+)/(\d+)",
+                        log[:index] if negotiated else log)
+    expected = before[-1] if before else None
 
     request_verified = (
         requested if role == requester else not requested
@@ -134,6 +132,7 @@ def observe_moh(profile, role, log):
         "negotiation_marker": marker,
         "resumed_v92": bool(resumed),
         "resumed_rates": [list(pair) for pair in resumed],
+        "original_rates": list(expected) if expected else None,
         "original_rates_restored": expected in resumed,
         "verified": bool(
             initial and request_verified and negotiated

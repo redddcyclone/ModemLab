@@ -46,13 +46,16 @@ Avoid dial routes that can incur external telephone charges.
 ## Asterisk and SIP
 
 Treat SIP/G.711 laboratory traffic as unencrypted unless
-separately protected.
+separately protected. SRTP uses SDES: SIP/SDP captures can contain
+media encryption keys. Do not share those captures without review;
+SRTP alone does not encrypt SIP signaling.
 
 Dedicated configurations default to loopback.
 
 Non-loopback startup requires explicit authorization.
 
-Restrict SIP and RTP access through appropriate firewall rules.
+Some native backends, including BinModem, bind wildcard IPv4 sockets
+even for a local destination. Restrict SIP and RTP access through appropriate firewall rules.
 ModemLab does not configure those rules automatically.
 
 Generated ATA credentials are random and stored in private files.
@@ -130,7 +133,9 @@ Do not rely exclusively on .gitignore to protect secrets.
 The shared archive utility verifies compressed archives before
 deleting their source directories.
 
-Use it only with dedicated diagnostic directories.
+The archive utility accepts only owned diagnostic directories carrying
+the marker created by ModemLab. Unmarked older directories are preserved;
+recover them manually with tar rather than adding a marker to arbitrary data.
 
 Do not point it at unrelated directories containing valuable data.
 

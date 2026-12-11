@@ -9,6 +9,7 @@ import subprocess
 import sys
 
 from configuration import ROOT, load_config
+from qualification import install_cancel_handler
 from lab_cli import new_bundle, archive_bundle
 
 
@@ -21,6 +22,7 @@ def checkpoint():
         [lab, "selftest", "asterisk"],
         [lab, "selftest", "windows-setup"],
         [lab, "selftest", "software"],
+        [lab, "selftest", "maintenance"],
         [lab, "selftest", "bridge"],
         [lab, "protocol", "selftest"],
         [lab, "line", "selftest"],
@@ -82,6 +84,7 @@ def requires_bundle(command):
         [lab, "selftest", "asterisk"],
         [lab, "selftest", "windows-setup"],
         [lab, "selftest", "software"],
+        [lab, "selftest", "maintenance"],
         [lab, "selftest", "bridge"],
         [lab, "protocol", "selftest"],
         [lab, "line", "selftest"],
@@ -174,6 +177,7 @@ def main():
     )
 
     args = parser.parse_args()
+    install_cancel_handler()
 
     command = args.command
 

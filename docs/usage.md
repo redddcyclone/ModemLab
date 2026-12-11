@@ -4,6 +4,9 @@
 
 ## Command overview
 
+For the short operational guide, start with [quickstart](quickstart.md).
+The historical qualification details below are retained as evidence.
+
 | Command | Purpose |
 | --- | --- |
 | ./lab setup | Prepare Python environment |
@@ -3461,6 +3464,27 @@ remained unchanged.
 
 This is native simulation qualification, not a live
 SIP PPP service or operating-system network connection.
+
+## Qualification prerequisites and cancellation
+
+Native line tests use a locally available GoogleTest CMake package by
+default; implicit FetchContent downloads are disabled. If it is missing,
+explicitly permit the upstream CMake dependency retrieval:
+
+    ./lab line ppp-sync --allow-fetch
+    ./lab line all --allow-fetch
+
+This may download GoogleTest at the version selected by the pinned
+D-Modem source (v1.14.0) into the temporary build directory. It does not
+install system packages. Network tests require the locked Cargo dependencies
+in the local cache. These are additional to production build prerequisites.
+
+Both `line` and `network` accept `--timeout SECONDS` (default 1800 per
+native command). A timed-out command returns 124; cancellation kills its
+process group and preserves the report. Forced host termination cannot
+guarantee archive creation. Direct D-Modem calls clear inherited DSP_, SIP_
+and DMODEM_ variables before applying explicit profiles; physical/manual
+server environment behavior remains unchanged.
 
 ## Benchmark parameters
 

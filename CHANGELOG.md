@@ -1,5 +1,48 @@
 # Changelog
 
+## 1.1.1 - 2026-12-10
+
+Maintenance and infrastructure consolidation.
+
+### Added
+
+- Linux and Windows infrastructure CI.
+- Machine-readable accepted-route inventory.
+- Local build receipts and binary provenance inspection.
+- Native qualification timeouts and cancellation handling.
+- Maintenance regression tests.
+- Concise operational quick-start guide.
+
+### Fixed
+
+- Inherited DSP and SIP environment isolation for direct D-Modem calls.
+- Preservation of explicit V.92 training configuration after environment cleanup.
+- MOH recovery verification using the original negotiated rates.
+- Archive ownership and dedicated-bundle safeguards.
+- Native process-group cleanup on timeout and cancellation.
+- Nested network qualification batch handling.
+- Operational validation under optimized Python.
+- Explicit opt-in retrieval of missing CMake test dependencies.
+
+### Security
+
+- Explicit SRTP/SDES packet capture warnings.
+- Improved documentation of native socket exposure and archive handling.
+
+### Validation
+
+- Consolidation checkpoint: 30/30 commands passed.
+- Six native BinModem PPP and HTTP call tests passed.
+- V.92 Quick Connect passed despite conflicting inherited DSP variables.
+- Direct V.34 SRTP call passed with verified payload and complete capture.
+- Both direct calls verified 16384 bytes in each direction.
+- All four upstream revisions and production binaries remained unchanged.
+
+Existing binary builds without receipts are reported as unrecorded.
+Receipts describe local build invocations, not clean-build attestations.
+The capability inventory describes accepted routes, not guaranteed
+interoperability. Existing MOH and BinModem proxy limitations remain.
+
 ## 1.1.0 - 2026-12-10
 
 Expanded software modem interoperability and native protocol

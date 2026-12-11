@@ -1,0 +1,133 @@
+# SPDX-License-Identifier: MIT
+import os
+import signal
+import subprocess
+import sys
+import tarfile
+import tempfile
+import time
+import unittest
+from pathlib import Path
+from unittest.mock import patch
+
+ROOT = Path(__file__).resolve().parents[1]
+sys.path.insert(0, str(ROOT / "runners/common"))
+from qualification import direct_environment, require, run_logged
+from lab_cli import new_bundle, archive_bundle
+from v92_profiles import configure, observe
+from capabilities import report
+from build_receipts import receipt_status, build
+
+
+class Maintenance(unittest.TestCase):
+    def test_environment(self):
+        old = {"DSP_V92": "0", "SIP_RED": "3", "DMODEM_NVRAM": "old", "PATH": "ok"}
+        for role in ("caller", "answerer"):
+            env = direct_environment(old)
+            self.assertEqual(env, {"PATH": "ok"})
+            configure("quick", role, env)
+            self.assertEqual(env["DSP_V92"], "1")
+            self.assertEqual(env["DSP_V92_QC"], "1")
+        self.assertEqual(old["DSP_V92"], "0")
+
+    def test_moh_dynamic_rates(self):
+        log = ("v34: V.92 connect 32000/48000\n"
+               "v34: modem-on-hold request\n"
+               "v34: MHack, T1 60 s: granted\n"
+               "v34: V.92 back from hold, 32000/48000\n")
+        self.assertTrue(observe("moh-caller-grant", "caller", log)["verified"])
+        self.assertFalse(observe("moh-caller-grant", "caller", log.replace("hold, 32000", "hold, 41333"))["verified"])
+        self.assertFalse(observe("moh-caller-grant", "caller", log.split("\n", 1)[1])["verified"])
+
+    def test_require(self):
+        with self.assertRaises(RuntimeError):
+            require(False, "missing")
+
+    def test_timeout_and_descendant(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            code = ("import subprocess,sys,time; "
+                    "c=subprocess.Popen([sys.executable,'-c','import time;time.sleep(60)']); "
+                    "print(c.pid,flush=True);time.sleep(60)")
+            rc = run_logged([sys.executable, "-c", code], p / "run.log", p, os.environ, 2)
+            self.assertEqual(rc, 124)
+            pid = int((p / "run.log").read_text().splitlines()[0])
+            stat = Path(f"/proc/{pid}/stat")
+            self.assert_process_stopped(stat)
+
+    def assert_process_stopped(self, stat):
+        deadline = time.monotonic() + 3
+        while time.monotonic() < deadline:
+            try:
+                if stat.read_text().rsplit(")", 1)[1].split()[0] == "Z":
+                    return
+            except FileNotFoundError:
+                return
+            time.sleep(0.05)
+        self.fail(f"Process still alive: {stat}")
+
+    def test_sigterm_cancels_group(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            p = Path(tmp)
+            code = ("from qualification import install_cancel_handler, run_logged; "
+                    "from pathlib import Path; import os, sys; install_cancel_handler(); "
+                    "run_logged([sys.executable,'-c','import os,time;print(os.getpid(),flush=True);time.sleep(60)'], Path('child.log'), Path('.'), os.environ, 60)")
+            env = dict(os.environ, PYTHONPATH=str(ROOT / "runners/common"))
+            with subprocess.Popen([sys.executable, "-c", code], cwd=p, env=env,
+                                  stdout=subprocess.DEVNULL, stderr=subprocess.DEVNULL) as process:
+                try:
+                    log = p / "child.log"
+                    deadline = time.monotonic() + 5
+                    while time.monotonic() < deadline and (not log.exists() or not log.stat().st_size):
+                        time.sleep(0.05)
+                    pid = int(log.read_text().strip())
+                    process.send_signal(signal.SIGTERM)
+                    self.assertNotEqual(process.wait(timeout=5), 0)
+                    self.assert_process_stopped(Path(f"/proc/{pid}/stat"))
+                finally:
+                    if process.poll() is None:
+                        process.kill()
+
+    def test_capabilities(self):
+        result = report()
+        self.assertEqual(result["pairs"], 16)
+        self.assertEqual(result["routes"], 233)
+        self.assertEqual(result["scope"], "accepted_by_planner_not_qualification")
+
+    def test_receipt_status(self):
+        state = {"revision": "abc", "pin": "abc", "tracked_changes": "", "binary_sha256": "123"}
+        self.assertEqual(receipt_status(state, None), "unrecorded")
+        self.assertEqual(receipt_status(state, {"state": state.copy()}), "recorded_build")
+        self.assertEqual(receipt_status(dict(state, binary_sha256="456"), {"state": state}), "stale_receipt")
+        self.assertEqual(receipt_status(dict(state, revision="def"), None), "source_mismatch")
+
+    def test_build_receipt(self):
+        with tempfile.TemporaryDirectory() as tmp:
+            root = Path(tmp)
+            old = {"revision": "abc", "pin": "abc", "tracked_changes": "", "binary_sha256": None}
+            new = dict(old, binary_sha256="123")
+            with patch("build_receipts.snapshot", side_effect=[old, new]), patch("build_receipts.subprocess.run", return_value=subprocess.CompletedProcess([], 0)):
+                self.assertEqual(build("dmodem", root), 0)
+            receipt = root / "build/receipts/dmodem.json"
+            self.assertTrue(receipt.is_file())
+            with patch("build_receipts.snapshot", return_value=new), patch("build_receipts.subprocess.run", return_value=subprocess.CompletedProcess([], 1)):
+                self.assertEqual(build("dmodem", root), 1)
+            self.assertFalse(receipt.exists())
+
+    def test_archive(self):
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"MODEMLAB_ARTIFACT_DIR": tmp}):
+            p = Path(tmp) / "valuable"
+            p.mkdir()
+            (p / "data").write_text("keep")
+            self.assertNotEqual(archive_bundle(p), 0)
+            self.assertEqual((p / "data").read_text(), "keep")
+            bundle = new_bundle({}, "maintenance")
+            (bundle / "data").write_text("test")
+            self.assertEqual(archive_bundle(bundle), 0)
+            self.assertFalse(bundle.exists())
+            with tarfile.open(str(bundle) + ".tgz") as archive:
+                self.assertEqual(archive.extractfile(bundle.name + "/data").read(), b"test")
+
+
+if __name__ == "__main__":
+    unittest.main(verbosity=2)

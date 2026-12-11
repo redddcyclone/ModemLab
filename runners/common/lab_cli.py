@@ -45,10 +45,12 @@ def new_bundle(config, prefix):
         "%Y%m%d-%H%M%S"
     )
 
-    return Path(tempfile.mkdtemp(
+    directory = Path(tempfile.mkdtemp(
         prefix=f"{prefix}-{stamp}-",
         dir=base,
     ))
+    (directory / ".modemlab-bundle").write_text("ModemLab bundle v1\n")
+    return directory
 
 
 def archive_bundle(directory):

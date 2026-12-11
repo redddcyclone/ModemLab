@@ -21,6 +21,14 @@ archive_bundle() {
         return 1
     fi
 
+    if [ ! -O "$SOURCE" ] ||
+       [ ! -f "$SOURCE/.modemlab-bundle" ] ||
+       [ -L "$SOURCE/.modemlab-bundle" ] ||
+       [ "$(cat -- "$SOURCE/.modemlab-bundle")" != "ModemLab bundle v1" ]; then
+        echo "[ERROR] Not a ModemLab-created bundle; source preserved" >&2
+        return 1
+    fi
+
     PARENT="$(dirname -- "$SOURCE")"
     NAME="$(basename -- "$SOURCE")"
     ARCHIVE="${SOURCE}.tgz"

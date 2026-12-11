@@ -32,6 +32,7 @@ from etc_profiles import (
     configure_etc, verify_etc_connect, observe_etc,
 )
 import v92_profiles as v92p
+from qualification import direct_environment
 import srtp_policy
 from mnp10 import (
     add_mnp10_option, validate_mnp10,
@@ -681,17 +682,14 @@ def run(args):
 
         env = os.environ.copy()
 
+        if server.get("direct_sip", False):
+            env = direct_environment(env)
+            env["SIP_SRTP"] = "require" if srtp else "no"
+
         if training != "auto":
             result["v92_environment"] = v92p.configure(
                 training, "answerer", env
             )
-
-        if server.get("direct_sip", False):
-            for key in list(env):
-                if key.startswith(("SIP_", "DMODEM_")):
-                    env.pop(key, None)
-
-            env["SIP_SRTP"] = "require" if srtp else "no"
 
         env.update({
             "SIP_LOGIN": "anonymous",

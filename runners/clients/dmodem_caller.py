@@ -18,6 +18,7 @@ from isdn_profiles import (
 )
 from compression import configure_compression
 import v92_profiles as v92p
+from qualification import direct_environment
 from mnp10 import configure_mnp10
 from etc_profiles import factory_command, configure_etc
 from error_control import (
@@ -222,13 +223,7 @@ class DModemCaller:
                 nobody.pw_gid,
             )
 
-        env = {
-            key: value
-            for key, value in os.environ.items()
-            if not key.startswith((
-                "SIP_", "DMODEM_",
-            ))
-        }
+        env = direct_environment(os.environ)
 
         env.update({
             "SIP_LOGIN": "anonymous",

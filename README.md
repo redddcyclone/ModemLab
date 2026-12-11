@@ -153,7 +153,8 @@ Physical modems are not required for these software tests.
 ## Documentation
 
 - [Installation and configuration](docs/installation.md)
-- [Usage and benchmark workflows](docs/usage.md)
+- [Quick start and current capabilities](docs/quickstart.md)
+- [Usage, benchmark workflows and historical qualification](docs/usage.md)
 - [Compatibility and validation results](docs/compatibility.md)
 - [Security and operational precautions](docs/security.md)
 - [Windows serial access](windows/README.md)

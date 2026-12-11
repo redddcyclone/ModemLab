@@ -1,0 +1,48 @@
+name: Infrastructure checks
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
+jobs:
+  linux:
+    runs-on: ubuntu-latest
+    timeout-minutes: 15
+    strategy:
+      matrix:
+        python: ['3.9', '3.13']
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+      - run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - run: |
+          source .venv/bin/activate
+          for script in lab runners/build runners/common/archive-bundle; do bash -n "$script" || exit 1; done
+          python -m compileall -q runners tests windows
+          for path in D-Modem BinModem libv90modem v90modem; do
+            test "$(git ls-tree HEAD -- "$path" | cut -d' ' -f1)" = 160000 || exit 1
+          done
+          python tests/maintenance_selftest.py
+          python -O tests/maintenance_selftest.py
+          for name in host deps asterisk windows-setup software bridge roundtrip orchestrator; do
+            ./lab selftest "$name" || exit 1
+          done
+          ./lab protocol selftest && ./lab line selftest && ./lab network selftest
+  windows:
+    runs-on: windows-latest
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - run: python -m pip install -r requirements.txt
+      - run: python tests/bridge_flow_selftest.py

@@ -43,30 +43,8 @@ CALLER_BINARIES = {
     "libv90modem": "build/libv90modem.a",
 }
 
-PAIR_MODES = {
-    ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "k56", "x2",),
-    ("v90modem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm"),
-    ("dmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "zyx", "vcvm", "v61", "v70", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "k56", "x2", "v91", "clear", "vfc", "pep", "v29-fastpos", "v22-fast", "v22bis-fast", "b212-fast"),
-    ("v90modem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
-    ("dmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "k56", "x2", "hst",),
-    ("v90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92", "x2", "k56"),
-    ("dmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "k56", "x2",),
-    ("v90modem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
-    ("binmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "x2", "k56"),
-    ("binmodem", "binmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "b202", "v23s", "v26", "v26-altb", "v33", "hst", "hst96", "varc", "varc-qam", "varc-pcm", "v34", "v90", "v92", "x2", "k56"),
-    ("binmodem", "dmodem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v32terbo", "v26ter", "v26bis", "hst", "v34", "v90", "v92", "x2", "k56"),
-    ("binmodem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "hst", "v90", "v92", "x2", "k56"),
-    ("libv90modem", "v90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "libv90modem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "dmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
-    ("libv90modem", "binmodem"): ("v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92"),
-}
+from capabilities import PAIR_MODES, SUPPORTED_PAIRS
 
-PAIR_MODES[("dmodem", "dmodem")] += tuple(
-    mode for mode in ISDN_PROFILES if mode != "clear"
-)
-
-SUPPORTED_PAIRS = frozenset(PAIR_MODES)
 
 ANSWERERS = {
     "v90modem": {
@@ -603,6 +581,8 @@ def supervise_software(config, plan, directory, child_factory):
                 f"{caller_name} binary unavailable; run ./lab build {caller_name}"
             )
 
+        if plan.get("srtp") and packet_capture.enabled():
+            print("[WARNING] SRTP capture may contain SDES media keys; keep private.", flush=True)
         packet_capture.start()
 
         caller_policy = native_software_ec_policy(

@@ -16,6 +16,7 @@ from pathlib import Path
 from configuration import load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
+from qualification import install_cancel_handler
 
 
 PROFILES = {
@@ -156,6 +157,8 @@ def run_profile(config, repository, binary, profile, directory):
             "PYTHONUNBUFFERED": "1",
         })
 
+        if profile == "srtp" and capture.enabled():
+            print("[WARNING] SRTP capture may contain SDES media keys; keep private.", flush=True)
         capture.start()
 
         with (directory / "reference-peer.log").open("wb") as log:
@@ -280,6 +283,7 @@ def main():
     if args.profile == "selftest":
         return selftest()
 
+    install_cancel_handler()
     config = load_config()
     repository = project_path(
         config["servers"]["dmodem"]["repository"]

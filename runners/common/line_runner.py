@@ -2,7 +2,9 @@
 """Native leased-line and wideband simulation qualification."""
 
 import argparse
+from qualification import require, run_logged, install_cancel_handler
 import hashlib
+from functools import partial
 import json
 import os
 import subprocess
@@ -45,6 +47,10 @@ PROFILES = {
         ("dsvd_audio_test", "dmodemd", "*", 2),
     ),
 }
+
+
+def fetchcontent_option(allow_fetch=False):
+    return "-DFETCHCONTENT_FULLY_DISCONNECTED=" + ("OFF" if allow_fetch else "ON")
 
 
 def test_key(profile, target, combined):
@@ -143,6 +149,8 @@ def selftest():
 
     checks = [
         len(expected) == 3,
+        fetchcontent_option() == "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
+        fetchcontent_option(True) == "-DFETCHCONTENT_FULLY_DISCONNECTED=OFF",
         len({test_key(p, t[0], True) for p in PROFILES for t in PROFILES[p]})
         == sum(len(items) for items in PROFILES.values()),
         test_key("voice", "core_test", False) == "core_test",
@@ -163,28 +171,6 @@ def selftest():
 
     print(f"Passed: {sum(checks)}/{len(checks)}")
     return 0 if all(checks) else 1
-
-
-def run(command, logfile, cwd, env):
-    print("$", " ".join(map(str, command)), flush=True)
-
-    with logfile.open("wb") as log:
-        result = subprocess.run(
-            list(map(str, command)),
-            stdout=log,
-            stderr=subprocess.STDOUT,
-            stdin=subprocess.DEVNULL,
-            cwd=cwd,
-            env=env,
-        )
-
-    if result.returncode:
-        print(
-            logfile.read_text(errors="replace")[-6000:],
-            flush=True,
-        )
-
-    return result.returncode
 
 
 def revision(repository):
@@ -208,7 +194,13 @@ def main():
     )
     parser.add_argument("--jobs", type=int, default=4)
     parser.add_argument("--target", help="Run only one target of a named profile")
+    parser.add_argument("--timeout", type=int, default=1800,
+                        help="Maximum seconds per native command")
+    parser.add_argument("--allow-fetch", action="store_true",
+                        help="Permit upstream CMake to fetch missing test dependencies")
     args = parser.parse_args()
+    if args.timeout < 1:
+        parser.error("--timeout must be positive")
 
     if args.target and (
         args.profile not in PROFILES
@@ -222,6 +214,8 @@ def main():
     if args.profile == "selftest":
         return selftest()
 
+    install_cancel_handler()
+    run = partial(run_logged, timeout=args.timeout)
     config = load_config()
     repository = project_path(
         config["servers"]["dmodem"]["repository"]
@@ -234,6 +228,7 @@ def main():
         "kind": "native-line-simulation",
         "profile": args.profile,
         "target": args.target,
+        "dependency_fetch_allowed": args.allow_fetch,
         "tests": {},
         "success": False,
     }
@@ -252,7 +247,7 @@ def main():
 
     try:
         report["revision"] = revision(repository)
-        assert clean(repository), "D-Modem sources modified"
+        require(clean(repository), "D-Modem sources modified")
 
         before = hashlib.sha256(binary.read_bytes()).hexdigest()
         report["production_before"] = before
@@ -266,6 +261,7 @@ def main():
                 "cmake", "-S", repository, "-B", build,
                 "-DCMAKE_BUILD_TYPE=Release",
                 "-DDMODEM_TESTS=ON",
+                fetchcontent_option(args.allow_fetch),
                 "-DDMODEM_DMODEMD=OFF",
                 "-DDMODEM_ASTERISK=OFF",
                 "-DDMODEM_APP_DMODEM=OFF",
@@ -279,7 +275,10 @@ def main():
                 build, env,
             )
 
-            assert report["configure_rc"] == 0
+            require(report["configure_rc"] == 0,
+                    "CMake configure failed; see configure.log" + (
+                        " (dependency fetch allowed)" if args.allow_fetch else
+                        " (local GoogleTest required; --allow-fetch permits upstream retrieval)"))
 
             for profile in profiles:
                 for target, subdir, selector, count in PROFILES[profile]:
@@ -300,11 +299,11 @@ def main():
                             build, env,
                         )
 
-                        assert entry["build_rc"] == 0
+                        require(entry["build_rc"] == 0, "Native target build failed")
 
                         exe = build / subdir / target
 
-                        assert exe.is_file(), str(exe)
+                        require(exe.is_file(), f"Missing executable: {exe}")
 
                         entry["binary_sha256"] = hashlib.sha256(
                             exe.read_bytes()
@@ -312,22 +311,21 @@ def main():
 
                         listing = directory / (key + "-inventory.log")
 
-                        assert run(
+                        require(run(
                             [
                                 exe,
                                 "--gtest_filter=" + selector,
                                 "--gtest_list_tests",
                             ],
                             listing, exe.parent, env,
-                        ) == 0
+                        ) == 0, "Native inventory failed")
 
                         expected = inventory(
                             listing.read_text(errors="replace")
                         )
 
-                        assert len(expected) == count, (
-                            target, len(expected), count
-                        )
+                        require(len(expected) == count,
+                                f"{target}: expected {count} tests, found {len(expected)}")
 
                         xml = directory / (key + ".xml")
 
@@ -384,6 +382,8 @@ def main():
             )
         )
 
+    except KeyboardInterrupt:
+        report["interrupted"] = True
     except Exception as exc:
         report["error"] = str(exc) or repr(exc)
 

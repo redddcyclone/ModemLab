@@ -2,6 +2,7 @@
 """Native BinModem PPP and network stack qualification."""
 
 import argparse
+from qualification import require, run_logged, install_cancel_handler
 import hashlib
 import json
 import os
@@ -12,6 +13,7 @@ import tempfile
 from pathlib import Path
 
 from configuration import ROOT, load_config, project_path
+from lab_cli import new_bundle, archive_bundle
 
 
 PROFILES = {
@@ -124,13 +126,18 @@ def main():
         choices=(*PROFILES, "all", "selftest"),
     )
 
+    parser.add_argument("--timeout", type=int, default=1800,
+                        help="Maximum seconds per native command")
     args = parser.parse_args()
+    if args.timeout < 1:
+        parser.error("--timeout must be positive")
 
     if args.profile == "selftest":
         return 0 if selftest() else 1
 
-    directory = Path(os.environ["MODEMLAB_ARTIFACT_DIR"])
-    directory.mkdir(parents=True, exist_ok=True)
+    install_cancel_handler()
+    config = load_config()
+    directory = new_bundle(config, "network").resolve()
 
     report = {
         "kind": "native-network-qualification",
@@ -139,9 +146,7 @@ def main():
     }
 
     try:
-        assert selftest()
-
-        config = load_config()
+        require(selftest(), "Network parser selftest failed")
         repository = project_path(
             config["servers"]["binmodem"]["repository"]
         )
@@ -188,22 +193,7 @@ def main():
 
                 logfile = directory / (profile + ".log")
 
-                with logfile.open("w") as log:
-                    with subprocess.Popen(
-                        command,
-                        cwd=repository,
-                        env=env,
-                        stdout=subprocess.PIPE,
-                        stderr=subprocess.STDOUT,
-                        text=True,
-                        errors="replace",
-                    ) as process:
-
-                        for line in process.stdout:
-                            print(line, end="", flush=True)
-                            log.write(line)
-
-                        rc = process.wait()
+                rc = run_logged(command, logfile, repository, env, args.timeout)
 
                 entry = inspect(logfile.read_text(), EXPECTED_COUNTS[profile])
                 entry["expected"] = EXPECTED_COUNTS[profile]
@@ -230,6 +220,8 @@ def main():
             )
         )
 
+    except KeyboardInterrupt:
+        report["interrupted"] = True
     except Exception as exc:
         report["error"] = str(exc) or repr(exc)
 
@@ -240,7 +232,8 @@ def main():
 
         print(json.dumps(report, indent=2), flush=True)
 
-    return 0 if report["success"] else 1
+    archived = archive_bundle(directory)
+    return 0 if archived == 0 and report["success"] else 1
 
 
 if __name__ == "__main__":
