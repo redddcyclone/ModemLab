@@ -5,7 +5,7 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 295 accepted routes are not 295 successful calls.
+The 300 accepted routes are not 300 successful calls.
 
 ## Source references
 
@@ -33,7 +33,7 @@ The 295 accepted routes are not 295 successful calls.
 | libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; A-law and extended rate/control options not yet exposed |
 | libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
 | libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
-| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Restricted 56k, transparent/PPP, V.120 XID/compression and additional controls remain open |
+| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Stage 6B4b adds restricted 56k and V.120 Annex C V.42bis profiles. Transparent/PPP need a framed client, not generic random byte echo; V.120 XID verification needs positive wire evidence (native clear_channel_test covers it). Additional live controls remain open |
 | v90modem link/recovery/media | Native trace tools and selected SIP data | Stage 6B3 integrates both pinned native test lists, including symbol-rate, framing/compression, V.92 MOH and recovery tests; live public controls still require review |
 | v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Native fast/slow suites now exposed for standalone cases; ten external HSF/Courier cases remain excluded with explicit inventory. Individual capabilities and end-to-end scope must still be verified; do not infer full fax or MLPPP implementation from test names |
 

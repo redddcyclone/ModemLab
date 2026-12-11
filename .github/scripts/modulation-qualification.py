@@ -22,7 +22,7 @@ CASES = [
     ("v90modem", "v90modem", "v91", 4096),
     ("binmodem", "binmodem", "v91", 4096),
     *[("v90modem", "v90modem", mode, 128 if mode == "v110-75" else 1024)
-      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack")],
+      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56")],
     ("libv90modem", "libv90modem", "v32terbo", 4096),
     ("libv90modem", "binmodem", "v32terbo", 4096),
     ("binmodem", "libv90modem", "v32terbo", 4096),

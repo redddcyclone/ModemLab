@@ -997,6 +997,10 @@ def supervise_software(config, plan, directory, child_factory):
             try:
                 if cleardown and not rt["success"]:
                     raise RuntimeError("Native cleardown requires verified payload")
+                if caller_name == answerer_name == "v90modem" and plan["client_mode"] in v90_bearer.COMPRESSED:
+                    if not rt["success"]:
+                        raise RuntimeError("Annex C verification requires completed payload")
+                    result["caller_bearer_diagnostics"] = originator.bearer_diagnostics()
                 originator.hangup()
 
                 result["hangup_method"] = (
@@ -1061,7 +1065,8 @@ def supervise_software(config, plan, directory, child_factory):
             ).read_text(errors="replace")
 
             if caller_name == answerer_name == "v90modem" and plan["client_mode"] in v90_bearer.PROFILES:
-                result["caller_v90_bearer"] = v90_bearer.observe(plan["client_mode"], result.get("connect"), caller_native_log)
+                result["caller_v90_bearer"] = v90_bearer.observe(plan["client_mode"], result.get("connect"), caller_native_log,
+                    result.get("caller_bearer_diagnostics", []))
                 result["v90_bearer_verified"] = bool(result["caller_v90_bearer"]["verified"] and answer.get("v90_bearer", {}).get("verified"))
                 if not result["v90_bearer_verified"]:
                     result["v90_bearer_error"] = "Missing bilateral native digital bearer evidence"

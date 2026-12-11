@@ -257,6 +257,10 @@ class V90ModemCaller:
 
         raise RuntimeError("Caller CONNECT timeout")
 
+    def bearer_diagnostics(self):
+        return v90_bearer.read_compression(
+            lambda command: at_command(self.control, command, self.transcript))
+
     def hangup(self):
         self.send_at("ATH")
         self.hangup_sent = True

@@ -116,7 +116,7 @@ def control_events(port, buffer, transcript):
 
 def binary_echo(
     control, data, process, hold,
-    transcript, result,
+    transcript, result, mode=None,
 ):
     started = time.monotonic()
     last_report = started
@@ -155,6 +155,11 @@ def binary_echo(
 
             if payload:
                 result["rx_bytes"] += len(payload)
+
+                if mode in v90_bearer.COMPRESSED and not v90_bearer.compression_observed(result.get("bearer_diagnostics", [])):
+                    # The split control PTY stays in AT mode during DATA.
+                    result["bearer_diagnostics"] = v90_bearer.read_compression(
+                        lambda command: at_command(control, command, transcript))
 
                 written = data.write(payload)
 
@@ -462,7 +467,7 @@ def run(args):
                         process,
                         args.hold,
                         transcript,
-                        result,
+                        result, mode=args.mode,
                     )
 
                     result["success"] = (
@@ -565,7 +570,8 @@ def run(args):
         if args.mode in v90_bearer.PROFILES and not args.smoke:
             path = directory / "server.log"
             result["v90_bearer"] = v90_bearer.observe(args.mode, result.get("connect"),
-                path.read_text(errors="replace") if path.is_file() else "")
+                path.read_text(errors="replace") if path.is_file() else "",
+                result.get("bearer_diagnostics", []))
             if not result["v90_bearer"]["verified"]:
                 result["success"] = False
                 result["v90_bearer_error"] = "Native bearer evidence missing"

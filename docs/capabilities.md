@@ -77,3 +77,8 @@ CLEAR, 18 async V.110 rates, 12 synchronous V.110 rates, V.120 UI and
 V.120 acknowledged mode. Use auto policy for these v90modem profiles;
 D-Modem's existing explicit policies are unchanged. See qualification
 and the [parity ledger](upstream-parity.md). Pending live evidence.
+
+Stage 6B4b extends the accepted route inventory to 300, with v90modem
+restricted CLEAR and V.120 at 56000 bit/s and V.120 Annex C compression
+at 64000/56000 bit/s. All require auto policy and a direct self-pair;
+compression is intrinsic to the named native V.120 profile.

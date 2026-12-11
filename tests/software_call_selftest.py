@@ -2036,22 +2036,35 @@ class SoftwareTests(unittest.TestCase):
                 self.assertEqual(env.get("ME_V110_SYNC") == "1", sync)
                 self.assertEqual(env.get("ME_V120_ACK") == "1", ack)
                 commands = []
-                bearer.configure(mode, commands.append)
+                bounded = native == "v110" or rate == 56000
+                readback = f"+MS: {native.upper()},0,0,{rate},0,{rate}" if bounded else f"+MS: {native.upper()},1,0,0,0,0"
+                def command(text):
+                    commands.append(text)
+                    return [readback, "OK"] if text == "AT+MS?" else ["OK"]
+                bearer.configure(mode, command)
+                with self.assertRaises(RuntimeError):
+                    bearer.configure(mode, lambda text: ["OK"])
                 self.assertTrue(commands[0].startswith("AT+MS="))
+                self.assertEqual(env.get("ME_V120_COMPRESS") == "1", mode in bearer.COMPRESSED)
+                restriction = "restricted, bit 8 = 1" if rate == 56000 else "unrestricted"
+                diagnostics = ["V.42bis over V.120 P0 3 P1 1024 P2 32, sent 128 -> 128 octets"] if mode in bearer.COMPRESSED else []
                 prefix = "Codec: CLEARMODE (RFC 4040, octets passed unmodified)\n"
                 if native == "v110":
                     log = f"V.110: {rate} bit/s {'synchronous' if sync else 'async'} on a 9600 bit/s RA0 stream, 16 kbit/s intermediate rate, no V.8; searching for framing\nV.110: far end's S = X = ON; 107/109 ON, CONNECT {rate}"
                 elif native == "v120":
-                    log = ("V.120 Q.922 acknowledged mode" if ack else "V.120 UI frames") + ": 64000 bit/s on the DS0 (unrestricted), no V.8"
+                    log = ("V.120 Q.922 acknowledged mode" if ack else "V.120 UI frames") + f": {rate} bit/s on the DS0 ({restriction}), no V.8"
                     if ack:
                         log += "\nV.120 acknowledged mode: link up, 0 UI fallbacks, 0 resets, 0 go-back-N rewinds"
                 else:
-                    log = "clear channel: 64000 bit/s on the DS0 (unrestricted), no V.8"
-                self.assertTrue(bearer.observe(mode, f"CONNECT {rate}", prefix+log)["verified"])
+                    log = f"clear channel: {rate} bit/s on the DS0 ({restriction}), no V.8"
+                self.assertTrue(bearer.observe(mode, f"CONNECT {rate}", prefix+log, diagnostics)["verified"])
+                if mode in bearer.COMPRESSED:
+                    self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", prefix+log)["verified"])
+                    self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", prefix+log, [diagnostics[0].replace("P0 3","P0 0")])["verified"])
                 self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", log)["verified"])
                 self.assertFalse(bearer.observe(mode, "CONNECT 1", prefix+log)["verified"])
                 if ack:
-                    self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", prefix+log.replace("0 UI fallbacks","1 UI fallbacks"))["verified"])
+                    self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", prefix+log.replace("0 UI fallbacks","1 UI fallbacks"), diagnostics)["verified"])
         plan = build_software_plan(config(), args(modem="binmodem", server="binmodem", mode="v91"))
         self.assertIn("binmodem_v91_verified", required_controls(plan))
         self.assertEqual(BinModemCaller(ROOT/"unused", ROOT, 15060, 90, 120, mode="v91").native_mode, "V91")

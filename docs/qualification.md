@@ -708,3 +708,24 @@ These are native qualification, not arbitrary-file SIP transfer or a new
 interactive BBS interface. Complete native assertion failures are findings
 in CI; missing evidence or dependency errors still fail CI. Manual runs
 are strict. Production binaries and Cargo.lock must remain unchanged.
+
+## Stage 6B4b: restricted 56k and V.120 Annex C
+
+```sh
+./lab run v90modem v90modem --mode clear-56 --size 1K --error-control auto
+./lab run v90modem v90modem --mode v120-56 --size 1K --error-control auto
+./lab run v90modem v90modem --mode v120-ack-56 --size 1K --error-control auto
+./lab run v90modem v90modem --mode v120-v42bis --size 1K --error-control auto
+./lab run v90modem v90modem --mode v120-v42bis-56 --size 1K --error-control auto
+```
+
+Require exact +MS readback for all v90modem digital bearer profiles.
+Restricted mode requires CONNECT 56000 and the native restricted bearer
+marker on both sides. Annex C requires native Q.922 acknowledged link,
+no UI fallback, and live ATI11 evidence of bidirectional V.42bis
+(P0 3 P1 1024 P2 32), not just setting ME_V120_COMPRESS. This proves
+negotiation; incompressible payload is not expected to shrink.
+Generic roundtrip cannot qualify transparent or PPP clear channel:
+transparent forwards idle octets, PPP needs actual RFC 1662 frames.
+These and V.120 XID verification remain covered by native clear_channel_test,
+not claimed as live ModemLab data profiles. Pending CI.
