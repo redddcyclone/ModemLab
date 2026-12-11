@@ -1174,3 +1174,18 @@ failure logs include phase and received bytes. Three native Bell103/V21
 automode selections added. BBS V.34 now attempts native V.8, still
 requires exact carrier. V.80 requires fresh frame after ATO. Stale MNP
 negative policy assertion updated with positive and negative cases.
+
+## Stage 6B5k: native fax DTE control qualification
+
+```sh
+./lab line fax-at --allow-fetch
+```
+
+Runs the original `core_test` Class 1/2 controls and parameterized
+Class 2/2.0 document calls: 24 pinned cases, independent of the DSP
+suite. Includes timeouts, +FCERROR, +FNR reporting, post-page DLE,
+polling (including V.34), subaddress, format/width/length conversion,
+procedure interrupt, nonstandard frames, T.38 and class-2 document
+calls. Native simulation, not an external fax application or physical
+line certification. Service CI records actual native test failures
+separately from infrastructure/evidence errors.

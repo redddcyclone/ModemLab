@@ -45,6 +45,11 @@ PROFILES = {
         ("class1_t38_test", "dsp/test", "*", 15),
         ("dmodem_fax_test", "dsp/test", "*", 16),
     ),
+    # Core/DTE-level fax is distinct from the DSP and document campaigns.
+    "fax-at": (
+        ("core_test", "core/test",
+         "Core.FaxClass1*:Core.Fax2*:Classes/CoreFax2.TwoPages/*", 24),
+    ),
     "ppp-sync": (
         ("clear_call_test", "dsp/test", "Clear.PppFrames", 1),
     ),

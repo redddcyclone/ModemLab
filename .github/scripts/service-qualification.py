@@ -12,6 +12,7 @@ PROFILES = {
     "fax": {"fax_test": 74, "t38_gateway_test": 13, "class1_v34_test": 5,
             "t38_test": 34, "t30_v34_test": 3, "class1_t38_test": 15,
             "dmodem_fax_test": 16},
+    "fax-at": {"core_test": 24},
     "voice": {"voice_codec_test": 6, "pump_test": 10, "core_test": 14, "dsvd_audio_test": 2},
     "services": {"core_test": 33, "sms_pdu_test": 9},
     "vendor": {"core_test": 8, "hayes_test": 14, "zcrypt_test": 6, "link_test": 3},
