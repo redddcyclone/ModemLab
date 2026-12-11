@@ -241,6 +241,10 @@ def main():
         p.error("Provide one input except for fixtures; positive jobs/timeout required")
     if args.native_options and args.profile!="answer":
         p.error("Native options belong to answer replay")
+    if args.alaw and args.profile not in ("answer","caller","fields"):
+        p.error("A-law selection is supported only by answer, caller and fields")
+    if args.profile!="pcap" and any(x is not None for x in (args.sent,args.red,args.start_time,args.end_time)):
+        p.error("RTP stream selection and time range belong to pcap conversion")
     flags={"-V","-3","-E","-E0","-T","-N","-9","-Q","-x","-A","-k","-K","-1","-R","-L","-W","-B","-H","-C","-M","-F","-X"}
     values={"-u","-d","-l","-r","-e","-P","-q","-s"}
     i=0
