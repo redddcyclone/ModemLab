@@ -35,7 +35,7 @@ The 307 accepted routes are not 307 successful calls.
 | libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
 | v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Stage 6B4b adds restricted 56k and V.120 Annex C V.42bis profiles. Transparent/PPP need a framed client, not generic random byte echo; V.120 XID verification needs positive wire evidence (native clear_channel_test covers it). Additional live controls remain open |
 | v90modem link/recovery/media | Native trace tools and selected SIP data | Stage 6B3 integrates both pinned native test lists, including symbol-rate, framing/compression, V.92 MOH and recovery tests; live public controls still require review |
-| v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Native fast/slow suites now exposed for standalone cases; ten external HSF/Courier cases remain excluded with explicit inventory. Individual capabilities and end-to-end scope must still be verified; do not infer full fax or MLPPP implementation from test names |
+| v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Native fast/slow suites now exposed for standalone cases; ten external HSF/Courier cases and one untracked reference recording remain blocked with explicit inventory. Individual capabilities and end-to-end scope must still be verified; do not infer full fax or MLPPP implementation from test names |
 
 ## Closure order
 

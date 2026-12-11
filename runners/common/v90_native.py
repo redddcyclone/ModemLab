@@ -22,7 +22,8 @@ PIN = "d65c2a8c086351a8aed81afa359f77eee1eb762b"
 TOTALS = {"fast": 889, "slow": 34}
 EXCLUDED = {"fast": (118, 120), "slow": (55, 59, 90, 94, 100, 103, 106, 110)}
 EXTERNAL = r"tools/k56flex_hsf_pair\.py|tools/test_k56flex_hsf_impairments\.py|--peer native-hsf|\.\./courier-emu"
-FILTER = r"^(?!.*(?:" + EXTERNAL + r"))"
+MISSING_RECORDING = r"reference-data/artifacts/rf-bbs-2/live-rx\.g711"
+FILTER = r"^(?!.*(?:" + EXTERNAL + "|" + MISSING_RECORDING + r"))"
 STARTUP_ERROR = re.compile(
     r"command not found|No such file or directory|ModuleNotFoundError:|ImportError:|"
     r"Permission denied|cannot open shared object file|Exec format error|"
@@ -35,12 +36,16 @@ def inventory(text, tier):
         command = line.strip()
         if not command or command.startswith(("#", "@group")):
             continue
-        excluded = bool(re.search(EXTERNAL, command))
+        excluded = ("external_peer" if re.search(EXTERNAL, command) else
+                    "untracked_reference_recording" if re.search(MISSING_RECORDING, command) else None)
         rows.append({"id": f"{tier}.list:{number}", "command": command,
-                     "excluded": "external_peer" if excluded else None})
+                     "excluded": excluded})
     require(len(rows) == TOTALS[tier], "Native list inventory changed")
-    require(tuple(int(row["id"].split(":")[1]) for row in rows if row["excluded"])
+    require(tuple(int(row["id"].split(":")[1]) for row in rows if row["excluded"] == "external_peer")
             == EXCLUDED[tier], "Native external dependency inventory changed")
+    require(tuple(int(row["id"].split(":")[1]) for row in rows
+                  if row["excluded"] == "untracked_reference_recording")
+            == ((242,) if tier == "fast" else ()), "Native recording dependency inventory changed")
     return rows
 
 
@@ -54,7 +59,9 @@ def inspect(rows, logdir, console, rc):
     lines = timings.read_text(errors="replace").splitlines()
     if len(lines) != len(expected):
         return {"complete": False, "success": False, "error": "Timing inventory mismatch"}
-    failed_lines = re.findall(r"^  (FAIL|TIMEOUT) \((exit -?\d+|killed)\) (\S+) (.*)$", console, re.M)
+    # The frozen run_tests.py prints TWO spaces before the original command.
+    # Preserve its text exactly; do not strip command contents or relax identity.
+    failed_lines = re.findall(r"^  (FAIL|TIMEOUT) \((exit -?\d+|killed)\) (\S+)  (.*)$", console, re.M)
     failures = {case: (status, code, command) for status, code, case, command in failed_lines}
     if len(failures) != len(failed_lines):
         return {"complete": False, "success": False, "error": "Duplicate native failures"}
@@ -88,11 +95,15 @@ def inspect(rows, logdir, console, rc):
                 content = log.read_text(errors="replace")
                 if rotated.is_file():
                     content = rotated.read_text(errors="replace") + content
-                native_failure = not STARTUP_ERROR.search(content)
+                # A command header by itself is not proof of execution.
+                # Do not treat tokens in the echoed command as startup errors.
+                body = content.split("\n", 2)[-1] if content.startswith("# " + case + "\n") else content
+                native_failure = bool(body.strip() and not STARTUP_ERROR.search(body))
             ok = ok and native_failure
         complete = complete and ok
         outcomes.append({"id": case, "command": command, "seconds": seconds,
                          "native_status": status, "log_present": bool(present),
+                         "exit_evidence": evidence[1] if status != "PASS" and evidence else None,
                          "classification": "PASS" if status == "PASS" and ok else
                              "NATIVE_FAILURE_UNATTRIBUTED" if native_failure else "INTEGRATION_OR_EVIDENCE_FAILURE"})
     passed = sum(row["native_status"] == "PASS" for row in outcomes)
@@ -166,10 +177,14 @@ def selftest():
         timing.write_text(good.replace("fast.list:11","fast.list:10"))
         tests.append(not inspect(rows,logdir,summary,0)["complete"])
         timing.write_text(good.replace("PASS\tfast.list:11","FAIL\tfast.list:11"))
-        fail = "1 passed, 1 failed, 1s wall, -j 4\n  FAIL (exit 1) fast.list:11 ./b\n"
+        fail = "1 passed, 1 failed, 1s wall, -j 4\n  FAIL (exit 1) fast.list:11  ./b\n"
         result = inspect(rows,logdir,fail,1)
         tests.extend((result["complete"], not result["success"],
                       not inspect(rows,logdir,fail.replace("exit 1","exit 127"),1)["complete"]))
+        tests.append(not inspect(rows,logdir,fail.replace("11  ./b","11 ./b"),1)["complete"])
+        tests.append(not inspect(rows,logdir,fail.replace("11  ./b","11  ./different"),1)["complete"])
+        (logdir/"0001.log").write_text("# fast.list:11\n# ./b\n")
+        tests.append(not inspect(rows,logdir,fail,1)["complete"])
         (logdir/"0001.log").write_text("# fast.list:11\n# ./b\nModuleNotFoundError: missing\n")
         tests.append(not inspect(rows,logdir,fail,1)["complete"])
         (logdir/"0001.log").unlink()
@@ -228,6 +243,12 @@ def run(config, args):
                             console.read_text(errors="replace"),rc),returncode=rc)
                         row = report["tiers"][tier]
                         print(f"{tier}: {row.get('passed',0)}/{row.get('expected',0)}, complete={row['complete']}",flush=True)
+                        for case in row.get("cases", []):
+                            if case["classification"] != "PASS":
+                                print(json.dumps(case, ensure_ascii=True), flush=True)
+                        for case in report["inventory"][tier]:
+                            if case["excluded"]:
+                                print(json.dumps({"blocked": case["id"], "reason": case["excluded"]}), flush=True)
                     report["test_tree_unchanged"] = revision(work)==PIN and clean(work)
                 finally:
                     if work.exists():

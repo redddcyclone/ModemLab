@@ -783,3 +783,17 @@ The 60k tables are private to this library, mu-law only. All four
 profiles are restricted to direct localhost self-pairs; do not use them
 with physical or other backend clients. No version-1 interoperability
 claim. These four calls are candidates pending live CI.
+
+### Native v90modem CI evidence correction
+
+The frozen native runner separates its failed-case ID and command by two
+spaces. The initial evidence parser expected one, which rejected real
+failed-case evidence. The corrected parser matches the exact native
+format, and missing logs/commands/startup errors still fail integration.
+The pinned tree does not track the recording used by fast.list:242;
+its archived scratch log explicitly reports that the file cannot be
+opened. Mark this case blocked by unavailable reference data, separate
+from ten external-peer dependencies. The standalone inventory is now
+886 fast + 26 slow = 912 selected, 11 blocked, 923 total. A local
+recording is not copied into the isolated frozen checkout implicitly.
+Historical counts in earlier sections describe earlier runs.
