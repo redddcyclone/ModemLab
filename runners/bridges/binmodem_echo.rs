@@ -7,6 +7,7 @@
 //!
 //! No changes to the upstream modem implementation are required.
 
+mod fax_document;
 use modem::{Modem, State};
 use ppp::{auth::Account, lcp::Auth, link::{Authentication, Link}};
 use std::collections::BTreeSet;
@@ -1405,6 +1406,10 @@ fn selftest() -> Result<bool, String> {
 fn main_result() -> Result<bool, String> {
     let mut args: Vec<String> =
         std::env::args().skip(1).collect();
+
+    if args.first().map(String::as_str) == Some("--fax-document") {
+        return fax_document::run(&args[1..]);
+    }
 
     if args.len() == 1 && args[0] == "--selftest" {
         return selftest();

@@ -13,6 +13,7 @@ from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 
 SOURCE = ROOT / "runners/bridges/binmodem_echo.rs"
+FAX_SOURCE = ROOT / "runners/bridges/fax_document.rs"
 BUILD = ROOT / "build/binmodem-echo"
 MANIFEST = BUILD / "Cargo.toml"
 STAMP = BUILD / "build-info.json"
@@ -73,6 +74,7 @@ def source_identity(repo):
     return {
         "revision": revision,
         "adapter_sha256": digest(SOURCE),
+        "fax_adapter_sha256": digest(FAX_SOURCE),
         "upstream_lock_sha256": digest(
             repo / "Cargo.lock"
         ),
@@ -101,6 +103,8 @@ def build(config):
         source_dir / "main.rs",
     )
 
+    shutil.copy2(FAX_SOURCE, source_dir / "fax_document.rs")
+
     shutil.copy2(
         repo / "Cargo.lock",
         BUILD / "Cargo.lock",
@@ -118,7 +122,7 @@ def build(config):
         "[dependencies]",
     ]
 
-    for crate in ("modem", "sip", "line", "ppp", "login", "proxy"):
+    for crate in ("modem", "sip", "line", "ppp", "login", "proxy", "fax"):
         dependency = repo / "crates" / crate
 
         if not (

@@ -1,0 +1,136 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+//! Document I/O adapter. The call loop follows the pinned upstream
+//! crates/modem/tests/t38_pair.rs (GPL-3.0-or-later); all fax logic is native.
+use fax::{call::Phase, page::{Page, Resolution, WIDTH}, t30::Modulation};
+use modem::{Modem, State};
+use std::{fs, io::Write, path::Path, thread, time::{Duration, Instant}};
+
+fn page(path: &Path, resolution: Resolution) -> Result<Page, String> {
+    // Python normalizes arbitrary valid P4 whitespace/comments before launch.
+    let data = fs::read(path).map_err(|e| e.to_string())?;
+    let mut parts = data.splitn(3, |b| *b == b'\n');
+    if parts.next() != Some(b"P4".as_slice()) { return Err("Invalid P4".into()); }
+    let dim = std::str::from_utf8(parts.next().ok_or("Missing dimensions")?).map_err(|e| e.to_string())?;
+    let mut dims = dim.split_ascii_whitespace();
+    let w: usize = dims.next().ok_or("Missing width")?.parse().map_err(|_| "Invalid width")?;
+    let h: usize = dims.next().ok_or("Missing height")?.parse().map_err(|_| "Invalid height")?;
+    let bits = parts.next().ok_or("Missing raster")?;
+    if w != WIDTH || h == 0 || h > 2287 || dims.next().is_some() || bits.len() != h * WIDTH / 8 {
+        return Err("Invalid fax raster".into());
+    }
+    Ok(Page { resolution, lines: bits.chunks_exact(WIDTH / 8)
+        .map(|row| row.iter().flat_map(|b| (0..8).map(move |i| (*b & (0x80 >> i)) != 0)).collect())
+        .collect() })
+}
+
+fn write_page(path: &Path, page: &Page) -> Result<(), String> {
+    if page.lines.is_empty() || page.lines.len() > 2287 || page.lines.iter().any(|l| l.len() != WIDTH) {
+        return Err("Unexpected received dimensions".into());
+    }
+    let mut file = fs::OpenOptions::new().write(true).create_new(true).open(path).map_err(|e| e.to_string())?;
+    write!(file, "P4\n{} {}\n", WIDTH, page.lines.len()).map_err(|e| e.to_string())?;
+    for line in &page.lines {
+        let row: Vec<u8> = line.chunks_exact(8).map(|c| c.iter().fold(0, |v, b| (v << 1) | u8::from(*b))).collect();
+        file.write_all(&row).map_err(|e| e.to_string())?;
+    }
+    Ok(())
+}
+
+fn type_at(modem: &mut Modem, text: &str) {
+    for b in text.bytes().chain(std::iter::once(b'\r')) { modem.feed_dte(b); }
+}
+
+pub fn run(args: &[String]) -> Result<bool, String> {
+    if args.len() < 6 { return Err("fax document: ACCOUNT ROLE URI PROFILE RESOLUTION TIMEOUT [PAGES...]".into()); }
+    let caller = match args[1].as_str() { "caller" => true, "server" => false, _ => return Err("Invalid role".into()) };
+    let profile = args[3].as_str();
+    if !matches!(profile, "t38" | "fallback" | "audio" | "v34") { return Err("Invalid profile".into()); }
+    let resolution = match args[4].as_str() { "standard" => Resolution::Standard, "fine" => Resolution::Fine, _ => return Err("Invalid resolution".into()) };
+    let timeout: u64 = args[5].parse().map_err(|_| "Invalid timeout")?;
+    if !(30..=900).contains(&timeout) || (caller && !(7..=16).contains(&args.len())) || (!caller && args.len() != 6) {
+        return Err("Invalid document size or timeout".into());
+    }
+    let mut accounts = sip::Account::load(Path::new(&args[0])).map_err(|e| e.to_string())?;
+    if accounts.len() != 1 { return Err("Expected one laboratory account".into()); }
+    let account = accounts.pop().ok_or("Missing account")?;
+    let line = sip::Line::open(account, super::FS).map_err(|e| e.to_string())?;
+    let mut modem = Modem::new(super::FS);
+    modem.fax_identification = "MODEMLAB".into();
+    modem.fax_offer = vec![Modulation::V27ter, Modulation::V29, Modulation::V17];
+    modem.fax_error_correction = true;
+    modem.fax_v34 = profile == "v34";
+    if caller {
+        modem.fax_pages = args[6..].iter().map(|p| page(Path::new(p), resolution)).collect::<Result<_,_>>()?;
+    }
+    type_at(&mut modem, "AT+FCLASS=1");
+    eprintln!("MODEMLAB_FAX_READY");
+    let start = Instant::now();
+    let mut dialled = false;
+    let mut had_call = false;
+    let mut asked_hangup = false;
+    let mut over_at: Option<Instant> = None;
+    let mut received = 0usize;
+    let mut on_t38 = false;
+    let mut v34 = false;
+    let mut ecm = false;
+    let mut rate = 0u32;
+    let mut done = false;
+    let mut failed = false;
+    let mut last = String::new();
+    let (mut samples, mut pcm, mut output) = (Vec::new(), Vec::new(), Vec::new());
+    while start.elapsed() < Duration::from_secs(timeout) {
+        if caller && !dialled && start.elapsed() >= Duration::from_millis(500) {
+            type_at(&mut modem, &format!("ATD {}", args[2]));
+            dialled = true;
+        }
+        for message in line.poll() {
+            if !caller && message.contains("ATA to answer") { type_at(&mut modem, "ATA"); }
+            eprintln!("{message}");
+        }
+        if let Some(number) = modem.take_dial_request() { line.dial(&number); }
+        if modem.take_answer_request() { line.answer(); }
+        modem.serve_t38(&line);
+        let active = line.up() || sip::ua::state::is_a_call(&line.status().call);
+        let busy = modem.state() != State::Command;
+        had_call |= active && busy;
+        if active && !busy && had_call && !asked_hangup {
+            line.hang_up();
+            asked_hangup = true;
+        }
+        if had_call && !active && busy { modem.carrier_lost(); }
+        if had_call && !active && over_at.is_none() { over_at = Some(Instant::now()); }
+        samples.clear(); pcm.clear();
+        line.receive_both(&mut samples, &mut pcm);
+        if samples.is_empty() { thread::sleep(Duration::from_millis(2)); }
+        else {
+            output.clear();
+            for &s in &samples { output.push(modem.step(f64::from(s)) as f32 * super::DRIVE); }
+            line.transmit(&output);
+        }
+        while let Some((_, received_page)) = modem.take_received_page() {
+            if caller || received >= 10 { return Err("Unexpected received page".into()); }
+            received += 1;
+            write_page(Path::new(&format!("received-{received:03}.pbm")), &received_page)?;
+            eprintln!("MODEMLAB_FAX_PAGE {received} {:?} {}", received_page.resolution, received_page.height());
+        }
+        if let Some(fax) = modem.fax_call() {
+            on_t38 |= fax.on_t38();
+            v34 |= fax.v34_agreed();
+            ecm |= fax.error_correction();
+            if fax.rate() > 0 { rate = fax.rate(); }
+            done |= fax.phase() == Phase::Done;
+            failed |= fax.phase() == Phase::Failed;
+            let state = format!("{} {} {}", fax.phase_name(), fax.rate(), fax.on_t38());
+            if state != last { eprintln!("fax: {state}"); last = state; }
+        }
+        if over_at.is_some_and(|at| at.elapsed() >= Duration::from_millis(500)) { break; }
+    }
+    let ended = over_at.is_some();
+    if !ended { line.hang_up(); }
+    let passed = had_call && ended && !failed && ecm && rate > 0 &&
+        (if caller { done } else { received > 0 }) &&
+        (if profile == "t38" { on_t38 } else { !on_t38 }) &&
+        (profile != "v34" || v34);
+    eprintln!("MODEMLAB_FAX_FINAL ended={ended} done={done} failed={failed} ecm={ecm} t38={on_t38} v34={v34} rate={rate} pages={received} passed={passed}");
+    Ok(passed)
+}

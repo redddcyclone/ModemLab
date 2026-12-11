@@ -6,6 +6,11 @@ on:
       - BinModem
       - lab
       - runners/common/fax_runner.py
+      - runners/common/fax_document.py
+      - runners/common/binmodem_echo.py
+      - runners/bridges/fax_document.rs
+      - runners/bridges/binmodem_echo.rs
+      - .github/scripts/fax-document-qualification.py
       - runners/common/network_runner.py
       - runners/common/qualification.py
       - runners/common/packet_capture.py
@@ -19,7 +24,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [native, sip]
+        profile: [native, sip, document]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -50,7 +55,12 @@ jobs:
         id: build
         run: ./lab build binmodem
       - name: Run fax qualification
-        run: .venv/bin/python .github/scripts/fax-qualification.py "${{ matrix.profile }}"
+        run: |
+          if [ "${{ matrix.profile }}" = document ]; then
+            .venv/bin/python .github/scripts/fax-document-qualification.py
+          else
+            .venv/bin/python .github/scripts/fax-qualification.py "${{ matrix.profile }}"
+          fi
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

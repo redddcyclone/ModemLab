@@ -323,3 +323,27 @@ diagnostics and ignored benchmarks are not included. This exposes
 the upstream reference document fixtures, not yet arbitrary user
 document send/receive. BinModem supports T.38 UDPTL, not TCP/RTP or
 Super G3 over T.38 at this pin.
+
+### Stage 4C: external PBM document input
+
+```sh
+./lab build binmodem
+./lab fax document page1.pbm page2.pbm --profile t38
+./lab fax document page1.pbm --profile audio --resolution fine
+```
+
+The BinModem adapter accepts 1–10 monochrome P4 PBM pages, 1728 pels
+wide and 1–2287 rows, with one selected standard/fine resolution
+for the whole document. The runner canonicalizes the headers and
+retains the original raster, receives each native decoded page
+as a PBM, and compares page count, order, dimensions, resolution,
+and SHA-256. Both caller and answerer use the native T.30/ECM
+engine. Profiles: T.38 UDPTL, audio-only, T.38 refused with audio
+fallback, and audio Super G3 (requires native V.34 agreement).
+The caller must reach Done and the SIP call must end. The bundle
+contains the sent and received PBMs, logs and optional PCAP; CI
+requires complete capture. Documents are private artifact content.
+This is an isolated direct BinModem pair, not yet a standalone
+dial-out/dial-in fax service or cross-backend adapter. No PDF
+conversion is implied. Four live CI profiles use externally
+generated input files.
