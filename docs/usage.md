@@ -137,6 +137,18 @@ Plain RTP is the default transport. SRTP uses SDES; SDP and captures
 may expose media keys. Read [security](security.md) before sharing.
 Jitter configuration is not a measurement of end-to-end latency.
 
+For native G.711 law and packetization profiles, use e.g.
+
+```sh
+./lab run binmodem binmodem --mode v34 --sip-law alaw --sip-ptime 10
+./lab run libv90modem libv90modem --mode v90 --sip-law alaw --size 4K
+```
+
+The explicit law selector is scoped to library self-pairs and BinModem
+with BinModem/D-Modem. Explicit packetization is BinModem self-pair only.
+Library calls use fixed 20 ms packets. These options are not general
+v90modem or D-Modem self-pair media selectors.
+
 ## Benchmark parameters
 
 | Option | Meaning |
@@ -160,6 +172,8 @@ Jitter configuration is not a measurement of end-to-end latency.
 | --online-diagnostics | Provisional Agere ATI11 before hangup |
 | --compression, --mnp10, --etc, --v92-training | Restricted direct-call profiles |
 | --srtp, --sip-red, --sip-jitter | Restricted direct SIP media profiles |
+| --sip-law | Explicit ulaw/alaw on library self-pairs or BinModem with BinModem/D-Modem |
+| --sip-ptime | Explicit 10/20/30/40 ms RTP packets on BinModem self-pairs |
 | --bin-mnp-class | Native BinModem MNP class ceiling (2, 3, 4) |
 | --library-option | Repeatable role/mode-scoped native library option |
 | --library-recovery, --library-cleardown | Scoped library recovery/termination fixtures |
