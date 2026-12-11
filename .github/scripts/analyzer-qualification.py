@@ -38,7 +38,8 @@ def main():
                 require(ev["complete"] and all(entry.get(k)==v for k,v in ev.items()),"Incomplete native evidence")
                 row={"status":"PASS" if ev["success"] else "QUALIFICATION_FAILED",**ev}
             except Exception as exc:
-                row={"status":"INTEGRATION_OR_EVIDENCE_FAILURE","error":str(exc)}
+                row={"status":"INTEGRATION_OR_EVIDENCE_FAILURE","error":str(exc),
+                     "returncode":entry.get("returncode"),"native_tail":log[-4000:] if "log" in locals() else ""}
             row["case"]=name
             rows.append(row)
             print(json.dumps(row),flush=True)

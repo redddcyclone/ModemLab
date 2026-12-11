@@ -46,7 +46,7 @@ class LibV90Caller:
 
         if mode not in (
             "v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92",
-            "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
+            "v32terbo", "vfc", "hst-xid", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
         ):
             raise ValueError(
                 f"Unsupported libv90modem caller mode: {mode}"

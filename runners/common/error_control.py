@@ -82,7 +82,7 @@ def validate_server_policy(server, policy, mode=None):
 
     if (
         server in ("binmodem", "libv90modem")
-        and mode == "hst"
+        and mode in ("hst", "hst-xid")
         and policy != "auto"
     ):
         raise ValueError(

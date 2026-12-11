@@ -564,3 +564,21 @@ retained in private bundles. Native builds use temporary targets.
 The D-Modem interactive diagnostic server and hardware-specific
 investigation scripts are outside these offline tests. No native
 DSP or upstream code changed.
+
+### Stage 5D1: HST origination via XID
+
+```sh
+./lab run libv90modem libv90modem --mode hst-xid --size 1K --error-control auto --timeout 180
+```
+
+Separate from the existing answer-only HST profile. Both endpoints
+offer V.22bis and HST; the answerer offers the native XID option.
+The native MNP endpoint is linked before the first sample, reset
+at initial CONNECTED and retained across the stop/rate/resume
+transition. No DTE payload until the HST carrier, native XID
+trigger, MNP and resumed line are confirmed. Both endpoints must
+report complementary initial HST rates, native evidence and exact
+roundtrip payload; fallback to V.22bis is not accepted. Adds one
+live self-pair route, leaving legacy HST and other peer routes
+unchanged. Native simulator API qualification already passed;
+live SIP qualification pending.

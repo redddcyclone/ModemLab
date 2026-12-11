@@ -386,7 +386,7 @@ def requires_answerer_data_ready(caller, answerer, mode):
         "varc", "varc-qam", "varc-pcm",
         "v29-fastpos",
         "v22-fast", "v22bis-fast", "b212-fast",
-        "v70",
+        "v70", "hst-xid",
     ):
         return True
 
@@ -417,7 +417,9 @@ def wait_answerer_data(server, backend, timeout, *, library_policy="raw"):
         "libv90modem": ("MODEMLAB_EC_PROTOCOL " + library_policy).encode("ascii"),
     }
 
-    if backend == "dmodem":
+    if backend == "libv90modem" and library_policy == "hst-xid":
+        marker = b"MODEMLAB_HST_XID_READY "
+    elif backend == "dmodem":
         marker = b"[OK] Bounded binary echo active:"
     elif backend == "v90modem":
         marker = b"[OK] Binary echo active"
@@ -922,7 +924,8 @@ def supervise_software(config, plan, directory, child_factory):
 
             evidence = wait_answerer_data(
                 server, answerer_name, remaining,
-                library_policy="lapm" if explicit_policy == "lapm" else "raw",
+                library_policy=("hst-xid" if plan["client_mode"] == "hst-xid" else
+                                "lapm" if explicit_policy == "lapm" else "raw"),
             )
 
             result["answerer_data_ready"] = True
@@ -1044,6 +1047,16 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan["client_mode"] == "hst-xid":
+                from hst_xid import observe_xid
+                result["caller_hst_xid"] = observe_xid(caller_native_log)
+                peer = answer.get("hst_xid", {})
+                own = result["caller_hst_xid"]
+                result["hst_xid_verified"] = bool(own["verified"] and peer.get("verified")
+                    and own["rates"] == peer.get("rates", [])[::-1])
+                if not result["hst_xid_verified"]:
+                    result["hst_xid_error"] = "Missing bilateral native XID/MNP carrier proof"
 
             if recovery != "off":
                 result["caller_recovery"] = library_recovery.observe(recovery, caller_native_log, answerer=False)

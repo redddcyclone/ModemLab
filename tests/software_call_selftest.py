@@ -3339,6 +3339,27 @@ class SoftwareTests(unittest.TestCase):
                 mode="hst",
             )
 
+    def test_hst_xid_profile(self):
+        from libv90modem import MODES
+        from libv90modem_caller import LibV90Caller
+        from error_control import validate_server_policy
+        from hst_xid import observe_xid
+        self.assertIn("hst-xid", MODES)
+        self.assertEqual(LibV90Caller(ROOT/"unused",ROOT,15060,90,120,mode="hst-xid").mode,"hst-xid")
+        self.assertEqual(validate_server_policy("libv90modem","auto","hst-xid"),"auto")
+        for policy in ("raw","lapm"):
+            with self.assertRaises(ValueError):
+                validate_server_policy("libv90modem",policy,"hst-xid")
+        log = "\n".join(("MODEMLAB_HST_ENDPOINT_LINKED 1",
+            "MODEMLAB_HST_XID_BOOTSTRAP 2400/2400","DATA MOVING","DATA STOPPED",
+            "RATES 450/9600","DATA MOVING","MODEMLAB_HST_XID_READY tx=450 rx=9600 trigger=1",
+            "MODEMLAB_EC_PROTOCOL mnp","CONNECT 450/9600 HST"))
+        self.assertTrue(observe_xid(log)["verified"])
+        self.assertFalse(observe_xid(log.replace("DATA STOPPED","ignored"))["verified"])
+        self.assertFalse(observe_xid(log.replace("CONNECT 450/9600 HST","CONNECT 2400/2400 V.22bis"))["verified"])
+        self.assertFalse(observe_xid(log.replace("trigger=1","trigger=0"))["verified"])
+        self.assertTrue(requires_answerer_data_ready("libv90modem","libv90modem","hst-xid"))
+
     def test_v26ter_software_matrix(self):
         supported = {"dmodem", "binmodem"}
 

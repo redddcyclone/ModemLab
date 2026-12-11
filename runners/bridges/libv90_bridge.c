@@ -34,6 +34,9 @@ static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
 static int hst_requested;
+static int hst_xid;
+static int hst_xid_stopped;
+static int hst_xid_moving;
 static int v23_requested;
 static int hst_link_ready;
 static unsigned long long received;
@@ -194,7 +197,8 @@ static void on_event(void *user, v90m_event event)
         v90m_ec_cfg cfg;
 
         if (hst_requested &&
-            state.modulation != V90M_CONN_HST) {
+            state.modulation != V90M_CONN_HST &&
+            !(hst_xid && state.modulation == V90M_CONN_V22BIS)) {
 
             fprintf(stderr,
                     "MODEMLAB_HST_UNEXPECTED_CARRIER %s\n",
@@ -252,11 +256,13 @@ static void on_event(void *user, v90m_event event)
 
         v90m_ec_cfg_default(&cfg, originator);
         configure_compression(&cfg);
-        cfg.detect = !state.odp_bypass;
+        if (!hst_xid)
+            cfg.detect = !state.odp_bypass;
 
         if (hst_requested) {
             cfg.mnp.enable = 1;
-            cfg.fallback = 0;
+            if (!hst_xid)
+                cfg.fallback = 0;
         }
 
         if (!strcmp(ec_policy, "lapm")) {
@@ -276,7 +282,10 @@ static void on_event(void *user, v90m_event event)
 
         ec_on = 1;
 
-        if (hst_requested) {
+        if (hst_xid && state.modulation == V90M_CONN_V22BIS) {
+            fprintf(stderr, "MODEMLAB_HST_XID_BOOTSTRAP %d/%d\n",
+                    state.tx_bps, state.rx_bps);
+        } else if (hst_requested) {
             fprintf(stderr,
                     "MODEMLAB_HST_CARRIER %d/%d\n",
                     state.tx_bps, state.rx_bps);
@@ -305,6 +314,10 @@ static void on_event(void *user, v90m_event event)
         if (ec_on && !async_dte)
             v90m_ec_line_stopped(ec);
 
+        if (hst_xid) {
+            hst_xid_stopped = 1;
+            hst_xid_moving = 0;
+        }
         fprintf(stderr, "DATA STOPPED\n");
         if (recovery_requested)
             recovery_stopped = 1;
@@ -314,6 +327,8 @@ static void on_event(void *user, v90m_event event)
         if (ec_on && !async_dte)
             v90m_ec_line_restored(ec);
 
+        if (hst_xid && hst_xid_stopped && state.modulation == V90M_CONN_HST)
+            hst_xid_moving = 1;
         fprintf(stderr, "DATA MOVING\n");
         if (recovery_requested && recovery_stopped && !recovery_resumed) {
             recovery_resumed = 1;
@@ -371,6 +386,13 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
             ~(V90M_MOD_V90 | V90M_MOD_V92);
         cfg->modulations |=
             V90M_MOD_V34 | V90M_MOD_K56;
+    } else if (!strcmp(mode, "hst-xid")) {
+        if (strcmp(ec_policy, "auto"))
+            return -1;
+        hst_requested = hst_xid = 1;
+        cfg->modulations = V90M_MOD_V22 | V90M_MOD_HST;
+        if (!originator)
+            cfg->modulations |= V90M_OPT_HST_XID;
     } else if (!strcmp(mode, "hst")) {
         if (originator || strcmp(ec_policy, "auto"))
             return -1;
@@ -685,7 +707,8 @@ int main(int argc, char **argv)
 
     if (hst_requested) {
         ecc.mnp.enable = 1;
-        ecc.fallback = 0;
+        if (!hst_xid)
+            ecc.fallback = 0;
     }
 
     if (!strcmp(ec_policy, "lapm")) {
@@ -838,7 +861,7 @@ int main(int argc, char **argv)
                                 "MODEMLAB_EC_PROTOCOL %s\n",
                                 protocol);
 
-                        if (hst_requested) {
+                        if (hst_requested && !hst_xid) {
                             if (current_ec != V90M_EC_CONNECTED ||
                                 st.protocol != V90M_EC_PROTO_MNP) {
 
@@ -884,8 +907,33 @@ int main(int argc, char **argv)
                 }
             }
 
+            /* XID starts on V.22bis. The same EC endpoint owns the
+             * transition; do not reset on RATES or release DTE data
+             * until HST, MNP and DATA_MOVING all agree. */
+            if (hst_xid && !hst_link_ready && hst_xid_moving &&
+                v90m_ec_state(ec) == V90M_EC_CONNECTED) {
+                v90m_state state;
+                v90m_ec_status st;
+                v90m_hst_info hi;
+                v90m_get_state(modem, &state);
+                v90m_ec_get_status(ec, &st);
+                if (state.modulation == V90M_CONN_HST &&
+                    st.protocol == V90M_EC_PROTO_MNP && st.hst &&
+                    v90m_ec_get_hst_info(ec, &hi) == V90M_OK &&
+                    hi.via == V90M_HST_VIA_XID &&
+                    (hi.trigger == V90M_HST_BY_DM || hi.trigger == V90M_HST_BY_CARRIER)) {
+                    hst_link_ready = 1;
+                    fprintf(stderr,
+                        "MODEMLAB_HST_XID_READY tx=%d rx=%d trigger=%d\n",
+                        state.tx_bps, state.rx_bps, hi.trigger);
+                    fprintf(stderr, "MODEMLAB_EC_PROTOCOL mnp\n");
+                    fprintf(stderr, "CONNECT %d/%d %s\n",
+                        state.tx_bps, state.rx_bps, v90m_conn_name(v90m_get_conn(modem)));
+                }
+            }
+
             if (originator) {
-                if (pump_originator() != 0) {
+                if ((!hst_xid || hst_link_ready) && pump_originator() != 0) {
                     status = 1;
                     break;
                 }

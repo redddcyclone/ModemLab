@@ -37,7 +37,7 @@ from live_log import LiveLog, live_log_enabled
 MODES = (
     "v90", "v92", "v34", "v32bis",
     "v22bis", "v21", "b103", "b212",
-    "x2", "k56", "hst",
+    "x2", "k56", "hst", "hst-xid",
     "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
 )
 
@@ -1138,6 +1138,12 @@ def run(args):
                     and result["error_control_verified"]
                     is not True
                 ):
+                    result["success"] = False
+
+            if args.mode == "hst-xid":
+                from hst_xid import observe_xid
+                result["hst_xid"] = observe_xid(text)
+                if not result["hst_xid"]["verified"]:
                     result["success"] = False
 
             if recovery != "off":

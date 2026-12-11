@@ -19,6 +19,7 @@ CASES = [
     ("libv90modem", "binmodem", "v32terbo", 4096),
     ("binmodem", "libv90modem", "v32terbo", 4096),
     ("libv90modem", "libv90modem", "vfc", 4096),
+    ("libv90modem", "libv90modem", "hst-xid", 1024),
     ("libv90modem", "dmodem", "vfc", 4096),
     ("dmodem", "libv90modem", "vfc", 4096),
     *[("libv90modem", "libv90modem", mode, 256)
@@ -28,6 +29,8 @@ CASES = [
 def carrier(report, caller, answerer, mode):
     banners = [str(report.get("connect", "")),
                str(report.get("answerer_result", {}).get("connect", ""))]
+    if mode == "hst-xid":
+        return "BILATERAL_HST_XID_MNP" if report.get("hst_xid_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode in ("v32terbo", "vfc"):
         native = [t.lower().replace(".", "").replace(" ", "")
                   for b, t in zip((caller, answerer), banners) if b == "libv90modem"]

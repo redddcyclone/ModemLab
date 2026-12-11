@@ -47,6 +47,9 @@ jobs:
         run: |
           rustup update stable
           rustup default stable
+          sudo apt-get update
+          ./lab deps install binmodem
+          ./lab deps check binmodem
           cargo fetch --manifest-path BinModem/Cargo.toml --locked
       - name: Run native analyzer campaign
         run: .venv/bin/python .github/scripts/analyzer-qualification.py "${{ matrix.backend }}"
