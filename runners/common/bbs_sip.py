@@ -129,11 +129,11 @@ def campaign(config, repo, dmodem, directory, profile, mode, file):
         binary=repo/"target/release/modem-sip"
         require(binary.is_file() and dmodem.is_file(),"Build binmodem and dmodem first")
         capture.start()
-        with (directory/"board.log").open("wb") as log:
+        with (directory/"board.log").open("wb") as log, (directory/"board-dte.rx").open("wb") as dte:
             server=subprocess.Popen([str(binary),"--accounts",str(cfg),"--account","modemlab",
                 "--type","AT+MS="+MODES[mode],"--answer","--bbs",str(directory/"board"),
                 "--seconds","240","--hold","180"],cwd=directory,stdin=subprocess.DEVNULL,
-                stdout=log,stderr=subprocess.STDOUT,start_new_session=True)
+                stdout=dte,stderr=log,start_new_session=True)
             deadline=time.monotonic()+15
             while time.monotonic()<deadline:
                 require(server.poll() is None,"BBS stopped before listening")
