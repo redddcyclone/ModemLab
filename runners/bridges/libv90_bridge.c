@@ -22,6 +22,7 @@ static int dte_ready;
 static uint8_t pending_dte[256];
 static size_t pending_length;
 static const char *ec_policy = "auto";
+static const char *compression_profile = "auto";
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
@@ -30,6 +31,17 @@ static int v23_requested;
 static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
+
+/* Change only the public negotiation flags; never replace the codec. */
+static void configure_compression(v90m_ec_cfg *cfg)
+{
+    if (!strcmp(compression_profile, "auto"))
+        return;
+    cfg->lapm.v42bis_tx = cfg->lapm.v42bis_rx =
+        !strcmp(compression_profile, "v42bis");
+    cfg->lapm.v44_tx = cfg->lapm.v44_rx =
+        !strcmp(compression_profile, "v44");
+}
 
 static void log_negotiation(void)
 {
@@ -232,6 +244,7 @@ static void on_event(void *user, v90m_event event)
         }
 
         v90m_ec_cfg_default(&cfg, originator);
+        configure_compression(&cfg);
         cfg.detect = !state.odp_bypass;
 
         if (hst_requested) {
@@ -249,6 +262,7 @@ static void on_event(void *user, v90m_event event)
             policy_error = 1;
             break;
         }
+        fprintf(stderr, "MODEMLAB_COMPRESSION_APPLIED %s\n", compression_profile);
         v90m_ec_set_rates(
             ec, state.tx_bps, state.rx_bps
         );
@@ -568,6 +582,18 @@ int main(int argc, char **argv)
         dte_fd = (int)fd;
     }
 
+    const char *requested_compression = getenv("MODEMLAB_LIB_COMPRESSION");
+    if (requested_compression)
+        compression_profile = requested_compression;
+    if (strcmp(compression_profile, "auto") &&
+        (strcmp(ec_policy, "lapm") ||
+         (strcmp(mode, "v34") && strcmp(mode, "v90") && strcmp(mode, "v92")) ||
+         (strcmp(compression_profile, "none") &&
+          strcmp(compression_profile, "v42bis") && strcmp(compression_profile, "v44")))) {
+        fprintf(stderr, "Unsupported compression profile\n");
+        return 2;
+    }
+
     if (strcmp(ec_policy, "auto") &&
         strcmp(ec_policy, "lapm") &&
         !(originator &&
@@ -615,6 +641,7 @@ int main(int argc, char **argv)
     }
 
     v90m_ec_cfg_default(&ecc, originator);
+    configure_compression(&ecc);
 
     if (hst_requested) {
         ecc.mnp.enable = 1;

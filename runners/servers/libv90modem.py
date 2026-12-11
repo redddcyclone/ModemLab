@@ -23,6 +23,7 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+from compression import add_compression_option, validate_compression, observe_library_compression
 from error_control import (
     add_option, select_policy, policy_fields,
     observe, validate_server_policy,
@@ -462,6 +463,11 @@ def run(args):
         args.mode,
     )
 
+    compression = getattr(args, "compression", "auto")
+    validate_compression(compression, "libv90modem", "libv90modem", args.mode, args.error_control)
+    if compression != "auto" and args.smoke:
+        raise ValueError("Explicit compression requires a data call")
+
     server = config["servers"]["libv90modem"]
 
     repository = project_path(server["repository"])
@@ -489,6 +495,7 @@ def run(args):
         "server": "libv90modem",
         **policy_fields(args.error_control),
         "mode_requested": args.mode,
+        "compression_requested": compression,
         "extension": server["extension"],
         "smoke_test": args.smoke,
         "sip_socket_observed": False,
@@ -798,6 +805,7 @@ def run(args):
 
                             process = subprocess.Popen(
                                 [str(bridge), args.mode, args.error_control],
+                                env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -1125,6 +1133,12 @@ def run(args):
                 ):
                     result["success"] = False
 
+            if compression != "auto":
+                result["compression"] = observe_library_compression(compression, text)
+                if not result["compression"]["verified"]:
+                    result["compression_error"] = "Native library compression evidence missing"
+                    result["success"] = False
+
             if not result["dsp_ready"]:
                 result["success"] = False
 
@@ -1175,6 +1189,7 @@ def main():
     )
 
     add_option(parser)
+    add_compression_option(parser)
 
     args = parser.parse_args()
 

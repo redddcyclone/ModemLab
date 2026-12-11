@@ -15,6 +15,7 @@ import time
 from pathlib import Path
 
 from configuration import ROOT
+from compression import LIB_MODES, LIB_PROFILES
 from error_control import (
     policy_fields, observe, require_match,
 )
@@ -53,6 +54,7 @@ class LibV90Caller:
 
         self.mode = mode
         self.ec_policy = "auto"
+        self.compression = "auto"
         self.native_ec = None
 
         self.port = None
@@ -122,6 +124,20 @@ class LibV90Caller:
     def initialize(self):
         pass
 
+    def configure_compression(self, profile, policy):
+        if self.mode not in LIB_MODES or policy != "lapm" or profile not in LIB_PROFILES:
+            raise ValueError("Unsupported library compression profile")
+        self.compression = profile
+        # Native applied evidence is recorded separately after the call.
+        return {"requested": profile, "policy": policy}
+
+    def configure_native_ec(self, policy):
+        if policy != "lapm" or self.mode not in LIB_MODES:
+            raise ValueError("Unsupported library link policy")
+        self.ec_policy = policy
+        self.native_ec = policy_fields(policy)
+        return self.native_ec
+
     def configure_native_raw(self):
         if self.mode != "b212":
             raise ValueError(
@@ -180,10 +196,13 @@ class LibV90Caller:
                     and "MODEMLAB_DTE_READY" in text.splitlines()
                 ):
                     if self.native_ec is not None:
+                        policy = self.ec_policy
                         markers = (
-                            "MODEMLAB_EC_POLICY raw",
-                            "MODEMLAB_B212_RAW_TRANSPORT 1",
-                            "MODEMLAB_EC_PROTOCOL raw",
+                            ("MODEMLAB_EC_POLICY raw",
+                             "MODEMLAB_B212_RAW_TRANSPORT 1",
+                             "MODEMLAB_EC_PROTOCOL raw")
+                            if policy == "raw" else
+                            ("MODEMLAB_EC_POLICY lapm", "MODEMLAB_EC_PROTOCOL lapm")
                         )
 
                         evidence = [
@@ -197,7 +216,7 @@ class LibV90Caller:
 
                         observe(
                             self.native_ec,
-                            "raw" if len(evidence) == len(markers)
+                            policy if len(evidence) == len(markers)
                             else "unknown",
                             evidence,
                         )
@@ -429,6 +448,7 @@ class LibV90Caller:
                         stdout=subprocess.PIPE,
                         stderr=log,
                         bufsize=0,
+                        env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression),
                         pass_fds=(fd,),
                         start_new_session=True,
                     )

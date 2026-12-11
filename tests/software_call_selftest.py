@@ -1550,6 +1550,34 @@ class SoftwareTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_server_policy("binmodem", "mnp", "v34")
 
+    def test_library_compression_profiles(self):
+        from compression import observe_library_compression
+        from libv90modem_caller import LibV90Caller
+        for mode in ("v34", "v90", "v92"):
+            for profile, alg, enabled in (("none", "none", 0),
+                                          ("v42bis", "V.42bis", 1),
+                                          ("v44", "V.44", 1)):
+                plan = build_software_plan(config(), args(
+                    modem="libv90modem", server="libv90modem", mode=mode,
+                    error_control="lapm", compression=profile))
+                self.assertEqual(plan["compression"], profile)
+                caller = LibV90Caller(ROOT / "unused", ROOT, 15060, 90, 120, mode=mode)
+                caller.configure_compression(profile, "lapm")
+                caller.configure_native_ec("lapm")
+                self.assertEqual((caller.compression, caller.ec_policy), (profile, "lapm"))
+                log = (f"MODEMLAB_COMPRESSION_APPLIED {profile}\n"
+                       "MODEMLAB_EC_PROTOCOL lapm\n"
+                       f"EC state=CONNECTED reason=0 compression={alg} tx={enabled} rx={enabled} window=15/15")
+                self.assertTrue(observe_library_compression(profile, log)["verified"])
+                self.assertFalse(observe_library_compression(profile, log.replace("CONNECTED", "ESTABLISH"))["verified"])
+                self.assertFalse(observe_library_compression(profile, log.replace("PROTOCOL lapm", "PROTOCOL raw"))["verified"])
+                self.assertFalse(observe_library_compression(profile, log.replace("COMPRESSION_APPLIED", "COMPRESSION_REQUESTED"))["verified"])
+        for mode, policy, profile in (("v34", "auto", "v44"), ("v34", "lapm", "zstd"),
+                                      ("v23c", "lapm", "none")):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem="libv90modem", server="libv90modem",
+                    mode=mode, error_control=policy, compression=profile))
+
     def test_mnp7_is_not_mnp5(self):
         from compression import configure_compression, verify_compression
         commands = []

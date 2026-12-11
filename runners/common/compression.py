@@ -1,5 +1,10 @@
 # SPDX-License-Identifier: MIT
-"""Explicit D-Modem compression and link profiles."""
+"""Explicit compression and link profiles."""
+
+import re
+
+LIB_MODES = ("v34", "v90", "v92")
+LIB_PROFILES = ("auto", "none", "v42bis", "v44")
 
 PROFILES = {
     "none": (0, 0, 0),
@@ -35,7 +40,7 @@ def add_compression_option(parser):
         "--compression",
         choices=CHOICES,
         default="auto",
-        help="Explicit D-Modem compression profile",
+        help="Explicit native compression profile",
     )
 
 
@@ -44,6 +49,11 @@ def validate_compression(profile, caller, answerer, mode, policy):
         raise ValueError("Unknown compression profile")
 
     if profile == "auto" and policy != "mnp":
+        return profile
+
+    if caller == answerer == "libv90modem":
+        if mode not in LIB_MODES or policy != "lapm" or profile not in LIB_PROFILES:
+            raise ValueError("Library compression requires V.34/V.90/V.92 and LAPM (none/v42bis/v44)")
         return profile
 
     if (
@@ -181,3 +191,19 @@ def verify_compression(profile, connect, policy="lapm"):
         "evidence": connect,
         "verified": True,
     }
+
+def observe_library_compression(profile, log):
+    """Require native reset marker and actual CONNECTED status, not a request."""
+    if profile == "auto":
+        return None
+    wanted = {"none": ("none", 0, 0), "v42bis": ("V.42bis", 1, 1),
+              "v44": ("V.44", 1, 1)}[profile]
+    states = [(alg, int(tx), int(rx)) for alg, tx, rx in re.findall(
+        r"^EC state=CONNECTED reason=\d+ compression=(\S+) tx=(\d+) rx=(\d+) ",
+        log, re.M)]
+    marker = f"MODEMLAB_COMPRESSION_APPLIED {profile}"
+    configured = marker in log.splitlines()
+    lapm = set(re.findall(r"^MODEMLAB_EC_PROTOCOL (\S+)$", log, re.M)) == {"lapm"}
+    return {"requested": profile, "configuration_verified": configured,
+            "states": [{"algorithm": alg, "tx": tx, "rx": rx} for alg, tx, rx in states],
+            "verified": bool(configured and lapm and states and all(row == wanted for row in states))}

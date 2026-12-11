@@ -14,7 +14,7 @@ from types import SimpleNamespace
 from configuration import ROOT, project_path
 from isdn_profiles import ISDN_PROFILES, validate_isdn_policy, validate_auto_rate
 from compression import (
-    validate_compression, verify_compression,
+    validate_compression, verify_compression, LIB_MODES, observe_library_compression,
 )
 import v92_profiles as v92p
 import srtp_policy
@@ -156,10 +156,13 @@ def build_software_plan(config, args):
             args.mode in ("v32bis", "v34")
             or args.mode in ISDN_PROFILES
         )
+        or (pair == ("libv90modem", "libv90modem")
+            and policy == "lapm" and args.mode in LIB_MODES)
     ):
         raise ValueError(
             "Explicit software RAW/LAPM currently requires "
-            "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE"
+            "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE, "
+            "or library LAPM using V.34/V.90/V.92"
         )
 
     if args.mode in ISDN_PROFILES:
@@ -859,7 +862,7 @@ def supervise_software(config, plan, directory, child_factory):
                 etc, result["connect"]
             )
 
-        if compression != "auto":
+        if compression != "auto" and caller_name != "libv90modem":
             result["caller_compression"] = verify_compression(
                 compression, result["connect"], explicit_policy
             )
@@ -875,7 +878,7 @@ def supervise_software(config, plan, directory, child_factory):
         # that the remote DTE is ready.
         # Coordinate the validated local adapters
         # without consuming DATA or adding fixed delays.
-        if explicit_policy == "raw" or requires_answerer_data_ready(
+        if (caller_name == answerer_name == "libv90modem" and explicit_policy == "lapm") or explicit_policy == "raw" or requires_answerer_data_ready(
             caller_name,
             answerer_name,
             plan["client_mode"],
@@ -1020,6 +1023,15 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if caller_name == "libv90modem" and compression != "auto":
+                result["caller_compression"] = observe_library_compression(compression, caller_native_log)
+                result["compression_verified"] = bool(
+                    result["caller_compression"]["verified"]
+                    and answer.get("compression", {}).get("verified")
+                )
+                if not result["compression_verified"]:
+                    result["compression_error"] = "Bilateral native library compression evidence missing"
 
             if audio:
                 observe_audio = (sip_audio.observe_binmodem if caller_name == "binmodem"

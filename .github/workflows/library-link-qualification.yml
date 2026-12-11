@@ -1,0 +1,56 @@
+name: Library link qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - libv90modem
+      - runners/common/compression.py
+      - runners/common/software_call.py
+      - runners/clients/libv90modem_caller.py
+      - runners/servers/libv90modem.py
+      - runners/bridges/libv90_bridge.c
+      - .github/scripts/library-link-qualification.py
+      - .github/workflows/library-link-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  link:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 60
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install libv90modem
+          ./lab deps check libv90modem
+      - name: Build pinned library
+        run: ./lab build libv90modem
+      - name: Native and live library link qualification
+        run: .venv/bin/python .github/scripts/library-link-qualification.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: library-link-qualification
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+          if-no-files-found: warn
+          retention-days: 14

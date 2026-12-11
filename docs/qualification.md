@@ -159,3 +159,19 @@ V.34 cleardown, and B1 transitions. These are expected inventories at
 the frozen pin, not measured pass counts. MNP10EC data-pump changes are
 explicitly not implemented by D-Modem. The separate link campaign CI
 preserves strict command status and native test failures.
+
+### libv90modem native compression
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --error-control lapm --compression v44
+./lab run libv90modem libv90modem --mode v90 --error-control lapm --compression v42bis
+```
+
+The explicit LAPM policy and none/V.42bis/V.44 profiles are accepted
+for library self-pairs in V.34, V.90 and V.92. The bridge applies native
+v90m_ec_cfg flags at creation and at the negotiated carrier's EC reset.
+Both CONNECTED native EC states must report the requested algorithm
+and both compression directions, with LAPM and a successful payload.
+This verifies negotiation, not the compression ratio of the random
+payload. The native V.42 test suite runs separately in isolated build
+output on CI, preserving each executable's logs and status.
