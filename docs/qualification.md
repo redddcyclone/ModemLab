@@ -414,3 +414,29 @@ two fine-resolution pages per direction, captures SIP/RTP and checks
 the independent archive. This qualifies mixed fax engines, not mixed
 native SIP stacks: the D-Modem daemon is not the SIP endpoint.
 T.38 interop and a standalone D-Modem TIFF SIP service remain separate.
+
+### Independent TIFF SIP endpoints (stage 4E3)
+
+With both production builds available and Pillow installed in the
+lab Python environment:
+
+```sh
+./lab fax tiff-endpoint build
+./lab fax tiff-endpoint receive --local-port 15060 --peer-port 15061 --expect-pages 2
+./lab fax tiff-endpoint send document.tif --local-port 15061 --peer-port 15060
+```
+
+Build once in the ModemLab tree; the generated host is checked against
+a receipt (native revision, adapter, builder, production binary and
+compiled executable hashes). Run send and receive independently in
+the same isolated loopback namespace, or explicitly opt into a
+trusted firewall-isolated host via --allow-host-network on both.
+This is a one-call PCMU endpoint using the BinModem SIP line and
+libdmodem's native T.30. The TIFF input is monochrome, 1–10 pages,
+1728 pels wide, uniform standard or fine fax resolution. Each role
+keeps its own TIFF, logs and optional PCAP. The receive count and
+resolution checks are optional; the receiver never asserts equality
+with an unknown remote original. CI verifies both resolutions and
+rejects an incorrect expected page count even after native success.
+No provider registration, arbitrary remote URI, T.38 switching or
+new fax engine. The mixed SIP qualification remains separate.
