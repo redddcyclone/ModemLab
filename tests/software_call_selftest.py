@@ -2930,7 +2930,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="x2",
                     )
 
-                    if caller not in ("v90modem", "binmodem", "dmodem"):
+                    if caller == "libv90modem" and answerer != "libv90modem":
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -3008,12 +3008,12 @@ class SoftwareTests(unittest.TestCase):
         )
         self.assertEqual(dmodem.mode, "x2")
 
-        with self.assertRaises(ValueError):
-            LibV90Caller(
-                ROOT / "unused", ROOT,
-                15060, 90, 120,
-                mode="x2",
-            )
+        library = LibV90Caller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="x2",
+        )
+        self.assertEqual(library.mode, "x2")
 
         self.assertNotIn(
             "ME_V92_PCM_UPSTREAM",
@@ -3037,7 +3037,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="k56",
                     )
 
-                    if caller not in ("v90modem", "binmodem", "dmodem"):
+                    if caller == "libv90modem" and answerer != "libv90modem":
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
@@ -3115,12 +3115,12 @@ class SoftwareTests(unittest.TestCase):
         )
         self.assertEqual(dmodem.mode, "k56")
 
-        with self.assertRaises(ValueError):
-            LibV90Caller(
-                ROOT / "unused", ROOT,
-                15060, 90, 120,
-                mode="k56",
-            )
+        library = LibV90Caller(
+            ROOT / "unused", ROOT,
+            15060, 90, 120,
+            mode="k56",
+        )
+        self.assertEqual(library.mode, "k56")
 
         self.assertNotIn(
             "ME_V92_PCM_UPSTREAM",

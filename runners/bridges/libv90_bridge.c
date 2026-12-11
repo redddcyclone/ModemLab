@@ -33,6 +33,7 @@ static unsigned cleardown_blocks;
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
+static int proprietary_pcm_originator;
 static int hst_requested;
 static int hst_xid;
 static int hst_xid_stopped;
@@ -200,6 +201,16 @@ static void on_event(void *user, v90m_event event)
 
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
+
+        /* The upstream x2/K56 clients are digital test peers. A V.34
+         * fallback is not a successful requested proprietary call. */
+        if (proprietary_pcm_originator &&
+            state.modulation != proprietary_pcm_originator) {
+            fprintf(stderr, "MODEMLAB_PCM_UNEXPECTED_CARRIER %s\n",
+                    v90m_conn_name(v90m_get_conn(modem)));
+            policy_error = 1;
+            break;
+        }
 
         if (hst_requested &&
             state.modulation != V90M_CONN_HST &&
@@ -394,11 +405,19 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
             ~(V90M_MOD_V90 | V90M_MOD_V92);
         cfg->modulations |=
             V90M_MOD_V34 | V90M_MOD_X2;
+        if (originator) {
+            cfg->modulations = V90M_MOD_V34 | V90M_MOD_X2;
+            proprietary_pcm_originator = V90M_CONN_X2;
+        }
     } else if (!strcmp(mode, "k56")) {
         cfg->modulations &=
             ~(V90M_MOD_V90 | V90M_MOD_V92);
         cfg->modulations |=
             V90M_MOD_V34 | V90M_MOD_K56;
+        if (originator) {
+            cfg->modulations = V90M_MOD_V34 | V90M_MOD_K56;
+            proprietary_pcm_originator = V90M_CONN_K56FLEX;
+        }
     } else if (!strcmp(mode, "hst-xid")) {
         if (strcmp(ec_policy, "auto"))
             return -1;
@@ -751,6 +770,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "Unsupported mode: %s\n", mode);
         return 2;
     }
+
+    /* x2/K56 test peers consume the original G.711 octets, unlike
+     * the analogue V.90/V.92 receiver. Keep them on process_g711. */
+    if (proprietary_pcm_originator)
+        fprintf(stderr, "MODEMLAB_PCM_RX native-codewords\n");
 
     const int pcm_originator = originator &&
         (!strcmp(mode, "v90") || !strcmp(mode, "v92"));

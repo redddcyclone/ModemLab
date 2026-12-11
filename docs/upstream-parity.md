@@ -1,0 +1,48 @@
+# Frozen upstream parity ledger (stage 6B1)
+
+This is a gap audit, not a release certification. Source of truth is the
+frozen revisions below, not upstream main or old README claims. A native
+simulation, a CLI route, a successful payload and bilateral carrier proof
+are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
+and [qualification](qualification.md) for exact commands and observed runs.
+The 261 accepted routes are not 261 successful calls.
+
+## Source references
+
+- [D-Modem features](https://github.com/D-Modem/D-Modem/blob/eca65efb557680bd723bb46d3124465fc7dd9d9b/docs/features.md) and [README](https://github.com/D-Modem/D-Modem/blob/eca65efb557680bd723bb46d3124465fc7dd9d9b/README.md).
+- [BinModem status](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/status.md) and [README](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/README.md).
+- [libv90modem API](https://github.com/v9x-labs/libv90modem/blob/1078843fb7cf902b5b8ff89a15389e81de60d905/docs/api.md) and [calling guide](https://github.com/v9x-labs/libv90modem/blob/1078843fb7cf902b5b8ff89a15389e81de60d905/docs/calling.md). The README lags the API for several calling roles.
+- [v90modem environment inventory](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/env_knobs.md) and [native fast tests](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/tests/fast.list). The README and Makefile paths returned 404 via the connector; this review uses the available pinned sources instead.
+
+## Coverage and gaps
+
+| Backend / family | Current ModemLab path | Open scope |
+| --- | --- | --- |
+| D-Modem conventional, PCM, proprietary modes | Direct SIP routes, including V.ARC, x2 symmetric, V.FC, PEP, FastPOS, ZyX and V.cvm | Candidate regression/fallback findings; no full strict matrix at these pins |
+| D-Modem leased/four-wire, V.wb, V.52/V.54 | Native line campaign | Physical copper/USB and additional operational leased-line controls not established |
+| D-Modem ISDN, CLEARMODE, V.110, X.75, V.120, CAPI, Q.931, mISDN | CLI bearer profiles and native interfaces; fake-card cases | Physical ISDN and all control combinations not established |
+| D-Modem V.42, MNP, compression, recovery, V.80/PPP | Selected SIP controls plus native line/link tests | Candidate direct failures; every V.80 access option and recovery scenario not established |
+| D-Modem V.18, SMS, Contact ID, voice, DSVD, supplementary services | Native services and voice tests; V.61/V.70 routes | Interactive service endpoints and actual simultaneous voice stream not established |
+| D-Modem fax and T.38 | Native fax tests, document TIFF and mixed engines, reference TCP/RTP | Class 1/2/2.0 user interface, colour/grey and native live migration not all exposed; existing mixed TIFF path is limited to monochrome |
+| D-Modem vendor security/callback/fax and x2 upgrade | Native service campaign is not equivalent to a full user-facing feature inventory | Map pinned native tests to individual vendor functions before claiming coverage; no new crypto or provisioning |
+| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 is documented natively but absent from both adapter mode lists and planner; V.23 600/reversed, auxiliary channel and recovery controls require review |
+| BinModem link/PPP/proxy | Native network tests and live PAP/CHAP/terminal/HTTP | HTTPS CONNECT/direct route live coverage and general user-facing RAS not established; explicit link and compression options incomplete |
+| BinModem fax | Native 268-case campaign; independent PBM and mixed TIFF/T.38 | User documents limited to monochrome; native colour/grey codec tests do not establish live arbitrary colour transfer |
+| BinModem terminal, telnet, ZMODEM, WAV/sound card | Offline review and binary DTE, SIP | Terminal/ZMODEM/telnet integration and non-SIP live line paths not demonstrated |
+| libv90modem conventional, V.FC, V.32terbo, V.23 and HST | Public bridge and native API suites; HST XID and switched carrier SIP profiles | HST XID and V.23 half pending; bounded turns only; V.22/V.32 exact legacy selection and additional native option coverage not established |
+| libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; A-law and extended rate/control options not yet exposed |
+| libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
+| libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
+| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Pinned engine has V.110/V.120/CLEARMODE and other options not represented by this backend's route table; inspect native bearer contract next |
+| v90modem link/recovery/media | Native trace tools and selected SIP data | Pinned V.34 symbol rate, framing/compression, V.92 MOH and proprietary recovery controls require mapping to native tests and public adapter |
+| v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Individual capabilities and end-to-end scope must be verified; do not infer full fax or MLPPP implementation from test names |
+
+## Closure order
+
+1. Finish live results for stages 5D and 6A; classify integration versus negotiation without waiving evidence.
+2. Close documented missing modem/bearer selections first: library x2/K56flex test peers (implemented here, pending CI), BinModem V.91, then v90modem digital bearer contracts and exact legacy selections where supported.
+3. Inventory native link/recovery/control test groups at the frozen pins and expose missing bounded qualification. Map supplementary, terminal, document and network gaps to actual public APIs, not guessed features.
+4. Distinguish supported native functions from platform-specific drivers, GUI, provider provisioning, physical lab and unrelated upstream projects. These are not automatically new ModemLab features, but explicit unresolved scope decisions until reviewed. Do not silently exclude a native function from parity.
+5. Reconcile the current docs and run the strict route/evidence campaign before tagging 2.0.0. Historical results belong to their original revisions.
+
+No new DSP and no upstream edits. This first ledger covers major documented families; it is not an exhaustive per-symbol/per-test inventory and does not close stage 6B.

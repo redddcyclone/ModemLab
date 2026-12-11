@@ -53,7 +53,7 @@ RAS/MLPPP and interactive voice/fax services are not provided.
 
 ## v2.0 development additions
 
-The frozen development pins expand the planner from 233 to 256 routes.
+The frozen development pins expand the planner from 233 to 261 routes.
 This is an integration inventory, not a compatibility certification.
 
 | Modulation | Newly accepted direct routes |
@@ -67,5 +67,7 @@ This is an integration inventory, not a compatibility certification.
 
 V.23 self-pair profiles: `v23c` (answerer sends forward channel),
 `v23-600`, `v23-reverse`, `v23-reverse-600`.
-They use start-stop characters and automatic link policy. Half duplex
-requires separate RTS turn control. See [campaign status](history/v2.0.0-baseline.md).
+They use start-stop characters and automatic link policy. Half duplex (`v23-half`, `v23-half-600`) uses native RTS with one bounded
+burst in each direction. `hst-xid` adds native HST origination. The library
+`x2` and `k56` self-pairs use native digital test peers, not analogue
+client qualification. These five additional routes await live evidence. See [campaign status](history/v2.0.0-baseline.md).

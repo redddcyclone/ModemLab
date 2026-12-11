@@ -618,3 +618,19 @@ Forced retained runs are labeled incomplete teardown, not a pass;
 they are kept as non-blocking observations in this campaign rather
 than asserted to be upstream defects. Known baseline failures retain
 their existing explicit classification. No changes to native DSP.
+
+## Stage 6B1: native library x2 and K56flex client test peers
+
+```sh
+./lab run libv90modem libv90modem --mode x2 --error-control auto --size 4K --timeout 180
+./lab run libv90modem libv90modem --mode k56 --error-control auto --size 4K --timeout 180
+```
+
+The frozen library implements digital client test peers for its own
+answerer. The bridge passes the original PCMU codewords directly to
+v90m_process_g711 (not the analogue V.90/V.92 linear receive path),
+requests V.34 plus the proprietary mode, and rejects an unexpected
+caller carrier before accepting DTE bytes. CI independently records
+both native CONNECT names and verifies payload and teardown. Existing
+answerer routes are unchanged. These are not general analogue clients;
+no physical or mixed-backend qualification is claimed. Pending CI.

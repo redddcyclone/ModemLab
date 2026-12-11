@@ -43,7 +43,7 @@ for pair in (("libv90modem", "libv90modem"),
 PAIR_MODES[("dmodem", "dmodem")] += ("x2-symm",)
 PAIR_MODES[("v90modem", "v90modem")] += ("v91",)
 PAIR_MODES[("libv90modem", "libv90modem")] += (
-    "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "hst-xid", "v23-half", "v23-half-600",
+    "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "hst-xid", "v23-half", "v23-half-600", "x2", "k56",
 )
 
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
