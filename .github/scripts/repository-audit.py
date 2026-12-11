@@ -35,27 +35,30 @@ def main():
     if pairs != {k: set(v) for k, v in PAIR_MODES.items()}:
         errors.append("Documented route inventory differs from planner")
     help_text = subprocess.check_output([str(ROOT / "lab"), "help"], cwd=ROOT, text=True)
-    commands = set(re.findall(r"\./lab ([a-z][a-z-]*)", help_text))
+    commands = set(re.findall(r"\./lab ([a-z][a-z0-9-]*)", help_text))
     for p, s in docs.items():
         if "history" in p.parts:
             continue
-        for cmd in re.findall(r"\./lab ([a-z][a-z-]*)", s):
+        for cmd in re.findall(r"\./lab ([a-z][a-z0-9-]*)", s):
             if cmd not in commands:
                 errors.append(f"{p.relative_to(ROOT)}: undocumented dispatcher command {cmd}")
     run_help = subprocess.check_output([sys.executable,
         str(ROOT / "runners/common/orchestrator.py"), "--help"], cwd=ROOT, text=True)
-    run_flags = set(re.findall(r"--[a-z][a-z-]*", run_help))
+    run_flags = set(re.findall(r"--[a-z][a-z0-9-]*", run_help))
     for p, s in docs.items():
         if "history" in p.parts:
             continue
         for line in s.splitlines():
             if "./lab run " not in line:
                 continue
-            for flag in re.findall(r"--[a-z][a-z-]*", line.split("./lab run ", 1)[1]):
+            for flag in re.findall(r"--[a-z][a-z0-9-]*", line.split("./lab run ", 1)[1]):
                 if flag not in run_flags:
                     errors.append(f"{p.relative_to(ROOT)}: unknown run flag {flag}")
     source = {p: s for p, s in texts.items() if p.suffix != ".md"}
     tokens = Counter(word for s in source.values() for word in re.findall(r"\b\w+\b", s))
+    production_tokens = Counter(word for p, s in source.items()
+        if "tests" not in p.parts and p != Path(__file__).resolve()
+        for word in re.findall(r"\b\w+\b", s))
     print(f"Audited {len(docs)} Markdown files and {len(source)} tracked source/config files")
     print(f"Planner: {len(PAIR_MODES)} pairs, {sum(map(len, PAIR_MODES.values()))} routes")
     # Candidates only: Python can invoke functions dynamically. Never auto-delete.
@@ -63,8 +66,11 @@ def main():
         if p.suffix != ".py" or "tests" in p.parts:
             continue
         for node in ast.parse(s, filename=str(p)).body:
-            if isinstance(node, ast.FunctionDef) and tokens[node.name] == 1:
-                print(f"REVIEW single-reference function {p.relative_to(ROOT)}:{node.lineno} {node.name}")
+            if isinstance(node, ast.FunctionDef):
+                if tokens[node.name] == 1:
+                    print(f"REVIEW single-reference function {p.relative_to(ROOT)}:{node.lineno} {node.name}")
+                elif production_tokens[node.name] == 1:
+                    print(f"REVIEW test-only function {p.relative_to(ROOT)}:{node.lineno} {node.name}")
         if "runners" in p.parts and tokens[p.stem] == 0:
             print(f"REVIEW module without textual name reference {p.relative_to(ROOT)}")
     # Guard against reintroducing configuration options with no runtime reader.
@@ -84,7 +90,7 @@ def main():
                    and re.search(r"['\"]" + key + r"['\"]", s)]
         print(f"CONFIG REVIEW {key}: {', '.join(matches) or 'no literal reference'}")
     for p, s in source.items():
-        if p.suffix in (".py", ".rs", ".c", ".cpp") and p != Path(__file__).resolve():
+        if p.suffix in (".py", ".rs", ".c", ".cpp") and "tests" not in p.parts and p != Path(__file__).resolve():
             for n, line in enumerate(s.splitlines(), 1):
                 if re.search(r"\b(experimental|obsolete|deprecated|unused|TODO|FIXME)\b", line, re.I):
                     print(f"REVIEW marker {p.relative_to(ROOT)}:{n}: {line.strip()}")
