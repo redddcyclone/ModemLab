@@ -87,6 +87,7 @@ Usage:
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
   ./lab fax {native|sip|all|selftest}
   ./lab fax document PAGE.pbm [PAGE.pbm ...] [--profile t38|fallback|audio|v34]
+  ./lab fax tiff FILE.tif [--profile ulaw|alaw|udptl|fec|rtp|tcp|v34|all] [--allow-fetch]
   ./lab network [ppp|proxy|calls|login|ras|all|selftest]
   ./lab network sip {chap|pap|reject|terminal|http|selftest} [--mode v34|v22bis]
   ./lab batch --suite
@@ -371,7 +372,10 @@ main() {
             if [ -d "$HOME/.cargo/bin" ]; then
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
-            if [ "${1:-}" = "document" ]; then
+            if [ "${1:-}" = "tiff" ]; then
+                shift
+                "$PYTHON" "$ROOT/runners/common/fax_tiff.py" "$@"
+            elif [ "${1:-}" = "document" ]; then
                 shift
                 "$PYTHON" "$ROOT/runners/common/fax_document.py" "$@"
             else

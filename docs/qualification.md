@@ -347,3 +347,23 @@ This is an isolated direct BinModem pair, not yet a standalone
 dial-out/dial-in fax service or cross-backend adapter. No PDF
 conversion is implied. Four live CI profiles use externally
 generated input files.
+
+### Stage 4D: external TIFF through libdmodem
+
+```sh
+./lab fax tiff document.tif --profile all --allow-fetch
+./lab fax tiff document.tif --profile v34 --allow-fetch
+```
+
+Uses libdmodem's public native TIFF fax API and a bounded simulated
+line (not SIP). Profiles: G.711 mu-law/A-law, UDPTL redundancy/FEC,
+T.38 RTP, TPKT (TCP stream framing), V.34 over T.38 version 3.
+The last requires 33600 bit/s on both endpoints. All profiles require
+ECM, native complete/done status, page count and the upstream fax_doc
+comparison of monochrome page rasters and resolution. TIFF container
+hashes may differ. Build and compare in temporary output without
+changing the production daemon or upstream source. Bundles contain
+private input and received TIFF files. Colour/lossy comparison is
+not supported by this strict monochrome comparison path. CI uses
+the upstream two-page fixture. Live SIP TIFF and cross-backend fax
+are separate; the public library does not supply SIP signaling.

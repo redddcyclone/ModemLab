@@ -6,6 +6,9 @@ on:
       - D-Modem
       - lab
       - runners/common/line_runner.py
+      - runners/common/fax_tiff.py
+      - runners/bridges/dmodem_fax_document.cpp
+      - .github/scripts/tiff-qualification.py
       - runners/common/protocol_runner.py
       - .github/scripts/service-qualification.py
       - .github/scripts/link-qualification.py
@@ -19,7 +22,7 @@ jobs:
     strategy:
       fail-fast: false
       matrix:
-        profile: [fax, voice, services, t38-transport]
+        profile: [fax, voice, services, t38-transport, tiff]
     runs-on: ubuntu-24.04
     timeout-minutes: 75
     env:
@@ -46,7 +49,12 @@ jobs:
       - name: Build pinned D-Modem
         run: ./lab build dmodem
       - name: Run native qualification
-        run: .venv/bin/python .github/scripts/service-qualification.py "${{ matrix.profile }}"
+        run: |
+          if [ "${{ matrix.profile }}" = tiff ]; then
+            .venv/bin/python .github/scripts/tiff-qualification.py
+          else
+            .venv/bin/python .github/scripts/service-qualification.py "${{ matrix.profile }}"
+          fi
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4
