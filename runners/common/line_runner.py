@@ -37,6 +37,9 @@ PROFILES = {
         ("core_test", "core/test", "V52.*", 2),
     ),
     "fax": (
+        ("fax_test", "dsp/test", "*", 74),
+        ("t38_gateway_test", "dsp/test", "*", 13),
+        ("class1_v34_test", "dsp/test", "*", 5),
         ("t38_test", "dsp/test", "*", 34),
         ("t30_v34_test", "dsp/test", "*", 3),
         ("class1_t38_test", "dsp/test", "*", 15),
@@ -47,7 +50,7 @@ PROFILES = {
     ),
     "services": (
         ("core_test", "core/test", "Modes/CoreText.*:CoreV18.*:Core.CallerId*:CoreContactId.*:CoreSms.*", 33),
-        ("sms_pdu_test", "dsp/test", "*", 8),
+        ("sms_pdu_test", "dsp/test", "*", 9),
     ),
     "voice": (
         ("voice_codec_test", "dsp/test", "*", 6),

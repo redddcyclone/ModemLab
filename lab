@@ -83,7 +83,7 @@ ModemLab $VERSION
 
 Usage:
   ./lab help
-  ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|all|selftest}
+  ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|t38-transport|all|selftest}
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
   ./lab network [ppp|proxy|calls|login|ras|all|selftest]
   ./lab network sip {chap|pap|reject|terminal|http|selftest} [--mode v34|v22bis]

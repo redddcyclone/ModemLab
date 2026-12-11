@@ -37,7 +37,8 @@ def run(directory, args):
                               env=dict(os.environ, MODEMLAB_ARTIFACT_DIR=str(directory))).returncode
 
 
-def native(directory, profile):
+def native(directory, profile, expected=None):
+    expected = NATIVE[profile] if expected is None else expected
     rc = run(directory, ["line", profile, "--allow-fetch"])
     archives = list(directory.glob("line-*.tgz"))
     require(len(archives) == 1 and not archives[0].with_suffix("").exists(),
@@ -52,8 +53,8 @@ def native(directory, profile):
             and report.get("configure_rc") == 0 and rc in (0, 1)
             and report.get("success") == (rc == 0), "Native infrastructure failure")
     entries = report.get("tests", {})
-    require(set(entries) == set(NATIVE[profile]), "Unexpected native targets")
-    for name, count in NATIVE[profile].items():
+    require(set(entries) == set(expected), "Unexpected native targets")
+    for name, count in expected.items():
         entry = entries[name]
         require(not entry.get("error") and entry.get("build_rc") == 0
                 and entry.get("expected") == count and not entry.get("missing")
@@ -70,7 +71,7 @@ def native(directory, profile):
                 "Native status mismatch: " + name)
     return {"status": "PASS" if rc == 0 else "QUALIFICATION_FAILED",
             "cli_rc": rc, "passed": sum(x["passed"] for x in entries.values()),
-            "expected": sum(NATIVE[profile].values()),
+            "expected": sum(expected.values()),
             "failed": [case for x in entries.values()
                        for case, status in x["cases"].items() if status == "failed"]}
 

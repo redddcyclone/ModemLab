@@ -36,7 +36,9 @@ def main():
                 and report["before"]["revision"] == PIN
                 and rc in (0, 1) and report.get("success") == (rc == 0)
                 and set(report["profiles"]) == set(EXPECTED_COUNTS), "Invalid network campaign evidence")
-        require(all(report["before"]["production"].values()), "Missing production binaries")
+        production = report["before"]["production"]
+        require(production.get("modem-sip"), "Missing production SIP binary")
+        # Optional modem-pty remains covered by before/after equality.
         for profile, count in EXPECTED_COUNTS.items():
             try:
                 entry = report["profiles"][profile]

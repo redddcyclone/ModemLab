@@ -279,3 +279,24 @@ sudo unshare --net -- bash -c 'ip link set lo up && exec runuser -u "$1" -- ./la
 The HTTP fixture is not a public ISP or open proxy. HTTPS CONNECT
 and the provider-direct route remain covered by native proxy tests,
 not live SIP qualification in this package.
+
+## Stage 4A: D-Modem fax, voice and supplementary services
+
+```sh
+./lab line fax --allow-fetch
+./lab line voice --allow-fetch
+./lab line services --allow-fetch
+./lab protocol t38-transport
+```
+
+The fax inventory now includes 74 fax/T.30/audio tests, 13 T.38
+gateway cases, five Class 1.0 V.34 cases and the existing 68
+T.38, V.34 and library cases (160 total). The voice inventory
+contains 32 tests and supplementary services 42. A dedicated matrix
+workflow preserves complete native failure evidence.
+
+The T.38 reference peer tests incoming/outgoing TCP and RTP with
+DTE HDLC frames in both directions, plus refusal of TCP for version
+zero. The parser requires all five cases, not merely PASS, and PCAP
+includes TCP. This is transport qualification, not a live end-to-end
+SIP document transfer. All inventories are pending CI validation.

@@ -26,6 +26,7 @@ PROFILES = {
     "v152-ptime10": ("clearmode_test.py", ("--ptime10",)),
     "l16": ("l16_test.py", ()),
     "sip-tcp": ("sip_tcp_test.py", ()),
+    "t38-transport": ("t38_transport_test.py", ()),
 }
 
 
@@ -37,6 +38,26 @@ def evidence(profile, output):
     lines = output.splitlines()
     outgoing = [line for line in lines if line.startswith("out: ")]
     incoming = [line for line in lines if line.startswith("in: ")]
+
+    if profile == "t38-transport":
+        descriptions = {
+            "tcp-in": "our TCP offer taken",
+            "rtp-in": "our RTP offer taken",
+            "tcp-out": "dmodemd's TCP offer",
+            "rtp-out": "dmodemd's RTP offer",
+        }
+        counts = {}
+        for name, description in descriptions.items():
+            rows = [line for line in lines if line.startswith(name + ": ")]
+            if len(rows) == 1 and description in rows[0]:
+                match = re.search(r"; the DTE's frame over it to us \((\d+) packets\), ours to the DTE$", rows[0])
+                if match:
+                    counts[name] = int(match[1])
+        refused = lines.count("tcp-v0: TCP of version 0 refused (488)") == 1
+        valid = (set(counts) == set(descriptions) and all(n > 0 for n in counts.values())
+                 and refused and lines.count("PASS") == 1
+                 and not any(line.startswith("FAIL:") for line in lines))
+        return {"bidirectional_frames": counts, "version_zero_refused": refused, "verified": valid}
 
     if profile == "sip-tcp":
         matches = re.findall(
@@ -153,7 +174,7 @@ def run_profile(config, repository, binary, profile, directory):
     }
 
     capture = PacketCapture(
-        config, directory, loopback=True, include_tcp=(profile == "sip-tcp")
+        config, directory, loopback=True, include_tcp=(profile in ("sip-tcp", "t38-transport"))
     )
 
     process = None
@@ -170,7 +191,7 @@ def run_profile(config, repository, binary, profile, directory):
         env = {
             key: value
             for key, value in os.environ.items()
-            if not key.startswith(("SIP_", "DSP_", "DMODEM_"))
+            if not key.startswith(("SIP_", "DSP_", "DMODEM_")) and key != "CASES"
         }
 
         env.update({
@@ -278,7 +299,15 @@ def selftest():
     l16 = ("out: L16 offered first, 99 packets of 320 octets\n"
            "in: answered in L16, its answer tone at 2100 Hz\nPASS\n")
     tcp = "sip_tcp_test: an INVITE of 1500 octets over TCP; over UDP when TCP is refused\n"
+    fax = "\n".join(name + ": " + desc + "; the DTE's frame over it to us (3 packets), ours to the DTE"
+                    for name, desc in (("tcp-in", "our TCP offer taken"), ("rtp-in", "our RTP offer taken"),
+                                       ("tcp-out", "dmodemd's TCP offer"), ("rtp-out", "dmodemd's RTP offer")))
+    fax += "\ntcp-v0: TCP of version 0 refused (488)\nPASS\n"
     checks = (
+        evidence("t38-transport", fax)["verified"],
+        not evidence("t38-transport", fax.replace("3 packets", "0 packets"))["verified"],
+        not evidence("t38-transport", fax.replace("488", "200"))["verified"],
+        not evidence("t38-transport", fax.replace("rtp-out:", "other:"))["verified"],
         evidence("l16", l16)["verified"],
         not evidence("l16", l16.replace("320 octets", "160 octets"))["verified"],
         not evidence("l16", l16.replace("2100 Hz", "1000 Hz"))["verified"],
