@@ -88,6 +88,7 @@ Usage:
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
+  ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
   ./lab fax {native|sip|all|selftest}
   ./lab fax document PAGE.pbm [PAGE.pbm ...] [--profile t38|fallback|audio|v34]
   ./lab fax tiff FILE.tif [--profile ulaw|alaw|udptl|fec|rtp|tcp|v34|all] [--allow-fetch]
@@ -360,6 +361,17 @@ main() {
 
             "$PYTHON" \
                 "$ROOT/runners/common/protocol_runner.py" "$@"
+            ;;
+
+        analyze)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            if [ -d "$HOME/.cargo/bin" ]; then
+                export PATH="$HOME/.cargo/bin:$PATH"
+            fi
+            "$PYTHON" "$ROOT/runners/common/analyze_runner.py" "$@"
             ;;
 
         replay)

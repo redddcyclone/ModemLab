@@ -536,3 +536,31 @@ not a live handshake. Successful tool execution does not mean
 carrier or data transfer. Private upstream proof recordings and
 external emulator/recording corpora are not in automated CI.
 No native source or production archive edits.
+
+### Stage 5C2: remaining backend analyzers
+
+```sh
+./lab analyze fixtures --backend dmodem
+./lab analyze fixtures --backend binmodem
+./lab analyze fixtures --backend v90modem
+./lab analyze review recording.wav --fields
+./lab analyze trace server.log
+./lab analyze v42 server.log
+./lab analyze mnp bits.txt --rate 14400
+./lab analyze slips receive.g711 --rate 3200
+./lab analyze rtp-path capture.pcap --source ADDR:PORT --relay ADDR:PORT --peer ADDR:PORT
+```
+
+The pinned campaigns include nine dmodem-diag Go tests, four
+BinModem review library tests and two native recorded-call tests
+(V.34/V.90), plus six v90modem Python trace and RTP path tests.
+The user analysis commands call the existing native tools; trace
+retains JSON and review accepts the native WAV format. MNP rate is
+bit/s, slips rate is symbols/s and requires optional NumPy.
+RTP path comparison uses the upstream endpoint syntax and optional
+--tx-tap. Tool exit success does not imply carrier or detected
+frames. Input copies, output logs and source/production hashes are
+retained in private bundles. Native builds use temporary targets.
+The D-Modem interactive diagnostic server and hardware-specific
+investigation scripts are outside these offline tests. No native
+DSP or upstream code changed.

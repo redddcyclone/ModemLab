@@ -1,0 +1,60 @@
+name: Native analyzer qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - BinModem
+      - v90modem
+      - lab
+      - runners/common/analyze_runner.py
+      - runners/common/network_runner.py
+      - runners/common/qualification.py
+      - .github/scripts/analyzer-qualification.py
+      - .github/workflows/analyzer-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  analyzer:
+    strategy:
+      fail-fast: false
+      matrix:
+        backend: [dmodem, binmodem, v90modem]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 45
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v5
+        if: matrix.backend == 'dmodem'
+        with:
+          go-version: '1.22.x'
+          cache: false
+      - name: Prepare lab
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+      - name: Prepare native Rust dependencies
+        if: matrix.backend == 'binmodem'
+        run: |
+          rustup update stable
+          rustup default stable
+          cargo fetch --manifest-path BinModem/Cargo.toml --locked
+      - name: Run native analyzer campaign
+        run: .venv/bin/python .github/scripts/analyzer-qualification.py "${{ matrix.backend }}"
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: analyzer-${{ matrix.backend }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

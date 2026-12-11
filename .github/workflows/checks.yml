@@ -37,7 +37,7 @@ jobs:
           for name in host deps asterisk windows-setup software bridge roundtrip orchestrator; do
             ./lab selftest "$name" || exit 1
           done
-          ./lab protocol selftest && ./lab line selftest && ./lab network selftest && ./lab network sip selftest && ./lab fax selftest && ./lab fax document --selftest && ./lab fax tiff --selftest && ./lab fax endpoint-selftest && ./lab fax interop --selftest && ./lab fax tiff-endpoint selftest && ./lab interface selftest && ./lab library-api selftest && ./lab replay selftest
+          ./lab protocol selftest && ./lab line selftest && ./lab network selftest && ./lab network sip selftest && ./lab fax selftest && ./lab fax document --selftest && ./lab fax tiff --selftest && ./lab fax endpoint-selftest && ./lab fax interop --selftest && ./lab fax tiff-endpoint selftest && ./lab interface selftest && ./lab library-api selftest && ./lab replay selftest && ./lab analyze selftest
   windows:
     runs-on: windows-latest
     timeout-minutes: 10
