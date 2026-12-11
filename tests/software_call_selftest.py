@@ -1461,6 +1461,7 @@ class SoftwareTests(unittest.TestCase):
         cases = (
             ("mnp", "none", "CONNECT 33600/MNP"),
             ("mnp", "mnp5", "CONNECT 33600/MNP/MNP5"),
+            ("mnp", "mnp7", "CONNECT 33600/MNP/MNP7"),
             ("mnp", "v42bis", "CONNECT 33600/MNP/V42bis"),
             ("lapm", "adc", "CONNECT 33600/LAPM/ADC"),
         )
@@ -1533,7 +1534,7 @@ class SoftwareTests(unittest.TestCase):
 
         for policy, profile in (
             ("mnp", "auto"), ("mnp", "adc"),
-            ("mnp", "v44"), ("lapm", "mnp5"),
+            ("mnp", "v44"), ("lapm", "mnp5"), ("lapm", "mnp7"),
         ):
             with self.assertRaises(ValueError):
                 validate_compression(
@@ -1549,6 +1550,20 @@ class SoftwareTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_server_policy("binmodem", "mnp", "v34")
 
+    def test_mnp7_is_not_mnp5(self):
+        from compression import configure_compression, verify_compression
+        commands = []
+        def at(command):
+            commands.append(command)
+            return ["0"] if command.endswith("?") else ["OK"]
+        result = configure_compression("mnp7", at, "mnp")
+        self.assertEqual(result["settings"], {"S113": 0, "S114": 0, "%C": 1})
+        self.assertIn("AT%C1", commands)
+        self.assertTrue(verify_compression("mnp7", "CONNECT 33600/MNP/MNP7", "mnp")["verified"])
+        for requested, actual in (("mnp7", "MNP5"), ("mnp5", "MNP7")):
+            with self.assertRaises(RuntimeError):
+                verify_compression(requested, "CONNECT 33600/MNP/" + actual, "mnp")
+
     def test_compression_planning(self):
         from compression import CHOICES
 
@@ -1558,7 +1573,7 @@ class SoftwareTests(unittest.TestCase):
                 args(
                     modem="dmodem", server="dmodem",
                     mode="v34",
-                    error_control="mnp" if profile == "mnp5" else "lapm",
+                    error_control="mnp" if profile in ("mnp5", "mnp7") else "lapm",
                     compression=profile,
                 ),
             )

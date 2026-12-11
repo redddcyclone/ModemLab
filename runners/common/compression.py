@@ -8,7 +8,7 @@ PROFILES = {
     "zstd": (3, 3, 1),
 }
 
-CHOICES = ("auto", *PROFILES, "adc", "mnp5")
+CHOICES = ("auto", *PROFILES, "adc", "mnp5", "mnp7")
 
 TOKENS = {
     "none": None,
@@ -17,11 +17,15 @@ TOKENS = {
     "zstd": "ZSTD",
     "adc": "ADC",
     "mnp5": "MNP5",
+    "mnp7": "MNP7",
 }
 
 MNP_PROFILES = {
     "none": (2, 0),
     "mnp5": (1, 0),
+    # The candidate upstream advertises MNP5 and MNP7 together with %C1.
+    # Require the negotiated algorithm, not just the common AT setting.
+    "mnp7": (1, 0),
     "v42bis": (2, 1),
 }
 
@@ -54,9 +58,9 @@ def validate_compression(profile, caller, answerer, mode, policy):
     if policy == "mnp":
         if profile not in MNP_PROFILES:
             raise ValueError(
-                "MNP requires explicit none, mnp5 or v42bis"
+                "MNP requires explicit none, mnp5, mnp7 or v42bis"
             )
-    elif policy != "lapm" or profile == "mnp5":
+    elif policy != "lapm" or profile in ("mnp5", "mnp7"):
         raise ValueError("Unsupported compression/link combination")
 
     return profile

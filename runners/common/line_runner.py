@@ -17,6 +17,15 @@ from lab_cli import new_bundle, archive_bundle
 
 
 PROFILES = {
+    # Frozen v2 candidate inventories. Simulation does not imply live SIP success.
+    "link": (
+        ("link_test", "link", "Link.Lapm*:Link.Mnp*:Link.V42bis*:Link.V44*:Link.AdpCellular", 63),
+    ),
+    "recovery": (
+        ("core_test", "core/test",
+         "Core.V80Retrain:Core.RetrainOnRequest:Core.Mnp10Climbs:Core.Mnp10DialModifiers:Link/V34Cleardown.EndsTheCall/*", 6),
+        ("v34_b1_test", "dsp/test", "V34B1.*", 3),
+    ),
     "leased": (
         ("leased_call_test", "dsp/test", "*", 52),
     ),

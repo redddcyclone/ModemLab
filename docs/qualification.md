@@ -137,3 +137,25 @@ evidence is the native negotiated interval, not a packet-level
 loss/jitter measurement. Unspecified options retain the previous
 mu-law/20 ms account defaults. No A-law support is inferred for the
 libv90modem SIP adapter or v90modem.
+
+## Candidate link and recovery qualification
+
+```sh
+./lab run dmodem dmodem --mode v34 --error-control mnp --compression mnp7
+./lab line link --allow-fetch
+./lab line recovery --allow-fetch
+```
+
+At the frozen candidate pin, D-Modem's %C1 offers MNP5 and MNP7 and
+prefers MNP7 when both peers support it. Both profiles request this
+native setting, but require their own exact CONNECT compression token.
+MNP5-only selection is not exposed by this upstream control; a
+D-Modem self-pair that selects MNP7 does not qualify MNP5.
+
+The new native profiles target 63 link tests and nine recovery tests,
+including MNP7 firmware-derived vectors, MNP10 cellular link behavior,
+V.42/V.42bis/V.44, LAPM recovery and flow control, retrain requests,
+V.34 cleardown, and B1 transitions. These are expected inventories at
+the frozen pin, not measured pass counts. MNP10EC data-pump changes are
+explicitly not implemented by D-Modem. The separate link campaign CI
+preserves strict command status and native test failures.
