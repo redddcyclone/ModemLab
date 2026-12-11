@@ -1,0 +1,112 @@
+name: Upstream baseline
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - BinModem
+      - libv90modem
+      - v90modem
+      - lab
+      - runners/**
+      - tests/**
+      - config/**
+      - requirements.txt
+      - .github/workflows/baseline.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  baseline:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable CI host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          rustup update stable
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install all
+          ./lab deps check all
+          git submodule status --recursive
+      - name: Clean production builds and adapters
+        id: builds
+        run: |
+          result=0
+          for backend in v90modem libv90modem dmodem binmodem; do
+            if ! ./lab build "$backend"; then
+              echo "::error::Build failed: $backend"
+              result=1
+            fi
+          done
+          ./lab provenance
+          test "$result" -eq 0
+      - name: Record build provenance
+        run: |
+          mkdir -p artifacts
+          ./lab provenance > artifacts/baseline-provenance.json
+          .venv/bin/python - <<'PY'
+          import json
+          from pathlib import Path
+          data = json.loads(Path("artifacts/baseline-provenance.json").read_text())
+          if set(data) != {"dmodem", "binmodem", "libv90modem", "v90modem"}:
+              raise RuntimeError("Incomplete provenance")
+          for name, report in data.items():
+              if report["status"] != "recorded_build":
+                  raise RuntimeError(f"{name}: {report['status']}")
+          PY
+      - name: Infrastructure checkpoint
+        run: ./lab batch --name baseline-checkpoint --suite
+      - name: Representative direct calls
+        if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
+        run: |
+          result=0
+          mkdir -p artifacts
+          : > artifacts/baseline-calls.tsv
+          run_call() {
+            name="$1"
+            shift
+            if ./lab run "$@" --size 16K --timeout 180; then
+              printf '%s\tPASS\n' "$name" >> artifacts/baseline-calls.tsv
+            else
+              printf '%s\tFAIL\n' "$name" >> artifacts/baseline-calls.tsv
+              result=1
+            fi
+          }
+          run_call dmodem-v34 dmodem dmodem --mode v34 --error-control lapm
+          run_call dmodem-v92 dmodem dmodem --mode v92 --v92-training quick
+          run_call binmodem-v34 binmodem binmodem --mode v34
+          run_call libv90modem-v90 libv90modem libv90modem --mode v90
+          run_call v90modem-v90 v90modem v90modem --mode v90
+          run_call v90modem-libv90-v92 v90modem libv90modem --mode v92
+          run_call libv90-v90modem-v92 libv90modem v90modem --mode v92
+          run_call dmodem-clear dmodem dmodem --mode clear --error-control lapm
+          cat artifacts/baseline-calls.tsv
+          test "$result" -eq 0
+      - name: Preserve qualification evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: upstream-baseline
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+            build/binmodem-echo/build-info.json
+          if-no-files-found: warn
+          retention-days: 14
