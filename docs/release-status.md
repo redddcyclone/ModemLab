@@ -111,3 +111,8 @@ runs may be selected only after confirming relevant source is unchanged.
 The release notes must record the actual census totals and explicitly
 accepted limitations; the gate does not certify physical interoperability
 or convert unsuccessful calls into passes.
+
+
+### First census: library originator negative outcomes
+
+[Run 48862479330, library shard](https://github.com/redddcyclone/ModemLab/actions/runs/48862479330/job/150256833375) completed all 61 routes: 15 strict passes, 38 payload passes without bilateral carrier confirmation, five qualification failures and three evidence-gate failures. The original archive (artifact 16566696804) was reviewed. Both V.32 mixed routes (BinModem and v90modem receivers) negotiated V.32bis at 9600 and were explicitly rejected by the exact-mode library bridge; no payload was transferred. The V.23 half-duplex self-pair received a byte before its first user burst and failed exact payload comparison and switched-carrier proof. All three had complete captures, confirmed SIP BYE, no forced process teardown, and caller/answerer exit 1. The census now recognizes these narrow negative outcomes using native markers and structured evidence; they remain QUALIFICATION_FAILED, not passes. V.23's pretransfer data defect remains unqualified, not established as an upstream bug. Other unexpected exits, startup, archive, capture and cleanup failures still fail CI. No production code or upstream pin is changed by this classification.

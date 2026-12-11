@@ -46,6 +46,72 @@ def complete_capture(data):
     return (data.get("success") is True and data.get("packets",0)>0
             and data.get("truncated_packets")==0 and data.get("tcpdump_kernel_dropped")==0)
 
+LIBRARY_PIN = "1078843fb7cf902b5b8ff89a15389e81de60d905"
+LEGACY_PEER_PINS = {
+    "binmodem": "147ca40cab6ace0f09f6ce5868423a54fc8b486c",
+    "v90modem": "d65c2a8c086351a8aed81afa359f77eee1eb762b",
+}
+
+def negative_library_exit(row, report, log):
+    """Recognize only documented, archived modem-negative exit 1 outcomes.
+
+    A nonzero process exit is never a positive result. Unrecognized exits,
+    missing capture, interrupted calls and forced cleanup still fail CI.
+    """
+    if not (row["caller"] == "libv90modem" and report.get("success") is False
+            and report.get("caller_returncode") == 1
+            and report.get("answerer_returncode") == 1
+            and report.get("data_success") is False
+            and report.get("hangup_confirmed") is False
+            and report.get("caller_sip_bye_confirmed") is True
+            and report.get("caller_natural_shutdown") is False):
+        return None
+    sip = report.get("caller_sip", {})
+    remote = report.get("answerer_result", {})
+    if not (all(sip.get(k) is True for k in ("invite_ok", "ack_sent", "bye_sent", "bye_confirmed"))
+            and sip.get("rtp_received", 0) > 0 and sip.get("rtp_sent", 0) > 0
+            and remote.get("success") is False
+            and report.get("server", {}).get("returncode") == 1
+            and report.get("client", {}).get("returncode") == 1
+            and not report.get("caller_stop_error")
+            and not report.get("answerer_stop_error")):
+        return None
+    if row["mode"] == "v32" and row["answerer"] in LEGACY_PEER_PINS:
+        if (remote.get("revision") == LEGACY_PEER_PINS[row["answerer"]]
+                and report.get("connected") is False and remote.get("connected") is False
+                and report.get("library_legacy_verified") is False
+                and report.get("library_legacy_error") == "Missing exact native library carrier or requested rate"
+                and report.get("error") in ("DSP ended", "Originating DSP stopped prematurely: 1")
+                and report.get("caller_session_error") == report.get("error")
+                and report.get("caller_dsp_stats") == {"rx_bytes": 0, "tx_bytes": 0}
+                and re.search(r"^MODEMLAB_LEGACY_UNEXPECTED_CARRIER V\\.32bis 9600/9600$", log, re.M)
+                and "STATS rx=0 tx=0" in log.splitlines()):
+            return "EXACT_V32_REJECTED_V32BIS"
+    if row["answerer"] == "libv90modem" and row["mode"] in ("v23-half", "v23-half-600"):
+        rate = 600 if row["mode"].endswith("600") else 1200
+        burst = row["size"]
+        rt = report.get("roundtrip", {})
+        if (remote.get("revision") == LIBRARY_PIN
+                and report.get("connected") is True and remote.get("connected") is True
+                and report.get("v23_half_verified") is False
+                and report.get("v23_half_error") == "Missing bilateral switched-carrier evidence"
+                and report.get("caller_v23_half", {}).get("verified") is False
+                and remote.get("v23_half", {}).get("verified") is False
+                and report.get("pretransfer_buffered_bytes", 0) > 0
+                and rt.get("status") == "data_mismatch" and rt.get("success") is False
+                and rt.get("hash_match") is False and rt.get("mismatch_offset") == 0
+                and rt.get("verified_bytes") == 0 and rt.get("sent_bytes") == burst
+                and report.get("caller_sip_hangup_requested") is True
+                and report.get("answerer_disconnected") is True
+                and f"MODEMLAB_V23_HALF_FINAL rate={rate} bytes={burst} ok=0" in log.splitlines()):
+            return "V23_SWITCHED_PRETRANSFER_DATA_MISMATCH"
+    return None
+
+def caller_log(directory):
+    archive, = directory.glob("software-call-*.tgz")
+    with tarfile.open(archive, "r:gz") as tar:
+        return tar.extractfile(archive.name[:-4]+"/caller.log").read().decode("utf-8", errors="replace")
+
 def software(row,rc,directory):
     report=read_report(directory)
     plan=report.get("plan",{})
@@ -54,12 +120,16 @@ def software(row,rc,directory):
         and report.get("requested_bytes")==row["size"] and plan.get("error_control_policy")==row["policy"]
         and rc in (0,1) and type(report.get("success")) is bool
         and report["success"]==(rc==0),"Inconsistent call report")
-    require(report.get("server_ready") is True and report.get("dial_uri")
-        and not report.get("interrupted") and not report.get("answerer_result_error")
+    require(report.get("server_ready") is True and report.get("dial_uri"), "Startup/dial evidence failed")
+    require(not report.get("interrupted") and not report.get("answerer_result_error")
         and not report.get("answerer_forced") and not report.get("server",{}).get("forced")
-        and not report.get("client",{}).get("forced") and complete_capture(report.get("capture",{}))
-        and report.get("caller_returncode")==0 and report.get("answerer_returncode") in (0,1),
-        "Startup, cleanup, process or capture evidence failed")
+        and not report.get("client",{}).get("forced"), "Cleanup or answerer evidence failed")
+    require(complete_capture(report.get("capture",{})), "Capture evidence failed")
+    require(report.get("answerer_returncode") in (0,1), "Unexpected answerer process exit")
+    if report.get("caller_returncode") != 0:
+        negative = negative_library_exit(row, report, caller_log(directory)) if rc == 1 else None
+        require(negative is not None, "Unclassified caller process exit: " + str(report.get("caller_returncode")))
+        row["negative_evidence"] = negative
     remote=report.get("answerer_result",{})
     row.update(caller_connect=report.get("connect"),answerer_connect=remote.get("connect"),
         data_success=report.get("data_success"),hangup_confirmed=report.get("hangup_confirmed"),
@@ -144,7 +214,39 @@ def run(originator):
             f.write("\nQualification failures are not passes; only integration/evidence failures fail this execution gate.\n")
     return int(len(results)!=len(selected) or "INTEGRATION_OR_EVIDENCE_FAILURE" in counts)
 
+def negative_exit_selftest():
+    row = {"caller":"libv90modem", "answerer":"binmodem", "mode":"v32", "size":1024}
+    report = {"success":False, "caller_returncode":1, "answerer_returncode":1,
+        "data_success":False, "hangup_confirmed":False, "caller_sip_bye_confirmed":True,
+        "caller_natural_shutdown":False, "caller_sip":{"invite_ok":True, "ack_sent":True,
+            "bye_sent":True, "bye_confirmed":True, "rtp_received":10, "rtp_sent":10},
+        "answerer_result":{"revision":LEGACY_PEER_PINS["binmodem"], "success":False, "connected":False},
+        "server":{"returncode":1}, "client":{"returncode":1}, "connected":False,
+        "library_legacy_verified":False, "library_legacy_error":"Missing exact native library carrier or requested rate",
+        "error":"DSP ended", "caller_session_error":"DSP ended", "caller_dsp_stats":{"rx_bytes":0,"tx_bytes":0}}
+    log = "MODEMLAB_LEGACY_UNEXPECTED_CARRIER V.32bis 9600/9600\nSTATS rx=0 tx=0\n"
+    require(negative_library_exit(row,report,log) == "EXACT_V32_REJECTED_V32BIS", "V32 negative evidence")
+    for change in ({"caller_returncode":-11}, {"success":True}, {"caller_sip_bye_confirmed":False},
+                   {"caller_stop_error":"forced"}, {"answerer_result":{"revision":"unknown"}},
+                   {"caller_sip":{}}, {"library_legacy_verified":True}):
+        require(negative_library_exit(row,dict(report,**change),log) is None, "Accepted invalid negative evidence")
+    require(negative_library_exit(row,report,"") is None, "Accepted missing native marker")
+    row.update(answerer="libv90modem",mode="v23-half",size=128)
+    report.update(connected=True, answerer_result={"revision":LIBRARY_PIN,"success":False,
+        "connected":True,"v23_half":{"verified":False}}, v23_half_verified=False,
+        v23_half_error="Missing bilateral switched-carrier evidence", caller_v23_half={"verified":False},
+        pretransfer_buffered_bytes=1, roundtrip={"status":"data_mismatch","success":False,
+        "hash_match":False,"mismatch_offset":0,"verified_bytes":0,"sent_bytes":128},
+        caller_sip_hangup_requested=True,answerer_disconnected=True)
+    log = "MODEMLAB_V23_HALF_FINAL rate=1200 bytes=128 ok=0\n"
+    require(negative_library_exit(row,report,log) == "V23_SWITCHED_PRETRANSFER_DATA_MISMATCH", "V23 negative evidence")
+    for change in ({"pretransfer_buffered_bytes":0}, {"roundtrip":{}}, {"v23_half_verified":True},
+                   {"answerer_disconnected":False}, {"caller_returncode":-9}):
+        require(negative_library_exit(row,dict(report,**change),log) is None, "Accepted invalid V23 evidence")
+    require(negative_library_exit(row,report,log.replace("ok=0","ok=1")) is None, "Accepted wrong V23 marker")
+
 def selftest():
+    negative_exit_selftest()
     rows=cases()
     require(len(rows)==len({r["case"] for r in rows})==327,"Unexpected route inventory")
     require(sum(len(cases(c)) for c in BACKENDS)==327,"Incomplete shard inventory")
