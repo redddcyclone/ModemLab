@@ -255,6 +255,8 @@ def build_software_plan(config, args):
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
         "library_recovery": recovery,
+        "library_cleardown": library_recovery.validate_cleardown(
+            getattr(args, "library_cleardown", False), *pair, args.mode, policy),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
         "handshake_timeout": handshake,
@@ -658,6 +660,8 @@ def supervise_software(config, plan, directory, child_factory):
             "--error-control", answerer_policy,
         ]
 
+        cleardown = plan.get("library_cleardown", False)
+        result["library_cleardown_requested"] = cleardown
         recovery = plan.get("library_recovery", "off")
         result["library_recovery_requested"] = recovery
         if recovery != "off":
@@ -817,6 +821,9 @@ def supervise_software(config, plan, directory, child_factory):
         else:
             originator.initialize()
 
+        if caller_name == "libv90modem":
+            originator.native_cleardown = cleardown
+
         if compression != "auto":
             result["caller_compression_configuration"] = (
                 originator.configure_compression(compression, explicit_policy)
@@ -973,11 +980,14 @@ def supervise_software(config, plan, directory, child_factory):
 
         if rt["status"] != "interrupted":
             try:
+                if cleardown and not rt["success"]:
+                    raise RuntimeError("Native cleardown requires verified payload")
                 originator.hangup()
 
                 result["hangup_method"] = (
                     "pty_hupcl" if caller_name == "dmodem"
                     else "native_control" if caller_name == "binmodem"
+                    else "native_cleardown" if cleardown
                     else "sip_bye" if caller_name == "libv90modem"
                     else "control_ath"
                 )
@@ -985,7 +995,7 @@ def supervise_software(config, plan, directory, child_factory):
 
                 # Wait for the answerer to observe the disconnect
                 # before stopping the caller process.
-                if not server.wait(timeout=15):
+                if not server.wait(timeout=25 if cleardown else 15):
                     raise RuntimeError("Answerer disconnect timeout")
 
                 result["answerer_disconnected"] = True
@@ -1173,9 +1183,9 @@ def supervise_software(config, plan, directory, child_factory):
                 hangup_evidence = bool(
                     sip.get("invite_ok")
                     and sip.get("ack_sent")
-                    and sip.get("bye_sent")
                     and result.get("caller_sip_hangup_requested")
-                    and result.get("caller_sip_bye_confirmed")
+                    and (sip.get("remote_bye") if cleardown else
+                         sip.get("bye_sent") and result.get("caller_sip_bye_confirmed"))
                     and result.get("caller_natural_shutdown")
                     and result.get("caller_returncode") == 0
                     and stats.get("rx_bytes") == args.size
@@ -1188,6 +1198,19 @@ def supervise_software(config, plan, directory, child_factory):
                     and result.get("caller_natural_shutdown")
                     and result.get("caller_returncode") == 0
                 )
+
+            if cleardown:
+                result["caller_cleardown"] = library_recovery.observe_cleardown(caller_native_log)
+                result["library_cleardown_verified"] = bool(
+                    result["caller_cleardown"]["verified"]
+                    and answer.get("dsp_end_reason") == 3
+                    and not answer.get("bye_received")
+                    and result.get("caller_sip", {}).get("remote_bye")
+                    and not result.get("caller_sip", {}).get("bye_sent")
+                )
+                hangup_evidence = hangup_evidence and result["library_cleardown_verified"]
+                if not result["library_cleardown_verified"]:
+                    result["library_cleardown_error"] = "Native bilateral cleardown not confirmed"
 
             result["caller_hangup_evidence"] = hangup_evidence
 

@@ -26,7 +26,7 @@ from libv90modem import (
     token, parse_sip, header, contact_uri,
     make_response, make_sdp, read_sdp,
     pack_rtp, unpack_rtp,
-    exchange_dsp, stop_dsp,
+    exchange_dsp, stop_dsp, DSPStreamEnded,
 )
 
 
@@ -55,6 +55,7 @@ class LibV90Caller:
         self.mode = mode
         self.ec_policy = "auto"
         self.compression = "auto"
+        self.native_cleardown = False
         self.native_ec = None
 
         self.port = None
@@ -449,7 +450,8 @@ class LibV90Caller:
                         stderr=log,
                         bufsize=0,
                         env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression,
-                                 MODEMLAB_LIB_RECOVERY="off"),
+                                 MODEMLAB_LIB_RECOVERY="off",
+                                 MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0"),
                         pass_fds=(fd,),
                         start_new_session=True,
                     )
@@ -474,6 +476,7 @@ class LibV90Caller:
                     )
 
                     hangup_at = None
+                    native_ended = False
 
                     while time.monotonic() < deadline:
 
@@ -484,16 +487,28 @@ class LibV90Caller:
                             if hangup_at is None:
                                 hangup_at = time.monotonic()
 
-                            # Allow final link acknowledgements
-                            # to cross before releasing SIP.
-                            if time.monotonic() - hangup_at >= 0.4:
+                                if self.native_cleardown:
+                                    # Half-close DATA only after the roundtrip succeeds.
+                                    # DSP interprets EOF as a release request in this mode.
+                                    self.port.connection.shutdown(socket.SHUT_WR)
+
+                            elapsed = time.monotonic() - hangup_at
+                            if self.native_cleardown:
+                                if native_ended and self.state["remote_bye"]:
+                                    break
+                                if elapsed >= 12:
+                                    raise RuntimeError("Native cleardown timeout")
+                            elif elapsed >= 0.4:
                                 break
 
                         if self.process.poll() is not None:
-                            raise RuntimeError(
-                                "Originating DSP stopped prematurely: "
-                                + str(self.process.returncode)
-                            )
+                            if not (self.native_cleardown and hangup_at is not None
+                                    and self.process.returncode == 0):
+                                raise RuntimeError(
+                                    "Originating DSP stopped prematurely: "
+                                    + str(self.process.returncode)
+                                )
+                            native_ended = True
 
                         now = time.monotonic()
 
@@ -508,7 +523,7 @@ class LibV90Caller:
                         if sip in readable:
                             handle_sip()
 
-                            if self.state["remote_bye"]:
+                            if self.state["remote_bye"] and not (self.native_cleardown and hangup_at is not None):
                                 raise RuntimeError(
                                     "Remote BYE before local release"
                                 )
@@ -597,9 +612,17 @@ class LibV90Caller:
                             data = SILENCE
                             self.state["silence_frames"] += 1
 
-                        output = exchange_dsp(
-                            self.process, data
-                        )
+                        if native_ended:
+                            output = SILENCE
+                        else:
+                            try:
+                                output = exchange_dsp(self.process, data)
+                            except (DSPStreamEnded, BrokenPipeError):
+                                if not (self.native_cleardown and hangup_at is not None
+                                        and self.process.wait(timeout=2) == 0):
+                                    raise
+                                native_ended = True
+                                output = SILENCE
 
                         media.sendto(
                             pack_rtp(
@@ -665,7 +688,8 @@ class LibV90Caller:
             raise RuntimeError("Caller is not active")
 
         self.hangup_event.set()
-        print("[INFO] SIP hangup requested", flush=True)
+        print("[INFO] Native cleardown requested" if self.native_cleardown
+              else "[INFO] SIP hangup requested", flush=True)
 
     def close(self, result):
         if not self.hangup_event.is_set():

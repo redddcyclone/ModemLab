@@ -27,6 +27,9 @@ static const char *recovery_profile = "off";
 static int recovery_requested;
 static int recovery_stopped;
 static int recovery_resumed;
+static int native_cleardown;
+static int cleardown_stage;
+static unsigned cleardown_blocks;
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
@@ -325,6 +328,8 @@ static void on_event(void *user, v90m_event event)
         v90m_get_diag(modem, &d);
         v90m_get_data_end(modem, &e);
 
+        if (state.end == V90M_END_CLEARDOWN_OURS)
+            fprintf(stderr, "MODEMLAB_CLEARDOWN_OURS\n");
         fprintf(stderr, "NO CARRIER reason=%d\n",
                 (int)state.end);
 
@@ -521,6 +526,9 @@ static int pump_originator(void)
         }
     }
 
+    if (cleardown_stage)
+        return 0;
+
     space = payload_write_space();
 
     if (space > sizeof input)
@@ -542,6 +550,9 @@ static int pump_originator(void)
             fprintf(stderr, "Incomplete DTE input\n");
             return -1;
         }
+    } else if (n == 0 && native_cleardown) {
+        cleardown_stage = 1;
+        fprintf(stderr, "MODEMLAB_CLEARDOWN_REQUEST\n");
     } else if (n == 0 ||
                (errno != EAGAIN &&
                 errno != EWOULDBLOCK &&
@@ -590,6 +601,14 @@ int main(int argc, char **argv)
 
         originator = 1;
         dte_fd = (int)fd;
+    }
+
+    const char *requested_cleardown = getenv("MODEMLAB_LIB_CLEARDOWN");
+    native_cleardown = originator && requested_cleardown && !strcmp(requested_cleardown, "1");
+    if (native_cleardown && (strcmp(ec_policy, "lapm") ||
+        (strcmp(mode, "v34") && strcmp(mode, "v90") && strcmp(mode, "v92")))) {
+        fprintf(stderr, "Unsupported native cleardown profile\n");
+        return 2;
     }
 
     const char *requested_recovery = getenv("MODEMLAB_LIB_RECOVERY");
@@ -907,6 +926,32 @@ int main(int argc, char **argv)
             if (rc != V90M_OK) {
                 status = 1;
                 break;
+            }
+        }
+
+        /* Drain acknowledged user data, release LAPM, then end the carrier.
+         * Keep processing samples throughout; no SIP shortcut qualifies. */
+        if (cleardown_stage) {
+            if (++cleardown_blocks > 1000) {
+                fprintf(stderr, "Native cleardown timed out\n");
+                status = 1;
+                break;
+            }
+            if (cleardown_stage == 1 && v90m_ec_tx_idle(ec) && !pending_length) {
+                fprintf(stderr, "MODEMLAB_CLEARDOWN_LAPM_RELEASE\n");
+                v90m_ec_release(ec);
+                cleardown_stage = 2;
+            }
+            if (cleardown_stage == 2 && v90m_ec_state(ec) == V90M_EC_DISCONNECTED
+                && !v90m_ec_tx_busy(ec)) {
+                fprintf(stderr, "MODEMLAB_CLEARDOWN_LAPM_DRAINED\n");
+                int rc = v90m_cleardown(modem);
+                fprintf(stderr, "MODEMLAB_CLEARDOWN_RETURN %d\n", rc);
+                if (rc != V90M_OK) {
+                    status = 1;
+                    break;
+                }
+                cleardown_stage = 3;
             }
         }
 

@@ -192,3 +192,17 @@ recovery events. Default calls do not request recovery. The native
 campaign also executes eight isolated retrain, renegotiation, end-state,
 line-event and bearer tests. This does not implement active host
 cleardown through the SIP bridge; existing SIP BYE behavior is unchanged.
+
+### Native library cleardown
+
+```sh
+./lab run libv90modem libv90modem --mode v90 --error-control lapm --library-cleardown
+```
+
+Opt-in caller release after an exact roundtrip. The caller half-closes
+its private DATA socket, leaving the RTP sample path active. The bridge
+waits for acknowledged data, releases LAPM, waits for the endpoint to
+disconnect and drain, then calls v90m_cleardown. The test requires the
+local native end event, the remote native cleardown reason, and the
+remote SIP BYE, with no caller SIP BYE shortcut. A bounded timeout
+retains failure evidence. Default SIP hangup is unchanged.

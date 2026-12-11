@@ -1565,6 +1565,26 @@ class SoftwareTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_server_policy("binmodem", "mnp", "v34")
 
+    def test_library_cleardown(self):
+        import library_recovery as recovery
+        for mode in recovery.MODES:
+            plan = build_software_plan(config(), args(
+                modem="libv90modem", server="libv90modem", mode=mode,
+                error_control="lapm", library_cleardown=True))
+            self.assertTrue(plan["library_cleardown"])
+        for caller, answerer, policy in (("dmodem", "dmodem", "lapm"),
+                                         ("libv90modem", "libv90modem", "auto")):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem=caller, server=answerer,
+                    mode="v34", error_control=policy, library_cleardown=True))
+        log = ("MODEMLAB_CLEARDOWN_REQUEST\nMODEMLAB_CLEARDOWN_LAPM_RELEASE\n"
+               "MODEMLAB_CLEARDOWN_LAPM_DRAINED\nMODEMLAB_CLEARDOWN_RETURN 0\n"
+               "MODEMLAB_CLEARDOWN_OURS\n")
+        self.assertTrue(recovery.observe_cleardown(log)["verified"])
+        self.assertFalse(recovery.observe_cleardown(log.replace("RETURN 0", "RETURN -1"))["verified"])
+        self.assertFalse(recovery.observe_cleardown(log.replace("LAPM_DRAINED", "LAPM_MISSING"))["verified"])
+        self.assertFalse(recovery.observe_cleardown("\n".join(reversed(log.splitlines())))["verified"])
+
     def test_library_recovery(self):
         import library_recovery as recovery
         for mode in recovery.MODES:

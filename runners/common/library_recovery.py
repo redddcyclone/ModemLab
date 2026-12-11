@@ -46,3 +46,28 @@ def observe(value, log, *, answerer):
     return {"requested": value, "request": requests, "return_codes": accepted,
             "event_pairs": len(pairs), "resumed_rx": resumes[-1][1] if resumes else None,
             "final_rx": int(totals[-1][0]) if totals else None, "verified": verified}
+
+
+def add_cleardown_option(parser):
+    parser.add_argument("--library-cleardown", action="store_true",
+                        help="Release LAPM and request native caller cleardown after a successful roundtrip")
+
+
+def validate_cleardown(enabled, caller, answerer, mode, policy):
+    if enabled and ((caller, answerer) != ("libv90modem", "libv90modem")
+                    or mode not in MODES or policy != "lapm"):
+        raise ValueError("Native cleardown requires a V.34/V.90/V.92 library LAPM self-pair")
+    return bool(enabled)
+
+
+def observe_cleardown(log):
+    lines = log.splitlines()
+    wanted = ("MODEMLAB_CLEARDOWN_REQUEST", "MODEMLAB_CLEARDOWN_LAPM_RELEASE",
+              "MODEMLAB_CLEARDOWN_LAPM_DRAINED", "MODEMLAB_CLEARDOWN_RETURN 0",
+              "MODEMLAB_CLEARDOWN_OURS")
+    counts = [lines.count(marker) for marker in wanted]
+    verified = all(count == 1 for count in counts)
+    if verified:
+        indices = [lines.index(marker) for marker in wanted]
+        verified = indices == sorted(indices)
+    return {"verified": verified, "markers": [marker for marker in wanted if marker in lines]}

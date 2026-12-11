@@ -53,13 +53,15 @@ def native(output):
             "passed": sum(rc == 0 for rc in results.values()), "expected": len(TESTS), "tests": results}
 
 
-def call(directory, mode, profile, recovery="off"):
+def call(directory, mode, profile, recovery="off", cleardown=False):
     directory.mkdir()
     size = 8192 if recovery != "off" else 4096
     command = [str(ROOT / "lab"), "run", "libv90modem", "libv90modem",
                "--mode", mode, "--error-control", "lapm", "--compression", profile,
                "--size", str(size), "--handshake-timeout", "90", "--timeout", "180",
                "--library-recovery", recovery]
+    if cleardown:
+        command.append("--library-cleardown")
     with (directory / "console.log").open("wb") as log:
         rc = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                             env=dict(os.environ, MODEMLAB_ARTIFACT_DIR=str(directory))).returncode
@@ -70,6 +72,7 @@ def call(directory, mode, profile, recovery="off"):
     require(report.get("caller") == report.get("answerer") == "libv90modem"
             and report.get("mode_requested") == mode and report.get("requested_bytes") == size
             and plan.get("library_recovery", "off") == recovery
+            and plan.get("library_cleardown", False) == cleardown
             and plan.get("error_control_policy") == "lapm" and plan.get("compression") == profile
             and peer.get("revision") == PIN and type(report.get("success")) is bool
             and rc in (0, 1) and report["success"] == (rc == 0), "Inconsistent report")
@@ -84,9 +87,14 @@ def call(directory, mode, profile, recovery="off"):
         require(report.get("compression_verified") is True and report.get("error_control_verified") is True
                 and report.get("data_success") and report.get("answerer_byte_match")
                 and report.get("hangup_confirmed"), "Incomplete strict call evidence")
+    if rc == 0 and cleardown:
+        require(report.get("library_cleardown_verified") is True and peer.get("dsp_end_reason") == 3,
+                "Missing bilateral native cleardown evidence")
     if rc == 0 and recovery != "off":
         require(report.get("library_recovery_verified") is True, "Missing recovery evidence")
     return {"status": "PASS" if rc == 0 else "QUALIFICATION_FAILED", "cli_rc": rc,
+            "cleardown_verified": report.get("library_cleardown_verified"),
+            "caller_cleardown": report.get("caller_cleardown"), "answerer_end_reason": peer.get("dsp_end_reason"),
             "caller_recovery": report.get("caller_recovery"), "answerer_recovery": peer.get("library_recovery"),
             "caller_compression": report.get("caller_compression"), "answerer_compression": peer.get("compression"),
             "caller_connect": report.get("connect"), "answerer_connect": peer.get("connect"),
@@ -134,6 +142,8 @@ def main():
     cases += [("native-recovery", native_recovery, ())] + [
         (f"{mode}-{action}", call, (mode, "none", action))
         for mode in ("v34", "v90", "v92") for action in ("retrain", "renegotiate")]
+    cases += [(f"{mode}-cleardown", call, (mode, "none", "off", True))
+              for mode in ("v34", "v90", "v92")]
     results = []
     for name, function, args in cases:
         try:

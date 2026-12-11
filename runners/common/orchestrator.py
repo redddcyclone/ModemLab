@@ -466,6 +466,8 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "library_cleardown", False):
+        raise ValueError("Native cleardown requires a direct library software call")
     if getattr(args, "library_recovery", "off") != "off":
         raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
@@ -703,6 +705,8 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "library_cleardown", False):
+        raise ValueError("Native cleardown requires a direct library software call")
     if getattr(args, "library_recovery", "off") != "off":
         raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
@@ -1270,6 +1274,7 @@ def main():
     add_option(parser)
     add_compression_option(parser)
     library_recovery.add_option(parser)
+    library_recovery.add_cleardown_option(parser)
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)
