@@ -367,3 +367,32 @@ private input and received TIFF files. Colour/lossy comparison is
 not supported by this strict monochrome comparison path. CI uses
 the upstream two-page fixture. Live SIP TIFF and cross-backend fax
 are separate; the public library does not supply SIP signaling.
+
+### Independent BinModem fax endpoints (stage 4E1)
+
+Run one bounded receive and one independent send in separate terminals
+within the same loopback-only network namespace, with explicit SIP ports:
+
+```sh
+./lab fax receive --local-port 15060 --peer-port 15061 --profile t38 --expect-pages 2
+./lab fax send page1.pbm page2.pbm --local-port 15061 --peer-port 15060 --profile t38
+```
+
+For a trusted, firewall-isolated host lab, append
+`--allow-host-network` to **both** commands. The native SIP listener
+may bind wildcard addresses and has no authenticated peer filter;
+peer-port configures the loopback destination, not authorization.
+Do not expose this service to an untrusted network. Without opt-in,
+only a loopback-only network namespace is accepted. No registration
+or arbitrary remote URI is implemented in this direct endpoint.
+
+Both roles support the existing audio, t38, fallback and v34 profiles.
+Receive stores pages in its own private bundle, optionally checks the
+expected count and resolution, and otherwise accepts a uniform
+standard or fine resolution. Send confirms native fax completion,
+not remote raster equality. Receive confirms native status, page
+events and stored raster dimensions; neither can independently prove
+the other file is identical. The CI runs separate CLI processes and
+compares the two archived documents byte-for-byte in audio and T.38.
+Timeouts and failed calls retain separate evidence. No change to the
+existing paired document command.
