@@ -138,6 +138,15 @@ def answerer_hangup_evidence(name, result, size):
     raise ValueError(f"Unsupported answerer: {name}")
 
 
+def software_dial_uri(caller, answerer, port):
+    # Direct local listeners do not require the account's user part; the
+    # v90modem originator already uses 99 for every backend. D-Modem scans
+    # the whole URI for J/K/O and thus every named *modem target is unsafe.
+    if caller in ("dmodem", "v90modem"):
+        return local_service_uri(port)
+    return f"sip:{ANSWERERS[answerer]['sip_user']}@127.0.0.1:{port}"
+
+
 def build_software_plan(config, args):
     pair = (args.modem, args.server)
 
@@ -262,6 +271,8 @@ def build_software_plan(config, args):
         raise ValueError("Invalid transfer window")
 
     size = parse_size(setting("size", "roundtrip_bytes", 65536))
+    if args.mode == "v34-aux" and size < 4096:
+        raise ValueError("V.34 auxiliary qualification needs at least 4096 payload bytes")
     if args.mode in ("v23-half", "v23-half-600"):
         from v23_half import validate_burst
         validate_burst(size, args.window, parse_rate(setting("rate", "roundtrip_rate_bps", 0)))
@@ -905,13 +916,7 @@ def supervise_software(config, plan, directory, child_factory):
             flush=True,
         )
 
-        sip_user = (
-            "99" if caller_name == "v90modem"
-            else answerer["sip_user"]
-        )
-
-        uri = (local_service_uri(answerer_port) if caller_name == answerer_name == "dmodem"
-               else f"sip:{sip_user}@127.0.0.1:{answerer_port}")
+        uri = software_dial_uri(caller_name, answerer_name, answerer_port)
 
         result["dial_uri"] = uri
 
@@ -1094,6 +1099,14 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if caller_name == answerer_name == "dmodem" and plan["client_mode"] == "v34-aux":
+                from v34_aux import observe
+                result["caller_v34_aux"] = observe(result.get("connect"), caller_native_log)
+                result["v34_aux_verified"] = bool(result["caller_v34_aux"]["verified"]
+                    and answer.get("v34_aux", {}).get("verified"))
+                if not result["v34_aux_verified"]:
+                    result["v34_aux_error"] = "Missing bilateral V.34 auxiliary PRBS evidence"
 
             if caller_name == answerer_name == "libv90modem" and plan["client_mode"] in library_pcm.PROFILES:
                 own = library_pcm.observe(plan["client_mode"], caller_native_log, originator=True,

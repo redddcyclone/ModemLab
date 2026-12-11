@@ -41,7 +41,7 @@ for pair in (("libv90modem", "libv90modem"),
              ("dmodem", "libv90modem"), ("libv90modem", "dmodem")):
     PAIR_MODES[pair] += ("vfc",)
 
-PAIR_MODES[("dmodem", "dmodem")] += ("x2-symm",)
+PAIR_MODES[("dmodem", "dmodem")] += ("x2-symm", "v34-aux")
 PAIR_MODES[("v90modem", "v90modem")] += ("v91",) + tuple(V90_BEARERS)
 PAIR_MODES[("binmodem", "binmodem")] += ("v91", "v23-600", "v23-reverse", "v23-reverse-600")
 PAIR_MODES[("libv90modem", "libv90modem")] += (

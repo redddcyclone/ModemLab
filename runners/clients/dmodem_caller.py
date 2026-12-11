@@ -183,6 +183,7 @@ class DModemCaller:
         "v22bis-fast": "AT+MS=V22B,0",
         "b212-fast": "AT+MS=B212,0",
         "v34": "AT+MS=34,0",
+        "v34-aux": "AT+MS=34,0",
         "k56": "AT+MS=56",
         "x2": "AT+MS=X2",
         "x2-symm": "AT+MS=X2",
@@ -261,6 +262,8 @@ class DModemCaller:
         })
 
         env.update(getattr(self, "sip_media", {}))
+        if self.mode == "v34-aux":
+            env["DSP_V34_AUX"] = "2"
 
         self.v92_training_environment = v92p.configure(
             getattr(self, "v92_training", "auto"), "caller", env
@@ -364,6 +367,9 @@ class DModemCaller:
                 command,
                 self.transcript,
             )
+
+        if self.mode == "v34-aux":
+            at(self.port, "AT*S1", self.transcript)
 
         if self.mode in (
             "v22-fast", "v22bis-fast", "b212-fast",

@@ -90,3 +90,7 @@ and V.23 identity are required in each direction. Pending SIP evidence.
 Stage 6B4e adds four libv90modem proprietary PCM self-pair profiles,
 bringing the route inventory to 307. See qualification for commands,
 strict negotiated rate/record criteria and private-table restrictions.
+
+Stage 6B4g5b adds the D-Modem self-pair v34-aux profile (308 routes).
+The native 200 bit/s auxiliary PRBS must be independently verified on
+both ends; no arbitrary auxiliary payload interface is claimed.

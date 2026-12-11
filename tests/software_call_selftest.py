@@ -95,6 +95,36 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(ValueError):
                 local_service_uri(port)
 
+    def test_direct_sip_uri_and_v34_aux(self):
+        from software_call import software_dial_uri
+        from capabilities import SUPPORTED_PAIRS
+        from call_evidence import required_controls
+        from v34_aux import observe
+        from dmodem_caller import DModemCaller
+        from dmodem import MODES
+        for caller, answerer in SUPPORTED_PAIRS:
+            uri = software_dial_uri(caller, answerer, 5060)
+            if caller in ("dmodem","v90modem"):
+                self.assertEqual(uri, "sip:99@127.0.0.1:5060")
+                self.assertFalse(set(uri.upper()) & set("JKO"))
+        plan = build_software_plan(config(), args(modem="dmodem",server="dmodem",
+            mode="v34-aux",size=16384,error_control="auto"))
+        self.assertIn("v34_aux_verified",required_controls(plan))
+        self.assertEqual(MODES["v34-aux"],"34,0")
+        self.assertEqual(DModemCaller.MODULATION_COMMANDS["v34-aux"],"AT+MS=34,0")
+        for kwargs in ({"size":128},{"server":"binmodem"},{"error_control":"raw"}):
+            options=dict(modem="dmodem",server="dmodem",mode="v34-aux",size=16384,error_control="auto")
+            options.update(kwargs)
+            with self.assertRaises(ValueError):
+                build_software_plan(config(),args(**options))
+        log="v34: data rates tx 29000 rx 29000, trellis tx 16 rx 16 states, aux channel\nv34: aux channel: 900 bits in, 0 errors\n"
+        self.assertTrue(observe("CONNECT 29000",log)["verified"])
+        for bad in (log.replace(", aux channel",""),log.replace("900 bits","0 bits"),
+                    log.replace("0 errors","1 errors"),log+log):
+            self.assertFalse(observe("CONNECT 29000",bad)["verified"])
+        self.assertFalse(observe("CONNECT 2400",log)["verified"])
+        self.assertFalse(observe(None,log)["verified"])
+
     def test_sip_port_available_on_both_transports(self):
         from software_call import free_sip_port
         with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:

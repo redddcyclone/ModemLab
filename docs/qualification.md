@@ -953,3 +953,24 @@ Rerun baseline, link and service campaigns because this changes actual
 link selection, not merely a label. Prior voice/data run passed both
 profiles but was affected by the accidental dial modifier; retain
 that historical evidence and requalify with the numeric URI.
+
+## Stage 6B4g5b: V.34 auxiliary channel and mixed SIP dial targets
+
+```sh
+./lab run dmodem dmodem --mode v34-aux --size 16K --error-control auto --timeout 180
+```
+
+The frozen native pump implements MP bit 28, 200 bit/s in each direction,
+and DSP_V34_AUX=2, an internal PRBS generator/checker. Request AT*S1
+and set the native test mode on both ends. Require V.34 data-rate logs
+with negotiated auxiliary channel and at least 100 error-checked bits
+with zero errors on each endpoint, plus ordinary exact payload and
+hangup evidence. Minimum 4 KiB, default campaign 16 KiB. No claim of
+user-accessible auxiliary DTE: the upstream only exposes ones or PRBS.
+Only direct loopback D-Modem self-pairs; not physical or mixed routes.
+
+D-Modem's dial modifiers also affect the other backend names, all of
+which contain O. Use numeric sip:99 for every D-Modem direct originator,
+matching the already-used v90modem destination convention. Keep other
+originators' URIs and all physical/user dial strings unchanged. Rerun
+mixed baseline to verify the change. Pending CI; no upstream edits.

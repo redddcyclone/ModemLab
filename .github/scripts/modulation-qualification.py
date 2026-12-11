@@ -14,6 +14,7 @@ from call_evidence import pass_errors
 read_report = import_module('qualification-evidence').read_report
 CASES = [
     ("dmodem", "dmodem", "x2-symm", 4096),
+    ("dmodem", "dmodem", "v34-aux", 16384),
     ("dmodem", "dmodem", "varc", 4096),
     ("dmodem", "binmodem", "varc", 4096),
     ("binmodem", "dmodem", "varc", 4096),
@@ -43,6 +44,8 @@ CASES = [
 def carrier(report, caller, answerer, mode):
     banners = [str(report.get("connect", "")),
                str(report.get("answerer_result", {}).get("connect", ""))]
+    if caller == answerer == "dmodem" and mode == "v34-aux":
+        return "BILATERAL_CARRIER_MATCH" if report.get("v34_aux_verified") else "FALLBACK_OR_UNCONFIRMED"
     from v90_bearer import PROFILES
     if caller == answerer == "v90modem" and mode in PROFILES:
         return "BILATERAL_CARRIER_MATCH" if report.get("v90_bearer_verified") else "FALLBACK_OR_UNCONFIRMED"

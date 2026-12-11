@@ -62,6 +62,7 @@ MODES = {
     **{mode: "CLEAR" for mode in ISDN_PROFILES},
     "v92": "92",
     "v34": "34",
+    "v34-aux": "34,0",
     "v21": "V21",
     "b103": "B103,0",
     "b212": "B212,0",
@@ -591,6 +592,11 @@ def run(args):
 
         validate_isdn_policy(args.mode, args.error_control)
 
+    if args.mode == "v34-aux" and (args.smoke or args.expected_bytes is None or
+            not server.get("direct_sip") or server.get("listen_address") != "127.0.0.1" or
+            server.get("accept_from") != "127.0.0.1" or args.error_control != "auto"):
+        raise ValueError("V.34 auxiliary PRBS requires a bounded localhost self-pair with automatic EC")
+
     repository = project_path(server["repository"])
     binary = repository / "build/dmodemd/dmodemd"
 
@@ -726,6 +732,8 @@ def run(args):
         })
 
         env.update(media)
+        if args.mode == "v34-aux":
+            env["DSP_V34_AUX"] = "2"
         result["sip_media_environment"] = media
 
         env.pop("DMODEM_REC", None)
@@ -827,6 +835,9 @@ def run(args):
                     at_command(
                         port, command, transcript
                     )
+
+                if args.mode == "v34-aux":
+                    at_command(port, "AT*S1", transcript)
 
                 if args.mode in ("v90", "v92", "x2-symm"):
                     at_command(
@@ -1067,6 +1078,15 @@ def run(args):
             result["sip_audio"] = sip_audio.observe_dmodem(
                 (directory / "server.log").read_text(errors="replace")
             )
+
+        if args.mode == "v34-aux":
+            from v34_aux import observe
+            path = directory / "server.log"
+            result["v34_aux"] = observe(result.get("connect"), path.read_text(errors="replace") if path.is_file() else "")
+            if not result["v34_aux"]["verified"]:
+                result["v34_aux_error"] = "Missing error-free native V.34 auxiliary PRBS evidence"
+                result["success"] = False
+                status = 1
 
         if media.get("SIP_L16") == "yes" and result.get("success"):
             result["l16"] = srtp_policy.observe_l16(
