@@ -52,6 +52,13 @@ jobs:
       - name: Live SIP PPP qualification
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: .venv/bin/python .github/scripts/ppp-sip-qualification.py
+      - name: Live HTTP through native PPP proxy (isolated network)
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: |
+          sudo unshare --net -- bash -c '
+            ip link set lo up &&
+            exec runuser -u "$1" -- env MODEMLAB_CONFIG=config/lab.example.toml MODEMLAB_PCAP=1 .venv/bin/python .github/scripts/ppp-sip-qualification.py --http-only
+          ' bash "$(id -un)"
       - name: Preserve evidence
         if: always()
         uses: actions/upload-artifact@v4

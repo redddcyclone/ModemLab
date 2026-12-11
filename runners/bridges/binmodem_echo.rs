@@ -404,10 +404,34 @@ fn ping_payload(seq: u16) -> Vec<u8> {
     (0..96).map(|i| (i as u8).wrapping_mul(37).wrapping_add(seq as u8)).collect()
 }
 
+enum Terminal {
+    Calling(login::Script),
+    Serving(login::Server),
+}
+enum Web {
+    Calling(proxy::Client),
+    Serving(proxy::Server),
+}
+
+// The native proxy's test-only reach_anywhere() is permitted only on a
+// network namespace with no interfaces other than loopback.
+fn isolated_loopback() -> bool {
+    std::fs::read_to_string("/proc/net/dev").is_ok_and(|s| {
+        let names: Vec<_> = s.lines().filter_map(|l| l.split_once(':'))
+            .map(|(name, _)| name.trim()).collect();
+        names == ["lo"]
+    })
+}
+
 struct Network {
     profile: String,
     caller: bool,
     link: Link,
+    terminal: Option<Terminal>,
+    terminal_verified: bool,
+    web: Option<Web>,
+    tcp_rx: usize,
+    tcp_tx: usize,
     started: bool,
     up: bool,
     authenticated: bool,
@@ -421,8 +445,11 @@ struct Network {
 
 impl Network {
     fn new(profile: &str, caller: bool) -> Result<Self, String> {
-        if !matches!(profile, "chap" | "pap" | "reject") {
+        if !matches!(profile, "chap" | "pap" | "reject" | "terminal" | "http") {
             return Err("Unsupported PPP laboratory profile".into());
+        }
+        if profile == "http" && !isolated_loopback() {
+            return Err("HTTP test requires an isolated loopback-only network namespace".into());
         }
         let password = if profile == "pap" { "" } else { "modemlab-test" };
         let seed = std::time::SystemTime::now()
@@ -435,12 +462,23 @@ impl Network {
             })
         } else {
             Link::with_authentication(PPP_SERVER, PPP_CLIENT, Authentication {
-                callers: Some(vec![Account::new("lab", password)]),
+                callers: (profile != "terminal").then(|| vec![Account::new("lab", password)]),
                 name: "modemlab".into(), seed, ..Authentication::default()
             })
         };
+        let terminal = if profile == "terminal" {
+            let account = Account::new("lab", password);
+            Some(if caller {
+                Terminal::Calling(login::Script::new(account, "ppp"))
+            } else {
+                Terminal::Serving(login::Server::new(login::server::Config {
+                    accounts: vec![account], ..login::server::Config::default()
+                }))
+            })
+        } else { None };
         Ok(Self {
-            profile: profile.into(), caller, link, started: false, up: false,
+            profile: profile.into(), caller, link, terminal, terminal_verified: false,
+            web: None, tcp_rx: 0, tcp_tx: 0, started: false, up: false,
             authenticated: false, refused: false, sent: 0, seen: BTreeSet::new(),
             last_tick: Instant::now(), complete_at: None, hangup: false,
         })
@@ -451,7 +489,111 @@ impl Network {
             self.started && self.refused && !self.up && self.seen.is_empty()
         } else {
             self.up && self.authenticated && self.seen.len() == 3
+                && (self.profile != "terminal" || self.terminal_verified)
+                && (self.profile != "http" || (self.tcp_rx > 0 && self.tcp_tx > 0
+                    && (!self.caller || std::fs::read_to_string("http-verified").is_ok_and(|s| s == "verified\n"))))
         }
+    }
+
+    fn pump_terminal(&mut self, modem: &mut Modem, counters: &mut Counters,
+                     input: &[u8], ms: u32) -> Result<(), String> {
+        let mut early = None;
+        let output = match self.terminal.as_mut().ok_or("Missing login state")? {
+            Terminal::Calling(script) => {
+                script.feed(input);
+                script.tick(ms);
+                let output = script.take_output();
+                match script.take_outcome() {
+                    Some(login::script::Outcome::Ppp { early: bytes }) => early = Some(bytes),
+                    Some(login::script::Outcome::Failed(_)) => return Err("Terminal login script refused".into()),
+                    None => {}
+                }
+                output
+            }
+            Terminal::Serving(server) => {
+                server.feed(input);
+                server.tick(ms);
+                let output = server.take_output();
+                match server.take_outcome() {
+                    Some(login::server::Outcome::Ppp { user, early: bytes }) => {
+                        if user.as_deref() != Some("lab") {
+                            return Err("Terminal authentication not established".into());
+                        }
+                        early = Some(bytes);
+                    }
+                    Some(login::server::Outcome::HangUp(_)) => return Err("Terminal server hung up".into()),
+                    None => {}
+                }
+                output
+            }
+        };
+        if modem.queued().saturating_add(output.len()) > MAX_QUEUE {
+            return Err("Terminal output queue exceeded".into());
+        }
+        counters.tx += output.len() as u64;
+        for byte in output { modem.feed_dte(byte); }
+        if let Some(bytes) = early {
+            self.terminal = None;
+            self.terminal_verified = true;
+            self.link.open();
+            self.link.feed(&bytes);
+            eprintln!("MODEMLAB_TERMINAL_LOGIN");
+        }
+        Ok(())
+    }
+
+    fn pump_web(&mut self, modem: &Modem, ms: u32) -> Result<(), String> {
+        if self.profile != "http" || !self.link.up() { return Ok(()); }
+        if self.web.is_none() {
+            let (mru_in, mru_out) = self.link.mru();
+            self.web = Some(if self.caller {
+                let mut client = proxy::Client::routed("127.0.0.1:0", PPP_CLIENT,
+                    PPP_SERVER, 0x4d4c_0123, proxy::Route::FarEnd)?;
+                client.size_for_link(mru_in, mru_out);
+                eprintln!("MODEMLAB_PROXY_READY {}", client.bound());
+                Web::Calling(client)
+            } else {
+                if !isolated_loopback() { return Err("Proxy isolation lost".into()); }
+                let mut server = proxy::Server::new(PPP_SERVER, 0x4d4c_0321);
+                server.reach_anywhere();
+                server.size_for_link(mru_in, mru_out);
+                Web::Serving(server)
+            });
+        }
+        let carried = self.link.take_carried();
+        let room = self.link.room_for(modem.transmit_rate().unwrap_or(2400));
+        let hears = modem.rate().unwrap_or(2400);
+        let outgoing = match self.web.as_mut().ok_or("Missing proxy state")? {
+            Web::Calling(client) => {
+                for d in carried {
+                    if d.protocol == ppp::ip::PROTOCOL_TCP {
+                        self.tcp_rx += 1;
+                        client.deliver(d.from, d.to, &d.payload);
+                    }
+                }
+                client.pace(room, hears);
+                client.tick(ms);
+                client.take_outgoing()
+            }
+            Web::Serving(server) => {
+                for d in carried {
+                    if d.protocol == ppp::ip::PROTOCOL_TCP {
+                        self.tcp_rx += 1;
+                        server.deliver(d.from, d.to, &d.payload);
+                    }
+                }
+                server.pace(room, hears);
+                server.tick(ms);
+                server.take_outgoing()
+            }
+        };
+        for out in outgoing {
+            if !self.link.send_to(out.to, ppp::ip::PROTOCOL_TCP, &out.payload) {
+                return Err("Native proxy TCP segment rejected by PPP".into());
+            }
+            self.tcp_tx += 1;
+        }
+        Ok(())
     }
 
     fn pump(&mut self, modem: &mut Modem, counters: &mut Counters) -> Result<(), String> {
@@ -461,28 +603,37 @@ impl Network {
         }
         if !self.started {
             self.started = true;
-            self.link.open();
+            if self.terminal.is_none() { self.link.open(); }
             self.last_tick = Instant::now();
             eprintln!("MODEMLAB_PPP_STARTED");
         }
         counters.rx += input.len() as u64;
-        self.link.feed(&input);
         let ms = self.last_tick.elapsed().as_millis().min(1000) as u32;
-        if ms > 0 {
-            self.link.tick(ms);
-            self.last_tick = Instant::now();
+        if ms > 0 { self.last_tick = Instant::now(); }
+        if self.terminal.is_some() {
+            return self.pump_terminal(modem, counters, &input, ms);
         }
+        self.link.feed(&input);
+        if ms > 0 { self.link.tick(ms); }
         if self.link.up() && !self.up {
             self.up = true;
             let expected = if self.caller { (PPP_CLIENT, PPP_SERVER) } else { (PPP_SERVER, PPP_CLIENT) };
             let auth = if self.caller { self.link.proved_with() } else { self.link.checked_with() };
             let wanted = if self.profile == "pap" { Auth::Pap } else { Auth::ChapMd5 };
-            self.authenticated = self.link.addresses() == expected && auth == Some(wanted)
-                && (self.caller || self.link.who() == Some("lab"));
+            self.authenticated = self.link.addresses() == expected &&
+                if self.profile == "terminal" {
+                    self.terminal_verified && auth.is_none()
+                } else {
+                    auth == Some(wanted) && (self.caller || self.link.who() == Some("lab"))
+                };
             if !self.authenticated || self.profile == "reject" {
                 return Err("Unexpected PPP address or authentication outcome".into());
             }
-            eprintln!("MODEMLAB_PPP_UP {:?} {:?} {:?}", expected.0, expected.1, wanted);
+            if self.profile == "terminal" {
+                eprintln!("MODEMLAB_PPP_UP {:?} {:?} Terminal", expected.0, expected.1);
+            } else {
+                eprintln!("MODEMLAB_PPP_UP {:?} {:?} {:?}", expected.0, expected.1, wanted);
+            }
         }
         for packet in self.link.take_arrived() {
             let e = packet.echo;
@@ -509,6 +660,7 @@ impl Network {
                 eprintln!("MODEMLAB_PPP_REFUSED");
             }
         }
+        self.pump_web(modem, ms)?;
         // Do not outrun the modem or discard pending native frames.
         let room = 4096usize.saturating_sub(modem.queued());
         let output = self.link.take_line_upto(room);
@@ -994,6 +1146,9 @@ fn run(
         && network.as_ref().map_or(counters.rx == counters.tx && caller_hangup_ok,
              |session| session.passed() && (!session.caller || session.hangup));
     if let Some(session) = network.as_ref() {
+        if session.profile == "http" {
+            eprintln!("MODEMLAB_PROXY_TCP rx={} tx={}", session.tcp_rx, session.tcp_tx);
+        }
         eprintln!("MODEMLAB_PPP_FINAL started={} up={} auth={} refused={} echoes={} hangup={} passed={}",
             session.started, session.up, session.authenticated, session.refused,
             session.seen.len(), session.hangup, session.passed());

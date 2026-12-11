@@ -37,7 +37,7 @@ jobs:
           for name in host deps asterisk windows-setup software bridge roundtrip orchestrator; do
             ./lab selftest "$name" || exit 1
           done
-          ./lab protocol selftest && ./lab line selftest && ./lab network selftest
+          ./lab protocol selftest && ./lab line selftest && ./lab network selftest && ./lab network sip selftest
   windows:
     runs-on: windows-latest
     timeout-minutes: 10

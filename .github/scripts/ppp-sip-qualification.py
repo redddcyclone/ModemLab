@@ -1,4 +1,6 @@
 """Separate strict PPP call outcomes from incomplete infrastructure."""
+import argparse
+import hashlib
 import json
 import os
 from pathlib import Path
@@ -10,17 +12,22 @@ PIN = "147ca40cab6ace0f09f6ce5868423a54fc8b486c"
 
 
 def main():
-    root = ROOT / "artifacts/ppp-sip-qualification"
+    parser = argparse.ArgumentParser()
+    parser.add_argument("--http-only", action="store_true")
+    args = parser.parse_args()
+    root = ROOT / ("artifacts/ppp-http-qualification" if args.http_only else "artifacts/ppp-sip-qualification")
     root.mkdir(parents=True, exist_ok=False)
     subprocess.run([str(ROOT / "lab"), "network", "sip", "selftest"], check=True, cwd=ROOT)
     rows = []
-    for mode, profile in [(m, p) for m in ("v34", "v22bis") for p in ("chap", "pap", "reject")]:
+    profiles = ("http",) if args.http_only else ("chap", "pap", "reject", "terminal")
+    for mode, profile in [(m, p) for m in ("v34", "v22bis") for p in profiles]:
         name = f"{mode}-{profile}"
         directory = root / name
         directory.mkdir()
         try:
             with (directory / "console.log").open("wb") as log:
-                rc = subprocess.run([str(ROOT / "lab"), "network", "sip", profile, "--mode", mode],
+                rc = subprocess.run([str(ROOT / "lab"), "network", "sip", profile, "--mode", mode,
+                                     "--timeout", "180" if profile == "http" else "120"],
                                     cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                                     env=dict(os.environ, MODEMLAB_ARTIFACT_DIR=str(directory))).returncode
             archives = list(directory.glob("ppp-sip-*.tgz"))
@@ -33,6 +40,14 @@ def main():
                     for suffix in (".log", ".json"):
                         if not archive.extractfile(prefix + "/" + role + suffix).read():
                             raise RuntimeError("Missing endpoint evidence")
+                if rc == 0 and profile == "http":
+                    body = archive.extractfile(prefix + "/http-body.bin").read()
+                    expected = bytes((n * 37 + n // 13) % 256 for n in range(2048))
+                    if not (body == expected and result.get("network_isolated") is True
+                            and result.get("http") == {"status": 200, "bytes": len(expected),
+                                "sha256": hashlib.sha256(expected).hexdigest(),
+                                "origin_requests": ["/modemlab-ppp-test"], "verified": True}):
+                        raise RuntimeError("Incomplete HTTP body or origin evidence")
             capture = result.get("capture", {})
             peers = result.get("endpoints", {})
             if not (result.get("mode") == mode and result.get("profile") == profile
@@ -46,6 +61,7 @@ def main():
             if rc == 0 and not all(v["ppp"]["verified"] for v in peers.values()):
                 raise RuntimeError("Missing PPP proof")
             row = {"status": "PASS" if rc == 0 else "QUALIFICATION_FAILED",
+                   "http": result.get("http"),
                    "endpoints": {k: v["ppp"] for k, v in peers.items()},
                    "connect": {k: v["native"].get("connect") for k, v in peers.items()}}
         except Exception as exc:

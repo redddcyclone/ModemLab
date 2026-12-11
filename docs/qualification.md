@@ -248,3 +248,34 @@ accounts, isolated loopback SIP peers, no OS routing, no external
 network targets, no new PPP implementation. Captures and native logs
 are archived. This is not a general-purpose RAS service; terminal
 login and live proxy integration remain separate.
+
+### Terminal login and HTTP over live SIP (stage 3C)
+
+```sh
+./lab network sip terminal --mode v34
+```
+
+The native login server and caller script own the DTE until their
+PPP transition, including the early frame bytes. The server must
+identify the synthetic account and both ends must reach IPCP without
+a second PAP/CHAP exchange, then pass the exact ICMP test.
+
+The HTTP profile uses the native BinModem client (FarEnd route) and
+server TCP proxy, with a local HTTP origin serving 2048 deterministic
+binary bytes. The browser connects only to the client's loopback
+proxy; the origin must see one request and the returned body must
+match exactly. Both endpoints must record PPP TCP traffic. The
+upstream test-only reach_anywhere switch is allowed only in a
+loopback-only Linux network namespace, checked by both the runner
+and Rust adapter. The GitHub workflow creates a fresh namespace,
+enables loopback and drops back to the runner user. No host routing,
+DNS or firewall changes. For manual qualification only, on Linux
+with unshare, ip and runuser available:
+
+```sh
+sudo unshare --net -- bash -c 'ip link set lo up && exec runuser -u "$1" -- ./lab network sip http --mode v34 --timeout 180' bash "$(id -un)"
+```
+
+The HTTP fixture is not a public ISP or open proxy. HTTPS CONNECT
+and the provider-direct route remain covered by native proxy tests,
+not live SIP qualification in this package.
