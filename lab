@@ -90,6 +90,7 @@ Usage:
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
   ./lab v90-clear {transparent|ppp|ppp-56|all|selftest}
   ./lab services {sms|sms-deliver|sms-empty|contactid|contactid-retry|all|selftest}
+  ./lab textphone {all|selftest|PROFILE}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
@@ -394,6 +395,13 @@ main() {
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
             "$PYTHON" "$ROOT/runners/common/bin_native.py" "$@"
+            ;;
+
+        textphone)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/textphone.py" "$@"
             ;;
 
         services)

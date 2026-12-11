@@ -877,3 +877,29 @@ alarm/SMS services are contacted. Capture is optional as elsewhere;
 results and native logs are consolidated per invocation. These are
 qualification interfaces, not public SMS gateways or alarm receivers.
 Pending CI; V.18 and concurrent audio/data remain separate work.
+
+## Stage 6B4g3: native V.18 text telephones over SIP
+
+```sh
+./lab textphone tty
+./lab textphone telex
+./lab textphone minitel
+./lab textphone v18
+./lab textphone auto-tty
+./lab textphone all
+```
+
+15 direct localhost D-Modem profiles: tty, telex, edt, dtmf, v21,
+bell103, minitel, v18, auto-tty, auto-tty50, auto-edt, auto-dtmf,
+auto-v21, auto-minitel and call-minitel. Select the native +MV18S,
++MV18R and +MBAUDOT settings and read them back. Require exact CONNECT
+rates, mode report before CONNECT on automoding endpoints, actual pump
+creation and discovered mode in logs, and complete text in each direction
+including native Baudot uppercase conversion. For carrierless auto
+answering the caller can transmit a first message before answerer
+CONNECT, after the upstream's documented 2.5 s guard; keep subsequent
+DTE bytes without flushing. Half-duplex turns are separated by a quiet
+guard. Require remote NO CARRIER after HUPCL. New CI job and parser/
+negative evidence selftests. No claim of an interactive accessibility
+service, additional upstream-unimplemented V.18 options or physical
+textphone interoperability. Pending live qualification.
