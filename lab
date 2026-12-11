@@ -93,6 +93,8 @@ Usage:
   ./lab textphone {all|selftest|PROFILE}
   ./lab voice-data {v61|v70|all|selftest}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
+  ./lab x2-host render DIRECTORY --extension NUMBER [--implementation python|go]
+  ./lab x2-host selftest
   ./lab bbs {terminal|download-text|download-binary|all|selftest|file} [--mode v32bis|v34] [--file FILE]
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
@@ -387,6 +389,13 @@ main() {
             PYTHON="$(find_python)" || return 1
 
             "$PYTHON" "$ROOT/runners/common/replay_runner.py" "$@"
+            ;;
+
+        x2-host)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/x2_host.py" "$@"
             ;;
 
         bin-native)

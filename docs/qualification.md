@@ -1068,3 +1068,21 @@ both endpoints, payload and hangup must match. The class setting is a
 ceiling; requested exact negotiated class is required by qualification.
 The 35 live cases are independent of the conventional route count.
 Pending CI; no upstream edits.
+
+## Stage 6B5e: native x2 host operational profile staging
+
+```sh
+./lab x2-host selftest
+./lab x2-host render ./x2-python --extension 5553000 --implementation python
+./lab x2-host render ./x2-go --extension 5553000 --implementation go
+```
+
+Creates a new private directory, the pinned Python source or an offline
+native Go build, `dmodem.conf`, `extensions.conf` and manifest. Both
+profiles use `mode = exec` and `AT+X2UP=1`: the host first queries records;
+only the caller can elect to apply changes in the native menu. A synthetic
+read-only query without a control fd exercises the staged executable.
+No service installation, global config changes or automatic routing.
+Use a private caller context and review permissions; actual service
+requires native app_dmodem or dmodem-ari and a suitable Courier. Logs
+can contain modem serial numbers and caller ID. Pending CI.

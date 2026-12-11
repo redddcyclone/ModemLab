@@ -1,0 +1,46 @@
+name: Native x2 host staging qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - runners/common/x2_host.py
+      - .github/workflows/x2-host-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  host:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - uses: actions/setup-go@v5
+        with:
+          go-version: '1.22.x'
+          cache: false
+      - name: Stage and exercise native hosts
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          ./lab x2-host selftest
+          mkdir -p artifacts/x2-host
+          result=0
+          ./lab x2-host render artifacts/x2-host/python --extension 5553000 --implementation python || result=1
+          ./lab x2-host render artifacts/x2-host/go --extension 5553000 --implementation go || result=1
+          test "$result" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: x2-host-staging
+          path: artifacts/x2-host/
+          if-no-files-found: warn
+          retention-days: 14

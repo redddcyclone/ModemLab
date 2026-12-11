@@ -20,6 +20,10 @@ from build_receipts import receipt_status, build
 
 
 class Maintenance(unittest.TestCase):
+    def test_x2_host_render(self):
+        from x2_host import selftest
+        self.assertTrue(selftest())
+
     def test_environment(self):
         old = {"DSP_V92": "0", "SIP_RED": "3", "DMODEM_NVRAM": "old", "PATH": "ok"}
         for role in ("caller", "answerer"):
