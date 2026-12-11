@@ -11,6 +11,8 @@ PROFILES = {
     "clear": ("clear", 64000, False, False),
     "v120": ("v120", 64000, False, False),
     "v120-ack": ("v120", 64000, False, True),
+    "v120-verify": ("v120", 64000, False, False),
+    "v120-verify-56": ("v120", 56000, False, False),
     "clear-56": ("clear", 56000, False, False),
     "v120-56": ("v120", 56000, False, False),
     "v120-ack-56": ("v120", 56000, False, True),
@@ -38,6 +40,9 @@ def apply_environment(env, mode):
         env["ME_V120_ACK"] = "1"
     if mode in COMPRESSED:
         env["ME_V120_COMPRESS"] = "1"
+    from v120_xid import MODES
+    if mode in MODES:
+        env["ME_V120_VERIFY"] = "1"
 
 
 def configure(mode, command):

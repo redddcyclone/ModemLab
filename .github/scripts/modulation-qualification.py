@@ -24,7 +24,7 @@ CASES = [
     ("binmodem", "binmodem", "v91", 4096),
     *[("binmodem", "binmodem", mode, 128) for mode in ("v23-600", "v23-reverse", "v23-reverse-600")],
     *[("v90modem", "v90modem", mode, 128 if mode == "v110-75" else 1024)
-      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56")],
+      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56", "v120-verify", "v120-verify-56")],
     *[(caller, answerer, mode, 256)
       for peer in ("dmodem", "binmodem", "v90modem")
       for caller, answerer in (("libv90modem", peer), (peer, "libv90modem"))
@@ -54,7 +54,9 @@ def carrier(report, caller, answerer, mode):
         return "BILATERAL_CARRIER_MATCH" if report.get("v34_aux_verified") else "FALLBACK_OR_UNCONFIRMED"
     from v90_bearer import PROFILES
     if caller == answerer == "v90modem" and mode in PROFILES:
-        return "BILATERAL_CARRIER_MATCH" if report.get("v90_bearer_verified") else "FALLBACK_OR_UNCONFIRMED"
+        from v120_xid import MODES as XID_MODES
+        verified = report.get("v90_bearer_verified") and (mode not in XID_MODES or report.get("v120_xid_verified"))
+        return "BILATERAL_CARRIER_MATCH" if verified else "FALLBACK_OR_UNCONFIRMED"
     if caller == answerer == "binmodem" and mode == "v91":
         return "BILATERAL_CARRIER_MATCH" if report.get("binmodem_v91_verified") else "FALLBACK_OR_UNCONFIRMED"
     from bin_v23 import PROFILES as BIN_V23

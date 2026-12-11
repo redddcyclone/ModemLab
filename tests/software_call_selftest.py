@@ -2178,6 +2178,8 @@ class SoftwareTests(unittest.TestCase):
 
     def test_frozen_digital_bearers(self):
         import v90_bearer as bearer
+        import v120_xid
+        self.assertTrue(v120_xid.selftest())
         from v90modem import native_mode, MODES
         from v90modem_caller import V90ModemCaller, caller_environment
         from binmodem_caller import BinModemCaller
@@ -2194,6 +2196,8 @@ class SoftwareTests(unittest.TestCase):
                 self.assertEqual(env["ME_CLEARMODE"], "1")
                 self.assertEqual(env.get("ME_V110_SYNC") == "1", sync)
                 self.assertEqual(env.get("ME_V120_ACK") == "1", ack)
+                self.assertEqual(env.get("ME_V120_VERIFY") == "1", mode in v120_xid.MODES)
+                self.assertEqual("v120_xid_verified" in required_controls(plan), mode in v120_xid.MODES)
                 commands = []
                 bounded = native == "v110" or rate == 56000
                 readback = f"+MS: {native.upper()},0,0,{rate},0,{rate}" if bounded else f"+MS: {native.upper()},1,0,0,0,0"

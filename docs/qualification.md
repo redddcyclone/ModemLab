@@ -1009,3 +1009,25 @@ profiles expose the native symmetric ceiling at 4800, 7200, 9600,
 12000 and 14400; both initial connection banners must match the requested
 rate. These are rate profiles, not a forced V.32 handshake. All 17 routes
 have live CI cases with exact payload and normal termination; pending CI.
+
+## Stage 6B5b: digital-bearer XID and PPP protocol transcript
+
+```sh
+./lab run v90modem v90modem --mode v120-verify --size 1K
+./lab run v90modem v90modem --mode v120-verify-56 --size 1K
+./lab v90-clear ppp-session
+./lab v90-clear ppp-session-56
+```
+
+Native ME_V120_VERIFY is used for UI-only verification. A complete PCAP
+is required for this specific profile: independently decode both
+CLEARMODE RTP streams, remove HDLC bit stuffing, verify FCS and require
+both XID commands and responses before UI data. Payload alone cannot
+prove XID, since the upstream proceeds after unanswered retries.
+Ordinary capture policy for other modes is unchanged.
+The dedicated PPP fixtures exchange 12 valid RFC 1661/1332/791/792
+frames in protocol order, including LCP, IPCP, IPv4 ICMP echo/reply and
+termination. Every frame must arrive byte-exact with valid async FCS
+and native frame counts. This is a scripted DTE transcript, not an
+independent PPP stack, pppd network session or IP routing test.
+Pending live CI; no upstream edits.

@@ -1380,6 +1380,18 @@ def supervise_software(config, plan, directory, child_factory):
         )
 
         result["capture"] = packet_capture.stop()
+        from v120_xid import MODES as XID_MODES, observe as observe_xid_wire
+        if caller_name == answerer_name == "v90modem" and plan["client_mode"] in XID_MODES:
+            try:
+                if not result["capture"].get("success"):
+                    raise RuntimeError("V.120 XID qualification requires a complete PCAP")
+                result["v120_xid"] = observe_xid_wire(packet_capture.path, v90_bearer.PROFILES[plan["client_mode"]][1])
+                result["v120_xid_verified"] = result["v120_xid"]["verified"]
+                if not result["v120_xid_verified"]:
+                    raise RuntimeError("Missing bilateral FCS-valid XID response before UI data")
+            except Exception as exc:
+                result["v120_xid_error"] = str(exc)
+                result["success"] = False
 
 
     result["client"] = {

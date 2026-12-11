@@ -5,7 +5,7 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 325 accepted routes are not 325 successful calls.
+The 327 accepted routes are not 327 successful calls.
 
 ## Source references
 
@@ -33,7 +33,7 @@ The 325 accepted routes are not 325 successful calls.
 | libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; stage 6B4d exposes native A-law on self-pairs including x2/K56. Stage 6B4e adds x2 31200 upstream, K56 real training, version-2 advertisement and private 60k self-pair. Other experimental controls remain open |
 | libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
 | libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
-| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Stage 6B4b adds restricted 56k and V.120 Annex C V.42bis profiles. Stage 6B4f adds a direct framed DTE transport campaign for transparent 64k and PPP 64k/56k. Live qualification, actual PPP LCP/IP sessions and V.120 XID positive evidence remain open |
+| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Stage 6B4b adds restricted 56k and V.120 Annex C V.42bis profiles. Stage 6B4f adds a direct framed DTE transport campaign for transparent 64k and PPP 64k/56k. Stage 6B5b adds two UI XID profiles with independent PCAP evidence and scripted PPP LCP/IPCP/ICMP transcripts at both rates; pending live CI. Actual independent PPP network sessions remain open |
 | v90modem link/recovery/media | Native trace tools and selected SIP data | Stage 6B3 integrates both pinned native test lists, including symbol-rate, framing/compression, V.92 MOH and recovery tests; live public controls still require review |
 | v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Native fast/slow suites now exposed for standalone cases; ten external HSF/Courier cases and one untracked reference recording remain blocked with explicit inventory. Individual capabilities and end-to-end scope must still be verified; do not infer full fax or MLPPP implementation from test names |
 

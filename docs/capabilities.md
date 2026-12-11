@@ -101,3 +101,8 @@ library self-pair V.32-family rate ceiling profiles (`v32bis-4800`, `v32bis-7200
 325 accepted routes. The V.22/V.32 selection depends on the other modem;
 no legacy library self-pair is advertised. Exact library carrier and
 bilateral self-pair rates are required. Pending live qualification.
+
+Stage 6B5b adds V.120 UI-only XID verification at 64000 and 56000 bit/s
+(327 accepted routes). A complete capture with independent positive
+XID wire evidence is required. Two additional dedicated scripted PPP
+protocol transcript campaigns run over the existing native PPP framing.

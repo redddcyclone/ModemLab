@@ -5,6 +5,8 @@ import hashlib
 import json
 import re
 import time
+from contextlib import ExitStack
+import ppp_session_fixture
 
 from analyze_runner import snapshot
 from configuration import load_config, project_path
@@ -16,7 +18,9 @@ from dmodem import wait_connection
 
 PROFILES = {"transparent": ("clear", "transparent", 64000),
             "ppp": ("clear", "ppp", 64000),
-            "ppp-56": ("clear-56", "ppp", 56000)}
+            "ppp-56": ("clear-56", "ppp", 56000),
+            "ppp-session": ("clear", "ppp", 64000),
+            "ppp-session-56": ("clear-56", "ppp", 56000)}
 
 
 def fcs(data):
@@ -143,6 +147,10 @@ def campaign(config, binary, directory, profile):
     p2=free_sip_port(exclude=(p1,))
     caller=V90ModemCaller(binary,directory/"caller",p1,45,p2,mode=mode,clear_framing=framing)
     answer=V90ModemCaller(binary,directory/"answerer",p2,45,p1,mode=mode,clear_framing=framing)
+    session=profile.startswith("ppp-session")
+    steps=ppp_session_fixture.steps() if session else [(direction,"frame",body)
+        for direction in (1,2) for body in bodies(direction)]
+    count=sum(direction==1 for direction,_,_ in steps)
     result={"profile":profile,"rate":rate,"success":False,"frames":[]}
     capture=PacketCapture(config,directory,server="v90modem",loopback=True,include_tcp=True)
     try:
@@ -157,28 +165,36 @@ def campaign(config, binary, directory, profile):
         for key in ("caller_connect","answerer_connect"):
             require(re.fullmatch(r"CONNECT\s+"+str(rate)+r"(?:\s+.*)?",result[key]),"Unexpected CONNECT rate")
         result["connected"]=True
-        # Do not flush away DATA after connection. Transparent idle is captured
-        # and parsed with the same rules as all other bytes.
-        for direction,src,dst in ((1,caller,answer),(2,answer,caller)):
-            dec=Decoder(framing=="transparent")
-            payloads=bodies(direction)
-            label="caller-to-answerer" if direction==1 else "answerer-to-caller"
-            with (directory/(label+".rx")).open("wb") as raw, (directory/(label+".tx")).open("wb") as tx:
-                drain(dst.port,dec,raw,.2)
-                for index,body in enumerate(payloads,1):
-                    wire=encode(body)
-                    tx.write(wire)
-                    require(src.port.write(wire)==len(wire),"Incomplete frame write")
-                    drain(dst.port,dec,raw,10,expected=index)
-                    got,actual=dec.frames[index-1]
-                    require(got==body,"Frame payload mismatch")
-                    if framing=="transparent":
-                        require(actual==wire,"Transparent wire octets changed")
-                    result["frames"].append({"direction":label,"index":index,"body_bytes":len(body),
-                        "sha256":hashlib.sha256(body).hexdigest(),"fcs_verified":True})
-                drain(dst.port,dec,raw,.5)
-                dec.finish()
-                require(len(dec.frames)==len(payloads),"Unexpected extra frames")
+        # Persistent independent decoders preserve frames across protocol turns.
+        peers={1:(caller,answer,"caller-to-answerer"),2:(answer,caller,"answerer-to-caller")}
+        decoders={d:Decoder(framing=="transparent") for d in peers}
+        indices={1:0,2:0}
+        with ExitStack() as stack:
+            rx={d:stack.enter_context((directory/(label+".rx")).open("wb")) for d,(_,_,label) in peers.items()}
+            tx={d:stack.enter_context((directory/(label+".tx")).open("wb")) for d,(_,_,label) in peers.items()}
+            for d,(_,dst,_) in peers.items():
+                drain(dst.port,decoders[d],rx[d],.2)
+            for direction,phase,body in steps:
+                src,dst,label=peers[direction]
+                dec=decoders[direction]
+                indices[direction]+=1
+                index=indices[direction]
+                wire=encode(body)
+                tx[direction].write(wire)
+                require(src.port.write(wire)==len(wire),"Incomplete frame write")
+                drain(dst.port,dec,rx[direction],10,expected=index)
+                got,actual=dec.frames[index-1]
+                require(got==body,"Frame payload mismatch")
+                if framing=="transparent":
+                    require(actual==wire,"Transparent wire octets changed")
+                result["frames"].append({"direction":label,"index":index,"phase":phase,
+                    "body_bytes":len(body),"sha256":hashlib.sha256(body).hexdigest(),"fcs_verified":True})
+            for d,(_,dst,_) in peers.items():
+                drain(dst.port,decoders[d],rx[d],.5)
+                decoders[d].finish()
+                require(len(decoders[d].frames)==indices[d],"Unexpected extra frames")
+        if session:
+            result["scripted_ppp_exchange_verified"]=True
         caller.hangup()
         result["caller_hangup"]=caller.hangup_observed
         deadline=time.monotonic()+10
@@ -196,9 +212,9 @@ def campaign(config, binary, directory, profile):
         for label in ("caller","answerer"):
             path=directory/label/"caller.log"
             result[label+"_native"]=native_evidence(profile,result.get(label+"_connect"),
-                path.read_text(errors="replace") if path.is_file() else "",len(bodies(1)))
+                path.read_text(errors="replace") if path.is_file() else "",count)
         result["success"]=bool(not result.get("error") and result.get("connected")
-            and len(result["frames"])==6 and result.get("caller_hangup")
+            and len(result["frames"])==len(steps) and (not session or result.get("scripted_ppp_exchange_verified")) and result.get("caller_hangup")
             and result.get("answerer_natural_shutdown")
             and result["caller_cleanup"].get("caller_natural_shutdown")
             and all(result[label+"_cleanup"].get("caller_returncode")==0
@@ -212,7 +228,12 @@ def campaign(config, binary, directory, profile):
 
 
 def selftest():
-    checks=[fcs(b"123456789")==0x6f91]
+    checks=[fcs(b"123456789")==0x6f91, ppp_session_fixture.selftest()]
+    for _,_,body in ppp_session_fixture.steps():
+        dec=Decoder()
+        dec.feed(encode(body))
+        dec.finish()
+        checks.append(dec.frames[0][0]==body)
     for direction in (1,2):
         for body in bodies(direction):
             wire=encode(body)
