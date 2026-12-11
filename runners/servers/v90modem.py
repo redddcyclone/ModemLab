@@ -626,7 +626,7 @@ def main():
     parser.add_argument(
         "--pcm-upstream",
         action="store_true",
-        help="Explicitly offer experimental V.92 PCM upstream",
+        help="Explicitly offer V.92 PCM upstream",
     )
 
     add_option(parser)

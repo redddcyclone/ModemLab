@@ -67,6 +67,13 @@ def main():
                 print(f"REVIEW single-reference function {p.relative_to(ROOT)}:{node.lineno} {node.name}")
         if "runners" in p.parts and tokens[p.stem] == 0:
             print(f"REVIEW module without textual name reference {p.relative_to(ROOT)}")
+    # Guard against reintroducing configuration options with no runtime reader.
+    example = texts[ROOT / "config/lab.example.toml"]
+    for key in ("verify_data", "log_dir", "archive_format", "phone_line", "compress"):
+        if re.search(r"^" + key + r"\s*=", example, re.M):
+            errors.append("Inactive example setting: " + key)
+    if re.search(r"^\[ppp\]", example, re.M):
+        errors.append("Inactive global PPP configuration")
     # Report exact configuration key references, excluding the example itself.
     # Some names are shared by unrelated report fields; inspect before removal.
     for key in ("verify_data", "phone_line", "log_dir", "archive_format",

@@ -5,6 +5,7 @@
 - Reconciled the operational manual and complete 327-route capability table with the released code and census.
 - Archived historical parity planning; documented concrete remaining upstream interfaces separately from qualification failures.
 - Added a repository consistency check to infrastructure CI.
+- Removed inactive example-configuration placeholders; existing local configurations and active modem profiles are unchanged.
 
 ## 2.0.0 - 2026-12-11
 

@@ -1,7 +1,6 @@
 [lab]
 name = "ModemLab"
 artifact_dir = "artifacts"
-log_dir = "logs"
 
 [asterisk]
 host = "127.0.0.1"
@@ -27,7 +26,6 @@ profile = "usr-courier"
 serial = ""
 baudrate = 115200
 rtscts = true
-phone_line = ""
 
 [modems.sportster]
 model = "USR5686E"
@@ -35,7 +33,6 @@ profile = "usr-sportster"
 serial = ""
 baudrate = 115200
 rtscts = true
-phone_line = ""
 
 [modems.agere]
 model = "Agere TFM-560X"
@@ -43,7 +40,6 @@ profile = "agere"
 serial = ""
 baudrate = 115200
 rtscts = true
-phone_line = ""
 
 [servers.v90modem]
 repository = "v90modem"
@@ -73,11 +69,9 @@ handshake_timeout = 90
 data_timeout = 3600
 roundtrip_bytes = 65536
 roundtrip_rate_bps = 0
-verify_data = true
 # Explicit policy. The legacy error_control key was
 # never enforced and is intentionally not activated.
 error_control_policy = "auto"
-compression = "auto"
 
 [capture]
 # Automatic interface selection:
@@ -92,12 +86,6 @@ pcap_smoke = false
 enabled = true
 rtp = true
 audio = true
-serial = true
-compress = true
-archive_format = "tgz"
-
-[ppp]
-enabled = false
 
 # Physical modem AT profiles
 #

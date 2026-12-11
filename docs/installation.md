@@ -31,6 +31,17 @@ Existing local configuration is never overwritten.
 
 MODEMLAB_CONFIG can select an alternative configuration file.
 
+The example contains active settings only (plus the documented examples).
+Binary integrity is always verified for automated benchmarks; archives
+use the fixed verified .tgz format. The old verify_data, log_dir,
+archive_format, capture.compress, capture.serial, phone_line,
+testing.compression and [ppp].enabled placeholders do not control those
+features. Existing local configuration files are not rewritten.
+Use --compression for an explicit supported call profile and the
+dedicated network/PPP commands for native sessions. Capture settings
+enabled/rtp control packet capture; audio controls supported native
+recordings independently.
+
 ## Build dependencies
 
 Inspect requirements:
