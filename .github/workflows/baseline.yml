@@ -13,6 +13,7 @@ on:
       - config/**
       - requirements.txt
       - .github/workflows/baseline.yml
+      - .github/scripts/qualification-evidence.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -72,31 +73,49 @@ jobs:
           PY
       - name: Infrastructure checkpoint
         run: ./lab batch --name baseline-checkpoint --suite
+      - name: Verify qualification evidence gate
+        run: .venv/bin/python .github/scripts/qualification-evidence.py --selftest
       - name: Representative direct calls
         if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
         run: |
           result=0
           mkdir -p artifacts
-          : > artifacts/baseline-calls.tsv
+          printf 'profile\tcli_rc\tqualification\n' > artifacts/baseline-calls.tsv
           run_call() {
-            name="$1"
-            shift
-            if ./lab run "$@" --size 16K --timeout 180; then
-              printf '%s\tPASS\n' "$name" >> artifacts/baseline-calls.tsv
+            local name="$1" caller="$2" answerer="$3" mode="$4" rc status
+            shift 4
+            local dir="$PWD/artifacts/$name"
+            if MODEMLAB_ARTIFACT_DIR="$dir" ./lab run "$caller" "$answerer" --mode "$mode" "$@" --size 16K --timeout 180; then
+              rc=0
             else
-              printf '%s\tFAIL\n' "$name" >> artifacts/baseline-calls.tsv
+              rc=$?
+            fi
+            if status="$(.venv/bin/python .github/scripts/qualification-evidence.py "$dir" "$rc" "$name" "$caller" "$answerer" "$mode" 16384)"; then
+              if [ "$status" != PASS ]; then
+                echo "::warning::$name: $status (qualification failed, evidence valid)"
+              fi
+            else
+              status=EVIDENCE_OR_UNCLASSIFIED_FAILURE
+              echo "::error::$name: $status"
               result=1
             fi
+            printf '%s\t%s\t%s\n' "$name" "$rc" "$status" >> artifacts/baseline-calls.tsv
           }
-          run_call dmodem-v34 dmodem dmodem --mode v34 --error-control lapm
-          run_call dmodem-v92 dmodem dmodem --mode v92 --v92-training quick
-          run_call binmodem-v34 binmodem binmodem --mode v34
-          run_call libv90modem-v90 libv90modem libv90modem --mode v90
-          run_call v90modem-v90 v90modem v90modem --mode v90
-          run_call v90modem-libv90-v92 v90modem libv90modem --mode v92
-          run_call libv90-v90modem-v92 libv90modem v90modem --mode v92
-          run_call dmodem-clear dmodem dmodem --mode clear --error-control lapm
+          run_call dmodem-v34 dmodem dmodem v34 --error-control lapm
+          run_call dmodem-v92 dmodem dmodem v92 --v92-training quick
+          run_call binmodem-v34 binmodem binmodem v34
+          run_call libv90modem-v90 libv90modem libv90modem v90
+          run_call v90modem-v90 v90modem v90modem v90
+          run_call v90modem-libv90-v92 v90modem libv90modem v92
+          run_call libv90-v90modem-v92 libv90modem v90modem v92
+          run_call dmodem-clear dmodem dmodem clear --error-control lapm
           cat artifacts/baseline-calls.tsv
+          {
+            echo "### Modem qualification (independent of infrastructure)"
+            echo '| Profile | CLI status | Qualification |'
+            echo '| --- | ---: | --- |'
+            tail -n +2 artifacts/baseline-calls.tsv | awk -F '\t' '{printf "| %s | %s | %s |\n", $1, $2, $3}'
+          } >> "$GITHUB_STEP_SUMMARY"
           test "$result" -eq 0
       - name: Preserve qualification evidence
         if: always()

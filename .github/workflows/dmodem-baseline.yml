@@ -1,11 +1,5 @@
 name: D-Modem baseline comparison
 on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - .github/workflows/dmodem-baseline.yml
-      - .github/scripts/dmodem-baseline.sh
-      - .github/scripts/dmodem-baseline-report.py
   workflow_dispatch:
 permissions:
   contents: read
