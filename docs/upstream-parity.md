@@ -69,3 +69,32 @@ classification are reviewed. Historical failures are preserved.
 Stage 6C1: V.110 synchronous generic binary echo is not a valid continuous DTE test: the frozen upstream explicitly delivers idle 0xff octets to the DTE. Dedicated framed test fixture now covers all 12 synchronous rates, retaining exact octets (including 0xff inside frames), FCS, native S/X/rate and carrier release. No data filtering inside frames. Generic echo historical failures remain; the dedicated fixture is pending CI. This does not add a modem protocol or claim foreign TA alignment interoperability.
 
 Stage 6C2: the final route census derives 327 unique routes directly from PAIR_MODES in four caller shards. 12 continuous V.110 routes use the framed fixture rather than invalid raw echo. Every other route uses the normal lab run and retains strict call evidence, complete captures, payload and requested controls. Existing bilateral carrier verifiers distinguish full pass from payload-only. Observed qualification failures remain failures, not automatically upstream defects; startup/evidence/cleanup errors fail the CI gate. The workflow is explicitly dispatched or triggered by edits to its own campaign, not every unrelated commit. Pending execution; no release tag.
+
+## Fixed release scope and outstanding evidence
+
+Observed CI 48858522025: all five BinModem explicit-link jobs passed
+(35 requested modulation/link/compression combinations). CI 48859468680:
+V.80 13/13 passed, including retrain and post-ATO data. This supersedes
+older pending notes, not other revision-specific failures.
+
+The frozen four pins and 327 routes are the release scope. Do not add
+new modulation algorithms or multiply combinations just to increase a
+count. The existing native frontends give access to the original AT and
+CLI interfaces, but are not proof of dedicated ModemLab exposure of each
+control. Remaining explicit controls (library raw/V.8 selection, V.80
+transparent/flow variants, fax DTE operations, leased line operations,
+vendor interfaces, x2 routing, auxiliary channel and PPP proxy/RAS)
+remain open wherever no existing native path is demonstrated. Do not
+label them implemented merely because a simulation or frontend exists.
+
+Release decision: review the existing final census and specialized CI,
+fix verified integration regressions, report native limitations and
+hardware-dependent cases separately, and record any explicitly deferred
+operational control before tagging. No release tag is authorized by
+this checkpoint alone. No new campaign is required solely to repeat a
+previously verified native result at an unchanged relevant source.
+
+Correct library V.32terbo evidence to use its actual V.32bis carrier
+name with 16800/19200 rates; K56 v1 is a caller as well as an answerer
+option, with the no-TRN1b bit only on the answerer. Regression checks
+updated. These changes are not live qualification results.

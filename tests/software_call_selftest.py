@@ -1684,7 +1684,7 @@ class SoftwareTests(unittest.TestCase):
         import library_options as lo
         from call_evidence import required_controls
         names={"v34":"V.34","v90":"V.90","v92":"V.92","x2":"x2","k56":"K56flex","vfc":"V.FC",
-               "v32bis":"V.32bis","v32terbo":"V.32terbo","v23c":"V.23"}
+               "v32bis":"V.32bis","v32terbo":"V.32bis","v23c":"V.23"}
         for option,(_,target,modes) in lo.OPTIONS.items():
             for mode in modes:
                 plan=build_software_plan(config(),args(modem="libv90modem",server="libv90modem",
@@ -1693,8 +1693,13 @@ class SoftwareTests(unittest.TestCase):
                 self.assertIn("library_options_verified",required_controls(plan))
                 for role in ("caller","answerer"):
                     mask=lo.mask([option],role)
-                    self.assertEqual(bool(mask),target in ("both",role))
-                    log=f"MODEMLAB_LIBRARY_OPTIONS {role} requested=0x{mask:x} configured=0x{mask:x}\nCONNECT 2400/2400 {names[mode]}\n"
+                    self.assertEqual(bool(mask),target in ("both",role) or (option=="k56-v1-no-trn1b" and role=="caller"))
+                    rate=16800 if mode=="v32terbo" else 2400
+                    log=f"MODEMLAB_LIBRARY_OPTIONS {role} requested=0x{mask:x} configured=0x{mask:x}\nCONNECT {rate}/{rate} {names[mode]}\n"
+                    if mode=="v32terbo":
+                        self.assertFalse(lo.observe([option],role,log.replace("16800","14400"),mode)["verified"])
+                    if option=="k56-v1-no-trn1b":
+                        self.assertEqual(mask,0x40000 if role=="caller" else 0x1040000)
                     self.assertTrue(lo.observe([option],role,log,mode)["verified"])
                     self.assertFalse(lo.observe([option],role,log.replace("CONNECT","FALLBACK"),mode)["verified"])
                     self.assertFalse(lo.observe([option],role,log.replace("requested=","wrong="),mode)["verified"])

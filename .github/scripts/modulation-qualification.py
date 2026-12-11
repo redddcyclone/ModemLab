@@ -77,9 +77,15 @@ def carrier(report, caller, answerer, mode):
             return "FALLBACK_OR_UNCONFIRMED"
         return "BILATERAL_CARRIER_MATCH" if caller == answerer else "LIBRARY_CARRIER_MATCH"
     if mode in ("v32terbo", "vfc"):
-        native = [t.lower().replace(".", "").replace(" ", "")
-                  for b, t in zip((caller, answerer), banners) if b == "libv90modem"]
-        return "LIBRARY_CARRIER_MATCH" if native and all(mode in t for t in native) else "FALLBACK_OR_UNCONFIRMED"
+        native = [t for b,t in zip((caller,answerer),banners) if b=="libv90modem"]
+        def matches(t):
+            if mode=="vfc":
+                return bool(re.search(r"\bV\.?FC\b",t,re.I))
+            m=re.search(r"\b(\d+)/(\d+)\s+V\.?32bis\b",t,re.I)
+            return bool(m and all(int(rate) in (16800,19200) for rate in m.groups()))
+        if native and all(matches(t) for t in native):
+            return "BILATERAL_CARRIER_MATCH" if len(native)==2 else "LIBRARY_CARRIER_MATCH"
+        return "FALLBACK_OR_UNCONFIRMED"
     if mode in ("v23-half", "v23-half-600"):
         return "BILATERAL_SWITCHED_CARRIER" if report.get("v23_half_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode.startswith("v23"):

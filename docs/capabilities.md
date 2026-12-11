@@ -123,3 +123,7 @@ protocol transcript campaigns run over the existing native PPP framing.
 - `--library-option`, `--bin-mnp-class`, `--compression`: additional scoped native controls; consult qualification before selecting combinations.
 
 For synchronous V.110, use `./lab v90-clear sync-all` or `./lab v90-clear v110-sync-RATE`. The native continuous stream includes 0xff idle; the dedicated fixture distinguishes framed data from idle without filtering payload. Generic raw echo remains a separate observation. Pending CI.
+
+Confirmed: BinModem explicit link 35/35 (CI 48858522025); V.80 SIP
+13/13 (CI 48859468680). Pending and historical notes above must be
+interpreted at their recorded revisions.
