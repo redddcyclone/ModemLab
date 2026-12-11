@@ -25,6 +25,7 @@ sys.path.insert(
 from configuration import ROOT, load_config, project_path
 from compression import add_compression_option, validate_compression, observe_library_compression
 import library_recovery
+import library_options
 import sip_audio
 import library_pcm
 from error_control import (
@@ -486,6 +487,9 @@ def run(args):
     if compression != "auto" and args.smoke:
         raise ValueError("Explicit compression requires a data call")
 
+    options = library_options.validate(getattr(args, "library_option", []), "libv90modem", "libv90modem", args.mode)
+    if options and args.smoke:
+        raise ValueError("Native library options require a data call")
     recovery = library_recovery.validate(getattr(args, "library_recovery", "off"),
         "libv90modem", "libv90modem", args.mode, args.error_control)
     if recovery != "off" and args.smoke:
@@ -842,6 +846,7 @@ def run(args):
                                 [str(bridge), args.mode, args.error_control],
                                 env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
                                          MODEMLAB_LIB_RECOVERY=recovery,
+                                         MODEMLAB_LIB_OPTIONS=format(library_options.mask(options,"answerer"),"x"),
                                          MODEMLAB_V23_BYTES=str(v23_bytes),
                                          MODEMLAB_LIB_G711=law),
                                 stdin=subprocess.PIPE,
@@ -1183,6 +1188,12 @@ def run(args):
                 if not result["hst_xid"]["verified"]:
                     result["success"] = False
 
+            if options:
+                result["library_options"] = library_options.observe(options,"answerer",text,args.mode)
+                if not result["library_options"]["verified"]:
+                    result["library_options_error"] = "Native option or carrier evidence missing"
+                    result["success"] = False
+
             if recovery != "off":
                 result["library_recovery"] = library_recovery.observe(recovery, text, answerer=True)
                 if not result["library_recovery"]["verified"]:
@@ -1257,6 +1268,7 @@ def main():
     parser.add_argument("--sip-law", choices=tuple(G711_PAYLOAD), default=None)
     add_option(parser)
     add_compression_option(parser)
+    library_options.add_option(parser)
     library_recovery.add_option(parser)
 
     args = parser.parse_args()

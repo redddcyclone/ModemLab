@@ -201,6 +201,14 @@ static void on_event(void *user, v90m_event event)
         log_negotiation();
         break;
 
+    case V90M_EV_DECISION: {
+        v90m_decision decision;
+        if (v90m_get_decision(modem, &decision, sizeof(decision)) == V90M_OK)
+            fprintf(stderr, "MODEMLAB_NATIVE_DECISION %s action=%d\n",
+                    v90m_rule_name(decision.rule), (int)decision.action);
+        break;
+    }
+
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
 
@@ -871,6 +879,38 @@ int main(int argc, char **argv)
                 "MODEMLAB_PCM_RX linear-decoded-%s\n", cfg.alaw ? "pcma" : "pcmu");
     }
 
+    const char *option_text = getenv("MODEMLAB_LIB_OPTIONS");
+    uint32_t requested_options = 0;
+    if (option_text && *option_text) {
+        char *end = NULL;
+        errno = 0;
+        unsigned long n = strtoul(option_text, &end, 16);
+        const uint32_t allowed = V90M_OPT_V34_TX_CAP |
+        V90M_OPT_NO_QC |
+        V90M_OPT_X2_SERVER_RETRAIN |
+        V90M_OPT_K56_V1 |
+        V90M_OPT_K56_V1_NO_TRN1B |
+        V90M_OPT_V34_NO_3429 |
+        V90M_OPT_NO_ECHO_SEARCH |
+        V90M_OPT_V32_SLIP_REPAIR |
+        V90M_OPT_RETRAIN_CLEAN |
+        V90M_OPT_V92_RATE_UP |
+        V90M_OPT_V92_UP_LC |
+        V90M_OPT_V90_SLIP_REPAIR |
+        V90M_OPT_UP_SLIP_REPAIR |
+        V90M_OPT_CLICK_RENEG |
+        V90M_OPT_NO_VFC_WEBTV_T1 |
+        V90M_OPT_V23_EARLY |
+        V90M_OPT_DECISION_EVENTS;
+        if (errno || end == option_text || *end || n > UINT32_MAX ||
+            (n & ~(unsigned long)allowed)) {
+            fprintf(stderr, "Invalid native option mask\n");
+            return 2;
+        }
+        requested_options = (uint32_t)n;
+        cfg.options |= requested_options;
+    }
+
     v90m_ec_cfg_default(&ecc, originator);
     configure_compression(&ecc);
 
@@ -955,6 +995,8 @@ int main(int argc, char **argv)
                 "MODEMLAB_HST_ENDPOINT_LINKED 1\n");
     }
 
+    fprintf(stderr, "MODEMLAB_LIBRARY_OPTIONS %s requested=0x%x configured=0x%x\n",
+            originator ? "caller" : "answerer", (unsigned)requested_options, (unsigned)cfg.options);
     fprintf(stderr, "MODEMLAB_EC_POLICY %s\n",
             ec_policy);
 

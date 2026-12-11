@@ -1,0 +1,84 @@
+name: Native library option qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - libv90modem
+      - runners/common/library_options.py
+      - runners/bridges/libv90_bridge.c
+      - .github/workflows/library-options-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  options:
+    strategy:
+      fail-fast: false
+      max-parallel: 4
+      matrix:
+        include:
+          - option: v34-tx-cap
+            mode: v34
+          - option: no-qc
+            mode: v92
+          - option: x2-server-retrain
+            mode: x2
+          - option: k56-v1
+            mode: k56
+          - option: k56-v1-no-trn1b
+            mode: k56
+          - option: no-3429
+            mode: v34
+          - option: no-echo-search
+            mode: v34
+          - option: v32-slip-repair
+            mode: v32bis
+          - option: retrain-clean
+            mode: v34
+          - option: v92-rate-up
+            mode: v92
+          - option: v92-up-lc
+            mode: v92
+          - option: v90-slip-repair
+            mode: v90
+          - option: up-slip-repair
+            mode: v90
+          - option: v34-slip-repair
+            mode: v34
+          - option: click-reneg
+            mode: v90
+          - option: vfc-courier-training
+            mode: vfc
+          - option: v23-early
+            mode: v23c
+          - option: decision-events
+            mode: v34
+    runs-on: ubuntu-24.04
+    timeout-minutes: 25
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare and build
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          ./lab deps install libv90modem
+          ./lab deps check libv90modem
+          ./lab build libv90modem
+      - name: Native configured call
+        run: ./lab run libv90modem libv90modem --mode "${{ matrix.mode }}" --library-option "${{ matrix.option }}" --error-control auto --size 1024 --handshake-timeout 90 --timeout 180
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: option-${{ matrix.option }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

@@ -16,6 +16,7 @@ def required_controls(plan):
     if plan.get("compression", "auto") != "auto" and plan.get("modem") in ("libv90modem","binmodem"):
         checks.append("compression_verified")
     for option, default, field in (
+        ("library_options", [], "library_options_verified"),
         ("library_recovery", "off", "library_recovery_verified"),
         ("library_cleardown", False, "library_cleardown_verified"),
         ("v92_training", "auto", "v92_training_verified"),

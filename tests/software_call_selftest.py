@@ -1676,6 +1676,31 @@ class SoftwareTests(unittest.TestCase):
                 build_software_plan(config(), args(modem=caller, server=answerer,
                     mode=mode, error_control=policy, size=size, library_recovery="retrain"))
 
+    def test_library_public_options(self):
+        import library_options as lo
+        from call_evidence import required_controls
+        names={"v34":"V.34","v90":"V.90","v92":"V.92","x2":"x2","k56":"K56flex","vfc":"V.FC",
+               "v32bis":"V.32bis","v32terbo":"V.32terbo","v23c":"V.23"}
+        for option,(_,target,modes) in lo.OPTIONS.items():
+            for mode in modes:
+                plan=build_software_plan(config(),args(modem="libv90modem",server="libv90modem",
+                    mode=mode,library_option=[option],error_control="auto"))
+                self.assertEqual(plan["library_options"],[option])
+                self.assertIn("library_options_verified",required_controls(plan))
+                for role in ("caller","answerer"):
+                    mask=lo.mask([option],role)
+                    self.assertEqual(bool(mask),target in ("both",role))
+                    log=f"MODEMLAB_LIBRARY_OPTIONS {role} requested=0x{mask:x} configured=0x{mask:x}\nCONNECT 2400/2400 {names[mode]}\n"
+                    self.assertTrue(lo.observe([option],role,log,mode)["verified"])
+                    self.assertFalse(lo.observe([option],role,log.replace("CONNECT","FALLBACK"),mode)["verified"])
+                    self.assertFalse(lo.observe([option],role,log.replace("requested=","wrong="),mode)["verified"])
+        for values,mode in ((["no-qc"],"v34"),(["no-qc","no-qc"],"v92"),
+                            (["k56-v1","k56-v1-no-trn1b"],"k56")):
+            with self.assertRaises(ValueError):
+                lo.validate(values,"libv90modem","libv90modem",mode)
+        with self.assertRaises(ValueError):
+            lo.validate(["no-qc"],"binmodem","libv90modem","v92")
+
     def test_library_compression_profiles(self):
         from compression import observe_library_compression
         from libv90modem_caller import LibV90Caller

@@ -22,6 +22,7 @@ import bin_link
 import srtp_policy
 import sip_audio
 import library_recovery
+import library_options
 import library_pcm
 import v90_bearer
 from mnp10 import validate_mnp10, observe_mnp10
@@ -307,6 +308,7 @@ def build_software_plan(config, args):
         "sip_audio": audio,
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
+        "library_options": library_options.validate(getattr(args,"library_option",[]), *pair, args.mode),
         "library_recovery": recovery,
         "library_cleardown": library_recovery.validate_cleardown(
             getattr(args, "library_cleardown", False), *pair, args.mode, policy),
@@ -724,6 +726,9 @@ def supervise_software(config, plan, directory, child_factory):
         result["library_recovery_requested"] = recovery
         if recovery != "off":
             command.extend(["--library-recovery", recovery])
+        options = plan.get("library_options", [])
+        for option in options:
+            command.extend(["--library-option", option])
 
         if compression != "auto":
             command.extend(["--compression", compression])
@@ -888,6 +893,7 @@ def supervise_software(config, plan, directory, child_factory):
 
         if caller_name == "libv90modem":
             originator.native_cleardown = cleardown
+            originator.library_option_mask = library_options.mask(options,"caller")
             if plan["client_mode"] in ("v23-half", "v23-half-600"):
                 originator.v23_bytes = plan["size"]
 
@@ -1113,6 +1119,12 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if options:
+                result["caller_library_options"] = library_options.observe(options,"caller",caller_native_log,plan["client_mode"])
+                result["library_options_verified"] = bool(result["caller_library_options"]["verified"] and answer.get("library_options",{}).get("verified"))
+                if not result["library_options_verified"]:
+                    result["library_options_error"] = "Bilateral native option or carrier evidence missing"
 
             import library_legacy
             if library_legacy.required(plan):

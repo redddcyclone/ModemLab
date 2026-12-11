@@ -46,3 +46,5 @@ The 327 accepted routes are not 327 successful calls.
 5. Reconcile the current docs and run the strict route/evidence campaign before tagging 2.0.0. Historical results belong to their original revisions.
 
 No new DSP and no upstream edits. This first ledger covers major documented families; it is not an exhaustive per-symbol/per-test inventory and does not close stage 6B.
+
+Stage 6B5f: 18 named role-scoped public option profiles exposed; exact native mask and carrier checked. Impairment-trigger, K56 v1 peer and QC-specific behavior not established by clean calls. Explicit raw and remaining host controls open.

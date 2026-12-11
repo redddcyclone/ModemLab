@@ -1086,3 +1086,18 @@ No service installation, global config changes or automatic routing.
 Use a private caller context and review permissions; actual service
 requires native app_dmodem or dmodem-ari and a suitable Courier. Logs
 can contain modem serial numbers and caller ID. Pending CI.
+
+## Stage 6B5f: native library options
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --library-option no-3429 --library-option v34-slip-repair --size 4K
+./lab run libv90modem libv90modem --mode v90 --library-option v90-slip-repair --library-option up-slip-repair --size 4K
+./lab run libv90modem libv90modem --mode v92 --library-option no-qc --size 4K
+```
+
+18 repeatable named option profiles map to frozen `v90m_cfg.options`
+flags with role and mode restrictions. Native creation, applied mask,
+exact carrier, payload and termination required. Native decision events
+logged when selected. Clean SIP tests configuration/interoperation only,
+not noise/slip, QC, version-1 peer or rate-up trigger evidence. Existing
+native API fixtures remain the impairment evidence. No upstream edits.

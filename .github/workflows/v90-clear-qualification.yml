@@ -4,6 +4,8 @@ on:
     branches: [dev/v2.0.0]
     paths:
       - v90modem
+      - lab
+      - runners/common/ppp_session_fixture.py
       - runners/common/v90_clear.py
       - runners/clients/v90modem_caller.py
       - runners/common/v90_bearer.py

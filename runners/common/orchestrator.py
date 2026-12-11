@@ -22,6 +22,7 @@ from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
 from bin_link import add_option as add_bin_link_option
 import library_recovery
+import library_options
 import v92_profiles as v92p
 import srtp_policy
 from mnp10 import add_mnp10_option
@@ -467,6 +468,8 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "library_option", []):
+        raise ValueError("Native library options require a direct library software call")
     if getattr(args, "library_cleardown", False):
         raise ValueError("Native cleardown requires a direct library software call")
     if getattr(args, "library_recovery", "off") != "off":
@@ -709,6 +712,8 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "library_option", []):
+        raise ValueError("Native library options require a direct library software call")
     if getattr(args, "library_cleardown", False):
         raise ValueError("Native cleardown requires a direct library software call")
     if getattr(args, "library_recovery", "off") != "off":
@@ -1288,6 +1293,7 @@ def main():
     add_option(parser)
     add_compression_option(parser)
     add_bin_link_option(parser)
+    library_options.add_option(parser)
     library_recovery.add_option(parser)
     library_recovery.add_cleardown_option(parser)
     add_mnp10_option(parser)

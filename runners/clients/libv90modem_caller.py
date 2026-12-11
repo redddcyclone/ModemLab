@@ -456,6 +456,7 @@ class LibV90Caller:
                         bufsize=0,
                         env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression,
                                  MODEMLAB_LIB_RECOVERY="off",
+                                 MODEMLAB_LIB_OPTIONS=format(getattr(self, "library_option_mask", 0), "x"),
                                  MODEMLAB_V23_BYTES=str(self.v23_bytes),
                                  MODEMLAB_LIB_G711=law,
                                  MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0"),
