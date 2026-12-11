@@ -300,3 +300,26 @@ DTE HDLC frames in both directions, plus refusal of TCP for version
 zero. The parser requires all five cases, not merely PASS, and PCAP
 includes TCP. This is transport qualification, not a live end-to-end
 SIP document transfer. All inventories are pending CI validation.
+
+## Stage 4B: BinModem fax qualification
+
+```sh
+./lab fax native
+./lab fax sip
+./lab fax all
+```
+
+The pinned fax crate contributes 204 expected unit cases, and nine
+selected integration targets contribute 64 cases, including three
+real loopback SIP fax calls. These test T.30/ECM, T.4/MR/MMR, JBIG,
+JPEG, Annex F, colour, V.27ter/V.17 and Super G3. The T.38 pair
+asserts native phase, ECM and page equality, the audio fallback when
+T.38 is refused, and acceptance of T.38 with a V.34-capable answerer.
+The new runner retains Cargo logs and captures the three live calls.
+CI requires full case counts and capture evidence; upstream assertions
+may fail without being confused with missing build/test evidence.
+Manual commands keep strict exit status. Recording-dependent
+diagnostics and ignored benchmarks are not included. This exposes
+the upstream reference document fixtures, not yet arbitrary user
+document send/receive. BinModem supports T.38 UDPTL, not TCP/RTP or
+Super G3 over T.38 at this pin.
