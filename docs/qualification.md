@@ -551,8 +551,8 @@ No native source or production archive edits.
 ./lab analyze rtp-path capture.pcap --source ADDR:PORT --relay ADDR:PORT --peer ADDR:PORT
 ```
 
-The pinned campaigns include nine dmodem-diag Go tests, four
-BinModem review library tests and two native recorded-call tests
+The pinned campaigns include nine dmodem-diag Go tests, 12 native
+Python and 12 Go x2 upgrade host tests, four BinModem review library tests and two native recorded-call tests
 (V.34/V.90), plus six v90modem Python trace and RTP path tests.
 The user analysis commands call the existing native tools; trace
 retains JSON and review accepts the native WAV format. MNP rate is
@@ -974,3 +974,20 @@ which contain O. Use numeric sip:99 for every D-Modem direct originator,
 matching the already-used v90modem destination convention. Keep other
 originators' URIs and all physical/user dial strings unchanged. Rerun
 mixed baseline to verify the change. Pending CI; no upstream edits.
+
+## Stage 6B4g5c: native x2 upgrade host qualification
+
+```sh
+./lab analyze fixtures --backend dmodem
+./lab analyze selftest
+```
+
+The native tools campaign includes the two pinned host test suites, 12
+cases each. Exact per-suite case names, totals and process status are
+required; skipped, missing and unknown cases cannot pass. These tests
+exercise the host menu, feature selection, no-change paths, control
+errors, report parsing, timeouts and result handling with simulated DTE
+and control streams. They do not run a live modem call or change a
+physical modem's feature records. The native D-Modem link tests remain
+separate. Operational exec-profile routing and Courier interoperability
+remain open. No firmware, upstream code or production binary changes.

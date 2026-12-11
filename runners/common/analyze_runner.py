@@ -22,7 +22,15 @@ PINS={"dmodem":"eca65efb557680bd723bb46d3124465fc7dd9d9b",
       "v90modem":"d65c2a8c086351a8aed81afa359f77eee1eb762b"}
 GO_NAMES=("TestParseStats","TestSummaryLine","TestPickMode","TestCallerKey",
           "TestSlowSession","TestFullScreen","TestReport","TestResample","TestTerminalDiff")
-CASES={"dmodem":{"diag":9},"binmodem":{"review-lib":4,"v34_call":1,"v90_call":1},
+X2_GO_NAMES=("TestParseReport","TestWaitReport","TestWaitReportEnd","TestScreen",
+             "TestFeatureNames","TestLogLine","TestWaitReportLastLine",
+             "TestSessionSwitchAndApply","TestSessionNoChange","TestSessionControlError",
+             "TestSessionNoControl","TestChanges")
+X2_PY_NAMES=("test_switch_and_apply","test_quit","test_apply_with_no_change",
+             "test_idle","test_control_error","test_refused","test_no_control",
+             "test_no_reply","test_timeout","test_partial_line","test_changes",
+             "test_feature_names")
+CASES={"dmodem":{"diag":9,"x2-host-python":12,"x2-host-go":12},"binmodem":{"review-lib":4,"v34_call":1,"v90_call":1},
        "v90modem":{"trace":3,"rtp":3}}
 TOOLS={"review":"binmodem","trace":"v90modem","rtp-path":"v90modem",
        "v42":"v90modem","mnp":"v90modem","slips":"v90modem"}
@@ -51,9 +59,10 @@ def observe(backend,name,log,rc):
         ev["complete"]=bool(ev["complete"] and ev["ignored"]==0 and rc==(101 if ev["failed"] else 0))
         ev["success"]=bool(ev["complete"] and ev["success"])
         return ev
-    if backend=="dmodem":
+    if backend=="dmodem" and name in ("diag","x2-host-go"):
+        names=GO_NAMES if name=="diag" else X2_GO_NAMES
         rows=re.findall(r"^--- (PASS|FAIL|SKIP): (Test\w+) \([0-9.]+s\)$",log,re.M)
-        complete=(len(rows)==expected and {n for _,n in rows}==set(GO_NAMES)
+        complete=(len(rows)==expected and {n for _,n in rows}==set(names)
                   and all(s!="SKIP" for s,_ in rows)
                   and rc==(1 if any(s=="FAIL" for s,_ in rows) else 0)
                   and len(re.findall(r"^(?:PASS|FAIL)$",log,re.M))==1
@@ -69,6 +78,7 @@ def observe(backend,name,log,rc):
     failed=sum(s=="FAIL" for _,s in rows)
     endings=re.findall(r"^(OK|FAILED \(failures=(\d+)\))$",log,re.M)
     complete=bool(len(rows)==expected and len({n for n,_ in rows})==expected
+        and (name!="x2-host-python" or {n for n,_ in rows}==set(X2_PY_NAMES))
         and totals==[str(expected)] and len(endings)==1
         and passed+failed==expected and rc==(1 if failed else 0)
         and endings[0][0]==("OK" if not failed else f"FAILED (failures={failed})"))
@@ -80,7 +90,15 @@ def selftest():
     go="\n".join("--- PASS: "+n+" (0.00s)" for n in GO_NAMES)+"\nPASS\n"
     rust="test check ... ok\ntest result: ok. 1 passed; 0 failed; 0 ignored;\n"
     py="\n".join(f"test_{n} (tests.C.test_{n}) ... ok" for n in ("a","b","c"))+"\nRan 3 tests in 0.001s\nOK\n"
-    tests=[observe("dmodem","diag",go,0)["success"],
+    x2go="\n".join("--- PASS: "+n+" (0.00s)" for n in X2_GO_NAMES)+"\nPASS\n"
+    x2py="\n".join(f"{n} (__main__.Session.{n}) ... ok" for n in X2_PY_NAMES)+"\nRan 12 tests in 0.001s\nOK\n"
+    tests=[observe("dmodem","x2-host-go",x2go,0)["success"],
+           not observe("dmodem","x2-host-go",x2go.replace("TestChanges","TestOther"),0)["complete"],
+           observe("dmodem","x2-host-python",x2py,0)["success"],
+           not observe("dmodem","x2-host-python",x2py.replace("test_quit","test_unknown"),0)["complete"],
+           not observe("dmodem","x2-host-python",x2py.replace("... ok","... ERROR",1),1)["complete"],
+           observe("dmodem","x2-host-python",x2py.replace("... ok","... FAIL",1).replace("\nOK\n","\nFAILED (failures=1)\n"),1)["complete"],
+           observe("dmodem","diag",go,0)["success"],
            not observe("dmodem","diag",go.replace("TestParseStats","TestUnknown"),0)["complete"],
            not observe("dmodem","diag",go.replace("--- PASS:","--- SKIP:",1),0)["complete"],
            observe("binmodem","v34_call",rust,0)["success"],
@@ -100,6 +118,8 @@ def fixtures(repo,backend,build,directory,env,args,report):
         cwd=repo/"tools/dmodem-diag"
         env.update(GOCACHE=str(build/"go-cache"),GOWORK="off",GOFLAGS="",GOTOOLCHAIN="local",GOPROXY="off")
         commands["diag"]=["go","test","-v","-count=1","."]
+        commands["x2-host-go"]=["go","test","-v","-count=1","."]
+        commands["x2-host-python"]=[sys.executable,"-B",str(repo/"tools/test_x2upgrade_host.py"),"-v"]
     elif backend=="binmodem":
         cwd=repo
         env.update(CARGO_TARGET_DIR=str(build/"cargo"),CARGO_TERM_COLOR="never")
@@ -112,7 +132,9 @@ def fixtures(repo,backend,build,directory,env,args,report):
                   "rtp":[sys.executable,"-m","unittest","discover","-v","-s","tools","-p","test_rtp_path_check.py"]}
     for name,command in commands.items():
         log=directory/(name+".log")
-        rc=run_logged(command,log,cwd,env,args.timeout)
+        case_cwd=(repo/"tools/x2upgrade-host" if name=="x2-host-go" else
+                  repo/"tools" if name=="x2-host-python" else cwd)
+        rc=run_logged(command,log,case_cwd,env,args.timeout)
         ev=observe(backend,name,log.read_text(errors="replace"),rc)
         report["tests"][name]=dict(ev,returncode=rc)
         print(json.dumps({"case":name,**report["tests"][name]}),flush=True)
