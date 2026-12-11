@@ -822,3 +822,13 @@ bundle contains results, native logs, serial transcripts, frame bytes
 and optional packet capture. This tests transport, not PPP LCP/IP
 negotiation, pppd routing, or multilink. Manual and CI runs are strict;
 no failure is attributed to the upstream automatically. Pending CI.
+
+### BinModem native inventory correction
+
+Run 48809959852: all modem and transfer targets passed their strict
+inventories, including independent lrzsz. Terminal executed 71 passed
+and Telnet 24 passed, but the terminal expectation omitted the six
+CP437 cases. The frozen sources contain 60 lib.rs, 5 format.rs and
+6 cp437.rs tests. Correct the expected count to 71, for 355 inventoried
+cases, 350 active and five explicitly ignored. No test is waived.
+The original run remains failed due to our inventory mismatch.

@@ -15,7 +15,7 @@ from network_runner import inspect
 from qualification import install_cancel_handler, require, run_logged
 
 PIN = "147ca40cab6ace0f09f6ce5868423a54fc8b486c"
-COUNTS = {"terminal":65,"telnet":24,"transfer-lib":45,"transfer-loopback":14,"transfer-lrzsz":4,"file_transfer":2,"v92_hold":5,"v23_v26_call":11,"v32_cable_faults":1,"v34_two_wire":10,"x2_v91_call":5,"sip_pair":1,"sip_jitter":1,"mnp_call":6,"v92_call":14,"v90_call":5,"soundcard_loop":7,"bell_call":5,"call":70,"hst_call":7,"varc_call":31,"v33_call":5,"v29_call":3,"recording":2,"dtmf_dial":6}
+COUNTS = {"terminal":71,"telnet":24,"transfer-lib":45,"transfer-loopback":14,"transfer-lrzsz":4,"file_transfer":2,"v92_hold":5,"v23_v26_call":11,"v32_cable_faults":1,"v34_two_wire":10,"x2_v91_call":5,"sip_pair":1,"sip_jitter":1,"mnp_call":6,"v92_call":14,"v90_call":5,"soundcard_loop":7,"bell_call":5,"call":70,"hst_call":7,"varc_call":31,"v33_call":5,"v29_call":3,"recording":2,"dtmf_dial":6}
 GROUPS = {
     "terminal": ("terminal", "telnet"),
     "transfer": ("transfer-lib", "transfer-loopback", "transfer-lrzsz", "file_transfer"),
@@ -68,7 +68,7 @@ def selftest():
     fail = good.replace("... ok","... FAILED",1).replace(
         "ok. 4 passed; 0 failed","FAILED. 3 passed; 1 failed")
     checks = [
-        len(COUNTS)==25, sum(COUNTS.values())==349,
+        len(COUNTS)==25, sum(COUNTS.values())==355,
         sum(len(v) for v in IGNORED.values())==5,
         set(n for group in GROUPS.values() for n in group)==set(COUNTS),
         observe("transfer-lrzsz",good,0)["success"],
