@@ -106,7 +106,9 @@ def main(argv=None):
                                   timeout=20,cwd=ROOT)
             text=result.stdout.decode(errors="replace")
             print(text,end="")
-            require(result.returncode==0 and marker.lower() in text.lower(),"Native help not verified")
+            # varc-link uses its usage() error path for --help.
+            expected_rc=1 if args.program=="varc-link" else 0
+            require(result.returncode==expected_rc and marker.lower() in text.lower(),"Native help not verified")
         require(source(repo,backend)==before,"Native source changed")
         print(json.dumps({"program":args.program,"revision":before,"executable":str(exe),
                           "sha256":digest(exe),"action":args.action,"source_unchanged":True}))

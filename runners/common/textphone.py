@@ -32,6 +32,9 @@ PROFILES = {
     "auto-v21": (5,1,300,300,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
     "auto-minitel": (6,1,1200,75,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
     "call-minitel": (1,6,1200,75,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
+    "auto-bell103": (7,1,300,300,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
+    "call-bell103": (1,7,300,300,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
+    "call-v21": (1,5,300,300,b"Hello GA\r\n",b"Hello GA\r\n",None,None),
 }
 NAMES = {1:"V.18",2:"5-bit",3:"DTMF",4:"EDT",5:"V.21",6:"V.23",7:"Bell 103"}
 
@@ -170,21 +173,33 @@ def campaign(config,binary,directory,profile):
             report[label+"_at_lines"]=state.lines
         (directory/"typed.bin").write_bytes(typed)
         (directory/"expected.bin").write_bytes(want)
-        if not first_sent:
-            send(caller,typed)
+        report["early_probe_text"]=first_sent
+        if first_sent:
+            # Discovery can consume part of the first burst. Preserve it
+            # separately; only fresh post-CONNECT data counts as payload.
+            until=time.monotonic()+6
+            collect(peers,buffers,15,lambda:time.monotonic()>=until,quiet=1.5)
+            report["probe_rx_hex"]={label:bytes(data).hex() for label,data in buffers.items()}
+            for label,data in buffers.items():
+                (directory/(label+".probe.rx")).write_bytes(data)
+                data.clear()
+        send(caller,typed)
+        report["payload_phase"]="caller-to-answerer"
         # Give the half-duplex pump its full post-transmit silence guard.
         collect(peers,buffers,40,lambda:bytes(buffers["answerer"])==want,quiet=1.0)
         require(bytes(buffers["caller"])==b"","Unexpected caller echo/data")
+        report["payload_phase"]="answerer-to-caller"
         send(answerer,typed)
         collect(peers,buffers,40,lambda:bytes(buffers["caller"])==want,quiet=1.0)
         require(bytes(buffers["answerer"])==want,"Unexpected answerer echo/data")
         report["bidirectional_match"]=True
-        report["early_probe_text"]=first_sent
+        report["payload_phase"]="release"
         caller.hangup()
         collect(peers,buffers,15,lambda:bytes(buffers["answerer"])==want+RELEASE)
         report["release_verified"]=bytes(buffers["caller"])==want and bytes(buffers["answerer"])==want+RELEASE
     except Exception as exc:
         report["error"]=str(exc)
+        report["failure_rx_hex"]={label:bytes(data).hex() for label,data in buffers.items()}
     finally:
         for label,peer in peers.items():
             cleanup[label]={}
@@ -202,7 +217,8 @@ def campaign(config,binary,directory,profile):
             and all(not any(k.endswith("_error") for k in x) for x in cleanup.values()))
         (directory/"result.json").write_text(json.dumps(report,indent=2)+"\n")
     print(json.dumps({"profile":profile,"success":report["success"],"native":report["native"],
-                      "error":report.get("error")}),flush=True)
+                      "error":report.get("error"),"payload_phase":report.get("payload_phase"),
+                      "probe_rx_hex":report.get("probe_rx_hex"),"failure_rx_hex":report.get("failure_rx_hex")}),flush=True)
     return report
 
 

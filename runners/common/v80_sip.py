@@ -195,6 +195,10 @@ def campaign(config,binary,directory,profile,mode):
         checks["escape"]=True
         conn=at(caller.port,"ATO",caller.transcript,timeout=15,connect=True)
         checks["online_resume"]=conn.startswith("CONNECT")
+        post=phase("online-resume")
+        send(caller,framed([b"MODEMLAB-RESUME-OK"]))
+        collect(peers,post,15,lambda:b"MODEMLAB-RESUME-OK"+FLAG in post["answerer"])
+        checks["post_resume_frame"]=True
         release=phase("release")
         send(caller,EOT)
         collect(peers,release,30,lambda:all(EOT in x and b"NO CARRIER" in x[x.find(EOT)+2:] for x in release.values()))
@@ -214,7 +218,7 @@ def campaign(config,binary,directory,profile,mode):
             peer.close(cleanup[role])
         report["cleanup"]=cleanup
         report["capture"]=capture.stop()
-        expected={"configuration","transparent_underrun","bidirectional_frames","escape","online_resume","carrier_release","on_hook"}
+        expected={"configuration","transparent_underrun","bidirectional_frames","escape","online_resume","post_resume_frame","carrier_release","on_hook"}
         if profile=="recovery":
             expected|={"retrain","renegotiate","post_recovery_frame"}
         report["success"]=bool(not report.get("error") and set(checks)==expected and all(checks.values())

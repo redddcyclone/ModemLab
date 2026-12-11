@@ -1627,8 +1627,12 @@ class SoftwareTests(unittest.TestCase):
                 "error_control_policy": "mnp",
             })
 
-        with self.assertRaises(ValueError):
-            validate_server_policy("binmodem", "mnp", "v34")
+        # The new native BinModem integration accepts these MNP modes.
+        for mode in ("v22-1200", "v22bis", "v32", "v32bis", "v34"):
+            self.assertEqual(validate_server_policy("binmodem", "mnp", mode), "mnp")
+        for mode in ("v21", "b103", "v90", "hst"):
+            with self.assertRaises(ValueError):
+                validate_server_policy("binmodem", "mnp", mode)
 
     def test_library_cleardown(self):
         import library_recovery as recovery

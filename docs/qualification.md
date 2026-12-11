@@ -1165,3 +1165,12 @@ counters and clean carrier release are required. No new PPP stack,
 no pppd, kernel interface, IP routing, credentials or host networking
 changes. Native adapter build identity includes the new module. Pending
 CI, not yet independently homologated.
+
+## Stage 6B5j: qualification corrections
+
+V.18 early discovery bytes remain in separate probe traces. Fresh online
+payload must match both directions exactly without echo or extra bytes;
+failure logs include phase and received bytes. Three native Bell103/V21
+automode selections added. BBS V.34 now attempts native V.8, still
+requires exact carrier. V.80 requires fresh frame after ATO. Stale MNP
+negative policy assertion updated with positive and negative cases.

@@ -50,3 +50,5 @@ No new DSP and no upstream edits. This first ledger covers major documented fami
 Stage 6B5f: 18 named role-scoped public option profiles exposed; exact native mask and carrier checked. Impairment-trigger, K56 v1 peer and QC-specific behavior not established by clean calls. Explicit raw and remaining host controls open.
 
 Stage 6B5h adds nine native frontend entry points, seven isolated BinModem Cargo builds and two existing daemon binaries; dedicated circuit CI and 11 V.80 core/link cases (one retrain overlaps recovery). Leased subsets reuse 52 prior cases. At 8559eff BBS terminal and both downloads passed at V.32bis, while requested V.34 fell back. At 525d236 native clear framing passed (48856261068).
+
+Stage 6B5j: correct stale MNP policy test after BinModem support. V.18 had 11/15 passing profiles, four early-probe cases failed post-detection. Separate discovery from fresh exact bidirectional payload; add three native Bell103/V21 automode selections. BBS V.34 requalification via V.8 both sides, strict carrier gate retained. V.80 requires an additional frame after ATO. Pending CI.

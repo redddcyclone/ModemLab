@@ -21,7 +21,7 @@ from dmodem_caller import local_service_uri
 from dmodem import stop_process
 from ppp_sip import account, occupied, ports
 
-MODES = {"v32bis":"V32B,0", "v34":"V34,0"}
+MODES = {"v32bis":"V32B,0", "v34":"V34,1"}
 PROFILES = ("terminal", "download-text", "download-binary")
 WELCOME = b"\x1b[2J\x1b[H\x1b[36mMODEMLAB BBS\x1b[0m\r\n"
 BULLETIN = b"MODEMLAB BULLETIN 42\r\n"
@@ -100,7 +100,7 @@ def digest(path):
 def native_evidence(log, mode, download):
     carriers=re.findall(r"(?m)^\[\s*[\d.]+\] bbs: a caller at (.+)$",log)
     normalized=[x.lower().replace(".","").replace(" ","") for x in carriers]
-    carrier=bool(len(normalized)==1 and normalized[0].startswith("v32" if mode=="v32bis" else "v34"))
+    carrier=bool(len(normalized)==1 and re.fullmatch(r"v32bis[1-9]\d*" if mode=="v32bis" else r"v34[1-9]\d*",normalized[0]))
     goodbye=len(re.findall(r"(?m)^\[\s*[\d.]+\] the caller said goodbye; hanging up$",log))==1
     sending=re.findall(r"(?m)^\[\s*[\d.]+\] bbs: sending MODEMLAB\.BIN \((\d+) bytes\) by ZMODEM$",log)
     finished=re.findall(r"(?m)^\[\s*[\d.]+\] bbs: the download ended (.+?) after [\d.]+ s$",log)
@@ -145,6 +145,10 @@ def campaign(config, repo, dmodem, directory, profile, mode, file):
             caller=DModemCaller(dmodem,caller_dir,peer,60,mode=mode)
             caller.start()
             caller.initialize()
+            if mode=="v34":
+                # Exercise V.8 negotiation; fallback remains a failure.
+                from dmodem_caller import at
+                at(caller.port,"AT+MS=34,1",caller.transcript)
             report["connect"]=caller.dial(local_service_uri(own))
             with (directory/"terminal.rx").open("wb") as transcript:
                 c=Conversation(caller.port,transcript)
@@ -215,6 +219,9 @@ def selftest():
         not native_evidence(base+extra,"v32bis",2049)["verified"],
         not native_evidence(base+extra.replace("Done","Failed"),"v32bis",2048)["verified"],
         not native_evidence(base.replace("V.32bis","V.22"),"v32bis",None)["verified"],
+        not native_evidence(base.replace("V.32bis","V.32"),"v32bis",None)["verified"],
+        not native_evidence(base,"v34",None)["verified"],
+        native_evidence(base.replace("V.32bis 14400","V.34 33600"),"v34",None)["verified"],
         not native_evidence(base+"out of time\n","v32bis",None)["verified"],
         not native_evidence(base.splitlines()[0],"v32bis",None)["verified"]]
     print(f"BBS evidence: {sum(checks)}/{len(checks)}")
