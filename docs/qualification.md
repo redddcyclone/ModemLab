@@ -507,3 +507,32 @@ cover symbols, shared-library SONAME, version, standalone headers
 and diagnostic error names. These are strict CI gates. Temporary
 builds preserve production archive and pinned sources. No replay,
 ARM qualification or live host-control exposure is implied.
+
+## Stage 5C1: library replay and capture analysis
+
+```sh
+./lab replay fixtures
+./lab replay streams capture.pcap
+./lab replay pcap capture.pcap --sent 127.0.0.1:4000
+./lab replay answer recording.raw --native-options -9 -Q -F
+./lab replay caller server.g711 --modulation x2
+./lab replay hst recording.raw
+./lab replay fields recording.raw
+./lab replay levels recording.raw
+```
+
+The fixture campaign requires all ten public real-modem recordings,
+their golden traces, native replay options, HST reference tests,
+Courier reversal and answering, and seven RTP reconstruction checks
+(including RED, reordered/lost packets, IPv6 and pcapng).
+A missing or skipped recording cannot count as a pass. Each stage
+has a separate log and native return status. User recordings are
+copied into private bundles; output bits and reconstructed RAW are
+retained. The native recording uses 80 received and 80 sent G.711
+octets, or V90DLIN1 with 80 linear receive samples and 80 sent octets.
+Specify A-law when applicable; levels is native mu-law only.
+Caller replay is an open-loop analysis of the server G.711 channel,
+not a live handshake. Successful tool execution does not mean
+carrier or data transfer. Private upstream proof recordings and
+external emulator/recording corpora are not in automated CI.
+No native source or production archive edits.
