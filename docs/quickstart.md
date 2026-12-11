@@ -1,6 +1,6 @@
 # Quick start and current capabilities
 
-[Back to ModemLab](../README.md) | [Detailed usage and campaign results](usage.md)
+[Back to ModemLab](../README.md) | [Operational manual](usage.md) | [Capabilities](capabilities.md)
 
 Install and configure the pinned backends using [installation](installation.md).
 The laboratory does not guarantee every combination of mode and backend.
@@ -39,7 +39,7 @@ fetch in its isolated build directory.
 
 The checkpoint covers infrastructure and backend startup. The native
 line and network tests are simulations, and the protocol runner uses
-live reference peers. See the [detailed usage](usage.md) for prerequisites,
+live reference peers. See the [qualification guide](qualification.md) for prerequisites,
 timeouts and limitations. BinModem has a documented failing proxy unit
 case; the network suite intentionally does not hide it.
 

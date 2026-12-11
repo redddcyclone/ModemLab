@@ -46,6 +46,9 @@ laboratory for physical serial modems and software modems over SIP/G.711.
 ModemLab orchestrates the call, verifies the returned binary payload
 and collects diagnostics from both endpoints.
 
+Direct software calls also connect two local software backends over SIP,
+without a physical modem, ATA or Asterisk.
+
 Upstream modem implementations remain unmodified.
 
 ## Supported backends
@@ -90,6 +93,10 @@ See the installation guide for complete hardware and SIP setup.
 Run a physical-to-software modem call:
 
     ./lab run courier dmodem --mode v90 --size 64K
+
+Run a direct software call:
+
+    ./lab run dmodem dmodem --mode v34 --error-control lapm --size 64K
 
 Run three independent calls:
 
@@ -154,8 +161,12 @@ Physical modems are not required for these software tests.
 
 - [Installation and configuration](docs/installation.md)
 - [Quick start and current capabilities](docs/quickstart.md)
-- [Usage, benchmark workflows and historical qualification](docs/usage.md)
+- [Usage and benchmark workflows](docs/usage.md)
+- [Accepted routes and capabilities](docs/capabilities.md)
 - [Compatibility and validation results](docs/compatibility.md)
+- [Native qualification](docs/qualification.md)
+- [Troubleshooting](docs/troubleshooting.md)
+- [Historical campaign records](docs/history/v1.1.0-campaign.md)
 - [Security and operational precautions](docs/security.md)
 - [Windows serial access](windows/README.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)

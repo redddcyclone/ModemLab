@@ -2,8 +2,8 @@
 
 [Back to ModemLab](../README.md)
 
-These results summarize the physical validation campaign
-for the initial public release.
+These results summarize the initial physical validation campaign and
+later software qualification.
 
 They describe specific upstream revisions, modem firmware
 and laboratory conditions, not universal compatibility.
@@ -151,9 +151,18 @@ V.92 MOH negotiation passed in the selected scenarios, but only one
 of four recovered data transfer in the recorded campaign.
 The BinModem proxy waiting-connection unit test failed twice;
 all 15 proxy integration tests passed. The failure remains enabled.
-See [usage](usage.md) for individual results and constraints.
+See the [campaign record](history/v1.1.0-campaign.md) for individual
+results, [capabilities](capabilities.md) for accepted routes, and
+[qualification](qualification.md) for test commands and scope.
 No physical wideband, live PPP or interactive fax/voice qualification
 is implied by native tests.
+
+## Version 1.1.1 maintenance validation
+
+The checkpoint passed 30/30 commands, six native BinModem PPP/HTTP call
+tests, synchronous PPP, and direct V.92 QC and V.34 SRTP calls with 16 KiB
+verified in each direction. Infrastructure CI passed on Linux and Windows.
+This does not rerun the historical matrix or physical qualification.
 
 ## Troubleshooting
 

@@ -1,0 +1,100 @@
+# Qualification
+
+[Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
+
+## Infrastructure
+
+```sh
+./lab batch --name checkpoint --suite
+./lab selftest maintenance
+```
+
+The 1.1.1 checkpoint passed 30/30 commands, including dependency checks
+and seven startup smokes. It is not a rerun of the interoperability matrix.
+Linux (Python 3.9 and 3.13) and Windows (Python 3.13) CI check selected
+infrastructure tests, without rebuilding all upstreams.
+
+## Live SIP reference peers
+
+```sh
+./lab protocol v150
+./lab protocol v152-red
+./lab protocol v152-ptime10
+./lab protocol srtp
+./lab protocol all
+./lab protocol selftest
+```
+
+D-Modem exercises outgoing and incoming calls against native reference
+peers. V.150.1 verifies relay and cleardown; V.152 verifies redundancy
+recovery or 10 ms packetization; SRTP verifies encrypted media and data
+delivery. Protocol subprocess timeout is 150 seconds. This is not
+arbitrary payload benchmarking or physical gateway qualification.
+
+## D-Modem line simulation
+
+```sh
+./lab line all
+./lab line voice --target dsvd_audio_test
+./lab line ppp-sync --allow-fetch
+./lab line selftest
+```
+
+| Profile | Recorded native tests passed |
+| --- | ---: |
+| leased | 52 |
+| wideband | 15 |
+| v52 | 2 |
+| fax | 68 |
+| ppp-sync | 1 |
+| services | 41 |
+| voice | 32 |
+| Total | 211 |
+
+The runner verifies the GoogleTest inventory against XML, rejecting
+missing, unexpected, failed and skipped tests. Named profiles support
+`--target`; combined results use profile-qualified keys. Parallel
+build jobs default to four (`--jobs`).
+
+GoogleTest must be available locally by default. Explicit `--allow-fetch`
+allows the pinned upstream CMake to obtain missing test dependencies
+(GoogleTest v1.14.0) in its temporary build directory, without installing
+system packages. These simulations do not qualify physical line
+hardware or live fax, voice and PPP services.
+
+## BinModem network simulation
+
+```sh
+./lab network ppp
+./lab network proxy
+./lab network calls
+./lab network all
+./lab network selftest
+```
+
+| Native suite | Recorded result |
+| --- | ---: |
+| PPP | 140/140 |
+| Proxy unit and integration tests | 28/29 |
+| PPP and HTTP modem calls | 6/6 |
+| Total | 174/175 |
+
+Cargo uses locked offline dependencies and isolated build output.
+A production build may not have cached all test dependencies.
+The proxy unit test `client::tests::a_browser_waits_while_the_route_is_found_out`
+failed twice. All 15 proxy integration tests passed. The cause is
+unconfirmed; the failure remains enabled and makes the suite fail.
+Expected counts are enforced and ignored tests are rejected.
+Native simulated calls do not provide live SIP PPP or OS routing.
+
+## Timeouts and evidence
+
+Line and network accept `--timeout SECONDS` (default 1800 per native
+command). A timed-out command returns 124. Cancellation terminates the
+process group and preserves reports when cleanup permits. Forced host
+termination cannot guarantee archive creation.
+
+Qualification checks upstream source and production binary identity
+without rebuilding production executables. Read [security](security.md)
+before sharing artifacts, especially SRTP captures. Detailed original
+results and retests remain in the [campaign record](history/v1.1.0-campaign.md).

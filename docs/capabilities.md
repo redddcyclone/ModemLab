@@ -1,0 +1,52 @@
+# Capabilities and accepted routes
+
+[Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
+
+Inventory for ModemLab 1.1.1, derived from the planner's PAIR_MODES and
+ISDN_PROFILES: 16 ordered backend pairs and 233 accepted mode routes.
+The live inventory is available with `./lab capabilities`.
+
+Accepted does not mean qualified. A call may fail training, negotiate a
+fallback, fail data verification or require a specific link policy.
+The historical 182/219 qualification result describes an earlier inventory.
+
+| Caller | Answerer | Routes | Accepted mode names |
+| --- | --- | ---: | --- |
+| binmodem | binmodem | 26 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v32terbo`, `v26ter`, `v26bis`, `b202`, `v23s`, `v26`, `v26-altb`, `v33`, `hst`, `hst96`, `varc`, `varc-qam`, `varc-pcm`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| binmodem | dmodem | 17 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v32terbo`, `v26ter`, `v26bis`, `hst`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| binmodem | libv90modem | 11 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `hst`, `v90`, `v92`, `x2`, `k56` |
+| binmodem | v90modem | 13 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| dmodem | binmodem | 17 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v32terbo`, `v26ter`, `v26bis`, `hst`, `v34`, `v90`, `v92`, `k56`, `x2` |
+| dmodem | dmodem | 43 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v32terbo`, `zyx`, `vcvm`, `v61`, `v70`, `v26ter`, `v26bis`, `hst`, `v34`, `v90`, `v92`, `k56`, `x2`, `v91`, `clear`, `vfc`, `pep`, `v29-fastpos`, `v22-fast`, `v22bis-fast`, `b212-fast`, `v110-300`, `v110-1200`, `v110-2400`, `v110-4800`, `v110-9600`, `v110-14400`, `v110-19200`, `v110-28800`, `v110-38400`, `v110-56000`, `clear-x75`, `clear-v120`, `v110-x75-9600`, `v110-v120-19200` |
+| dmodem | libv90modem | 11 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92`, `k56`, `x2`, `hst` |
+| dmodem | v90modem | 13 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v34`, `v90`, `v92`, `k56`, `x2` |
+| libv90modem | binmodem | 8 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92` |
+| libv90modem | dmodem | 8 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92` |
+| libv90modem | libv90modem | 8 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92` |
+| libv90modem | v90modem | 8 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92` |
+| v90modem | binmodem | 13 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| v90modem | dmodem | 13 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| v90modem | libv90modem | 10 | `v21`, `b103`, `b212`, `v22bis`, `v32bis`, `v34`, `v90`, `v92`, `x2`, `k56` |
+| v90modem | v90modem | 14 | `v21`, `b103`, `b212`, `v23c`, `v22bis`, `v22-1200`, `v32`, `v32bis`, `v34`, `v90`, `v92`, `x2`, `k56`, `x2-symm` |
+
+The caller and answerer must request the same mode; auto client mode inherits
+the server mode. This table is not a list of physical or standalone server
+capabilities, and does not authorize arbitrary combinations of options.
+
+## Advanced capabilities
+
+| Feature | Scope |
+| --- | --- |
+| Explicit RAW/LAPM | D-Modem self-pairs in V.32bis, V.34 or applicable ISDN profiles |
+| Explicit MNP and compression | D-Modem V.34 self-pair; compatible link and compression required |
+| MNP10, ETC, V.92 training | Selected D-Modem self-pairs |
+| CLEARMODE, V.110, X.75, V.120 | D-Modem self-pair |
+| SRTP, RED and jitter | D-Modem V.34 or CLEARMODE self-pair with LAPM |
+| V.150.1, V.152 and SRTP reference peers | Live SIP qualification |
+| Leased lines, V.wb, V.52, voice, fax, services, synchronous PPP | Native simulation |
+| BinModem PPP and proxy | Native simulation |
+
+See [usage](usage.md) for profile restrictions, [qualification](qualification.md)
+for native test scope and the [campaign record](history/v1.1.0-campaign.md)
+for historical route-specific results. Live PPP networking, physical ISDN,
+RAS/MLPPP and interactive voice/fax services are not provided.
