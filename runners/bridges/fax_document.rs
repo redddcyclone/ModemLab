@@ -134,3 +134,91 @@ pub fn run(args: &[String]) -> Result<bool, String> {
     eprintln!("MODEMLAB_FAX_FINAL ended={ended} done={done} failed={failed} ecm={ecm} t38={on_t38} v34={v34} rate={rate} pages={received} passed={passed}");
     Ok(passed)
 }
+
+// External fax engine using the native BinModem SIP/media transport only.
+// Child protocol: 160 signed little-endian PCM samples in, 160 out and
+// a single done flag. Native engine status is preserved on stderr.
+pub fn external(args: &[String]) -> Result<bool, String> {
+    use std::io::{Read, Write};
+    use std::process::{Command, Stdio};
+    if args.len()!=6 { return Err("External fax: ACCOUNT ROLE URI HOST TIFF TIMEOUT".into()); }
+    let caller=match args[1].as_str() { "caller"=>true, "server"=>false, _=>return Err("Invalid role".into()) };
+    let timeout:u64=args[5].parse().map_err(|_| "Invalid timeout")?;
+    if !(30..=900).contains(&timeout) { return Err("Invalid timeout".into()); }
+    let mut accounts=sip::Account::load(Path::new(&args[0])).map_err(|e|e.to_string())?;
+    if accounts.len()!=1 { return Err("Expected one account".into()); }
+    let account=accounts.pop().ok_or("Missing account")?;
+    let line=sip::Line::open(account,8000.0).map_err(|e|e.to_string())?;
+    let mut child=Command::new(&args[3]).args([&args[1],&args[4]])
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())
+        .spawn().map_err(|e|e.to_string())?;
+    let outcome=(|| -> Result<bool,String> {
+        let mut input=child.stdin.take().ok_or("Missing PCM input")?;
+        let mut output=child.stdout.take().ok_or("Missing PCM output")?;
+        let mut ready=[0u8;1];
+        output.read_exact(&mut ready).map_err(|e|e.to_string())?;
+        if ready!=[0x4d] { return Err("External fax startup failed".into()); }
+        eprintln!("MODEMLAB_FAX_READY");
+        let start=Instant::now();
+        let mut dialled=false;
+        let mut active=false;
+        let mut ended=false;
+        let mut done_at:Option<Instant>=None;
+        let mut hangup=false;
+        let mut samples=Vec::new();
+        let mut pending=Vec::<f32>::new();
+        let mut blocks=0u64;
+        while start.elapsed()<Duration::from_secs(timeout) {
+            if caller && !dialled && start.elapsed()>=Duration::from_millis(500) {
+                line.dial(&args[2]); dialled=true;
+            }
+            for msg in line.poll() {
+                if !caller && msg.contains("ATA to answer") { line.answer(); }
+                eprintln!("{msg}");
+            }
+            if line.up() {
+                active=true;
+                if line.t38().is_some() || line.linear() || line.a_law() {
+                    return Err("Unexpected non-PCMU media".into());
+                }
+                samples.clear();
+                line.receive(&mut samples);
+                pending.extend_from_slice(&samples);
+                while pending.len()>=160 {
+                    let mut pcm=[0u8;320];
+                    for (i,sample) in pending.drain(..160).enumerate() {
+                        let value=(sample*32768.0).round().clamp(-32768.0,32767.0) as i16;
+                        pcm[2*i..2*i+2].copy_from_slice(&value.to_le_bytes());
+                    }
+                    input.write_all(&pcm).map_err(|e|e.to_string())?;
+                    input.flush().map_err(|e|e.to_string())?;
+                    let mut reply=[0u8;321];
+                    output.read_exact(&mut reply).map_err(|e|e.to_string())?;
+                    let levels:Vec<f32>=reply[..320].chunks_exact(2)
+                        .map(|s|f32::from(i16::from_le_bytes([s[0],s[1]]))/32768.0).collect();
+                    line.transmit(&levels);
+                    blocks+=1;
+                    if reply[320]==1 && done_at.is_none() { done_at=Some(Instant::now()); }
+                }
+            }
+            if done_at.is_some_and(|at|at.elapsed()>=Duration::from_secs(1)) && !hangup {
+                line.hang_up(); hangup=true;
+            }
+            if active && !line.up() && !sip::ua::state::is_a_call(&line.status().call) {
+                ended=true; break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        if !ended { line.hang_up(); }
+        drop(input);
+        drop(output);
+        let status=child.wait().map_err(|e|e.to_string())?;
+        if !matches!(status.code(),Some(0|1)) { return Err("External fax process failure".into()); }
+        eprintln!("MODEMLAB_EXTERNAL_FAX ended={ended} blocks={blocks} engine_rc={}",status.code().unwrap_or(2));
+        Ok(ended && blocks>0 && status.success())
+    })();
+    if child.try_wait().ok().flatten().is_none() {
+        let _=child.kill(); let _=child.wait();
+    }
+    outcome
+}

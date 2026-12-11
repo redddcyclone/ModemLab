@@ -1,0 +1,67 @@
+name: Mixed native fax over SIP
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - BinModem
+      - lab
+      - runners/common/fax_interop.py
+      - runners/common/fax_document.py
+      - runners/common/binmodem_echo.py
+      - runners/bridges/binmodem_echo.rs
+      - runners/bridges/fax_document.rs
+      - runners/bridges/dmodem_fax_pcm.cpp
+      - .github/scripts/fax-interop-qualification.py
+      - .github/workflows/fax-interop.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  interop:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 75
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python -m pip install Pillow
+          rustup update stable
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin libgtest-dev libtiff-tools
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install dmodem
+          ./lab deps check dmodem
+          ./lab deps install binmodem
+          ./lab deps check binmodem
+          cargo fetch --manifest-path BinModem/Cargo.toml --locked
+      - name: Build pinned D-Modem
+        run: |
+          ./lab build dmodem
+          ./lab build binmodem
+      - name: Mixed native fax calls
+        run: .venv/bin/python .github/scripts/fax-interop-qualification.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: mixed-fax-sip
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+          if-no-files-found: warn
+          retention-days: 14

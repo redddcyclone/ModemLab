@@ -396,3 +396,21 @@ the other file is identical. The CI runs separate CLI processes and
 compares the two archived documents byte-for-byte in audio and T.38.
 Timeouts and failed calls retain separate evidence. No change to the
 existing paired document command.
+
+### Mixed fax engines over SIP audio (stage 4E2)
+
+```sh
+./lab fax interop page1.pbm page2.pbm --direction all
+```
+
+Requires both pinned production builds and Pillow installed in the lab
+Python environment. Pillow is used solely to normalize PBM and bilevel
+TIFF containers and check raster equality, not for fax coding. The
+D-Modem fax API runs in a supervised PCM child; the existing BinModem
+SIP line supplies PCMU/RTP in both directions. The other endpoint uses
+the native BinModem fax engine. Two directions, ECM, native completion,
+page count, resolution and exact decoded raster comparison. CI uses
+two fine-resolution pages per direction, captures SIP/RTP and checks
+the independent archive. This qualifies mixed fax engines, not mixed
+native SIP stacks: the D-Modem daemon is not the SIP endpoint.
+T.38 interop and a standalone D-Modem TIFF SIP service remain separate.

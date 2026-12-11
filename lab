@@ -90,6 +90,7 @@ Usage:
   ./lab fax tiff FILE.tif [--profile ulaw|alaw|udptl|fec|rtp|tcp|v34|all] [--allow-fetch]
   ./lab fax send PAGE.pbm [...] --local-port PORT --peer-port PORT
   ./lab fax receive --local-port PORT --peer-port PORT
+  ./lab fax interop PAGE.pbm [...] [--direction binmodem-to-dmodem|dmodem-to-binmodem|all]
   ./lab network [ppp|proxy|calls|login|ras|all|selftest]
   ./lab network sip {chap|pap|reject|terminal|http|selftest} [--mode v34|v22bis]
   ./lab batch --suite
@@ -380,6 +381,9 @@ main() {
                 else
                     "$PYTHON" "$ROOT/runners/common/fax_endpoint.py" "$@"
                 fi
+            elif [ "${1:-}" = "interop" ]; then
+                shift
+                "$PYTHON" "$ROOT/runners/common/fax_interop.py" "$@"
             elif [ "${1:-}" = "tiff" ]; then
                 shift
                 "$PYTHON" "$ROOT/runners/common/fax_tiff.py" "$@"
