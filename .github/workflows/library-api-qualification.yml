@@ -1,0 +1,55 @@
+name: Native library API qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - libv90modem
+      - lab
+      - runners/common/library_api.py
+      - runners/common/line_runner.py
+      - runners/common/qualification.py
+      - .github/scripts/library-api-qualification.py
+      - .github/workflows/library-api-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  api:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 90
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          sudo apt-get update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install libv90modem
+          ./lab deps check libv90modem
+      - name: Build pinned library
+        run: ./lab build libv90modem
+      - name: Native API and diagnostic contracts
+        run: .venv/bin/python .github/scripts/library-api-qualification.py
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: native-library-api
+          path: |
+            artifacts/
+            logs/build/
+            build/receipts/
+          if-no-files-found: warn
+          retention-days: 14

@@ -485,3 +485,25 @@ The native embedded test transfers data B to A, not a bilateral
 binary payload. The fake card test uses upstream LD_PRELOAD and is
 not a physical ISDN qualification. These are qualification commands,
 not a new CAPI server provisioning or hardware management CLI.
+
+## Stage 5B: public library API and diagnostic contracts
+
+```sh
+./lab library-api api
+./lab library-api diagnostics
+./lab library-api all
+```
+
+The full pinned libv90modem public API inventory consists of 43
+host executables (including six HST answerer partitions and three
+HST XID partitions). The runner compares the upstream print-golden
+API inventory against fixed expected targets and independently
+checks every native final assertion summary against its golden
+reference label. Reference assertion counts are recorded, not
+assumed invariant on timing-dependent paths. Native assertion failures
+remain visible; incomplete execution or inconsistent exit status is
+an integration/evidence failure. The five build-contract checks
+cover symbols, shared-library SONAME, version, standalone headers
+and diagnostic error names. These are strict CI gates. Temporary
+builds preserve production archive and pinned sources. No replay,
+ARM qualification or live host-control exposure is implied.
