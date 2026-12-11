@@ -47,6 +47,8 @@ def observe_dmodem(log):
 
 
 def observe_library(log, state, mode, smoke=False):
+    from library_pcm import PROFILES
+    mode = PROFILES.get(mode, mode)
     law = state.get("negotiated_law")
     markers = re.findall(r"^MODEMLAB_G711_LAW (ulaw|alaw)$", log, re.M)
     good = (law in LAWS and markers == [law] and

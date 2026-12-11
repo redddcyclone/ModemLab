@@ -41,6 +41,9 @@ def required_controls(plan):
     from bin_v23 import PROFILES as BIN_V23
     if plan.get("modem") == plan.get("server_name") == "binmodem" and plan.get("client_mode") in BIN_V23:
         checks.append("binmodem_v23_verified")
+    from library_pcm import PROFILES as PCM_PROFILES
+    if plan.get("modem") == plan.get("server_name") == "libv90modem" and plan.get("client_mode") in PCM_PROFILES:
+        checks.append("library_pcm_verified")
     return checks
 
 

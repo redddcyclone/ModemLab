@@ -31,6 +31,7 @@ CASES = [
     ("libv90modem", "libv90modem", "hst-xid", 1024),
     ("libv90modem", "libv90modem", "x2", 4096),
     ("libv90modem", "libv90modem", "k56", 4096),
+    *[("libv90modem", "libv90modem", mode, 8192) for mode in ("x2-31200", "k56-real", "k56-v2", "k56-60k")],
     ("libv90modem", "libv90modem", "v23-half", 128),
     ("libv90modem", "libv90modem", "v23-half-600", 128),
     ("libv90modem", "dmodem", "vfc", 4096),
@@ -50,6 +51,9 @@ def carrier(report, caller, answerer, mode):
     from bin_v23 import PROFILES as BIN_V23
     if caller == answerer == "binmodem" and mode in BIN_V23:
         return "BILATERAL_CARRIER_MATCH" if report.get("binmodem_v23_verified") else "FALLBACK_OR_UNCONFIRMED"
+    from library_pcm import PROFILES as PCM_PROFILES
+    if mode in PCM_PROFILES and caller == answerer == "libv90modem":
+        return "BILATERAL_CARRIER_MATCH" if report.get("library_pcm_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode in ("x2", "k56") and caller == answerer == "libv90modem":
         token = r"x2" if mode == "x2" else r"k56(?:flex)?"
         matched = all(re.search(r"\bCONNECT\s+\d+/\d+\s+" + token + r"\b", t, re.I) for t in banners)

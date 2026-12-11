@@ -1745,6 +1745,42 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 verify_compression(name, connect)
 
+    def test_library_pcm_profiles(self):
+        from library_pcm import PROFILES, observe, bilateral
+        from libv90modem import MODES
+        from libv90modem_caller import LibV90Caller
+        from call_evidence import required_controls
+        for mode, base in PROFILES.items():
+            plan = build_software_plan(config(), args(modem="libv90modem",
+                server="libv90modem", mode=mode, error_control="auto"))
+            self.assertIn("library_pcm_verified", required_controls(plan))
+            self.assertIn(mode, MODES)
+            self.assertEqual(LibV90Caller(ROOT/"unused", ROOT, 15060, 90, 120, mode=mode).mode, mode)
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem="binmodem",server="libv90modem",mode=mode))
+            if mode == "k56-60k":
+                with self.assertRaises(ValueError):
+                    build_software_plan(config(), args(modem="libv90modem",
+                        server="libv90modem",mode=mode,sip_law="alaw"))
+            up = 31200 if base == "x2" else 28800
+            down = 60000 if mode == "k56-60k" else 56000
+            logs = []
+            for originator in (True,False):
+                tx,rx = (up,down) if originator else (down,up)
+                carrier = "x2" if base == "x2" else "K56flex"
+                log = f"CONNECT {tx}/{rx} {carrier}\nMODEMLAB_G711_LAW ulaw\nMODEMLAB_PCM_PROFILE {mode} tx={tx} rx={rx}\n"
+                if base == "x2":
+                    log += "MODEMLAB_X2_FINAL law=0 marker=77 asked=15 up=31200\nMODEMLAB_X2_RECORD f37c 7fff\n"
+                else:
+                    log += f"MODEMLAB_K56_FINAL law=0 agreed=1 chosen=2\nMODEMLAB_K56_TRAIN offered=2 profile={int(mode=='k56-real')} trn1b=1 js=4\n"
+                row = observe(mode,log,originator=originator,law="ulaw")
+                self.assertTrue(row["verified"],(mode,row))
+                self.assertFalse(observe(mode,log.replace(carrier,"V.34"),originator=originator,law="ulaw")["verified"])
+                self.assertFalse(observe(mode,log.replace("MODEMLAB_PCM_PROFILE","missing"),originator=originator,law="ulaw")["verified"])
+                logs.append(row)
+            self.assertTrue(bilateral(*logs))
+            self.assertFalse(bilateral(logs[0],dict(logs[1],rx=1)))
+
     def test_library_g711_law(self):
         from libv90modem import make_sdp, read_sdp, pack_rtp, unpack_rtp, silence_for
         import sip_audio

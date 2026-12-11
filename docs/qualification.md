@@ -763,3 +763,23 @@ bilateral native configuration and received/sent RTP; x2/K56 also
 require native final negotiation fields and matching carrier. CI adds
 10 self-pair cases (five modes, two laws). Fixed 20 ms; default PCMU,
 no new mixed-backend routes and no analogue x2/K56 claims. Pending CI.
+
+## Stage 6B4e: proprietary PCM negotiation profiles
+
+```sh
+./lab run libv90modem libv90modem --mode x2-31200 --size 8K --error-control auto
+./lab run libv90modem libv90modem --mode k56-real --size 8K --error-control auto
+./lab run libv90modem libv90modem --mode k56-v2 --size 8K --error-control auto
+./lab run libv90modem libv90modem --mode k56-60k --size 8K --error-control auto
+```
+
+Use the pinned public options X2_UP31200, K56_REAL, K56_V2_ONLY and
+K56_58_60. Require the native negotiated carrier and reciprocal final
+moving-state rates. x2 must negotiate 31200 upstream and record F37C;
+K56 real must report the real training profile at both ends; K56 v2
+requires the answerer's actual version advertisement and agreed v2;
+60k requires exactly 60000 downstream, not a 56k or 58k fallback.
+The 60k tables are private to this library, mu-law only. All four
+profiles are restricted to direct localhost self-pairs; do not use them
+with physical or other backend clients. No version-1 interoperability
+claim. These four calls are candidates pending live CI.

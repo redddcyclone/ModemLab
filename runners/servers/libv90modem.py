@@ -26,6 +26,7 @@ from configuration import ROOT, load_config, project_path
 from compression import add_compression_option, validate_compression, observe_library_compression
 import library_recovery
 import sip_audio
+import library_pcm
 from error_control import (
     add_option, select_policy, policy_fields,
     observe, validate_server_policy,
@@ -38,7 +39,7 @@ from live_log import LiveLog, live_log_enabled
 MODES = (
     "v90", "v92", "v34", "v32bis",
     "v22bis", "v21", "b103", "b212",
-    "x2", "k56", "hst", "hst-xid",
+    "x2", "k56", "x2-31200", "k56-real", "k56-v2", "k56-60k", "hst", "hst-xid",
     "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "v23-half", "v23-half-600",
 )
 
@@ -495,6 +496,11 @@ def run(args):
         if args.smoke:
             raise ValueError("V.23 half duplex requires a bounded binary peer")
     server = config["servers"]["libv90modem"]
+
+    if args.mode in library_pcm.PROFILES:
+        library_pcm.validate(args.mode, law, args.error_control)
+        if args.smoke or not server.get("direct_sip") or server.get("listen_address") != "127.0.0.1" or server.get("accept_from") != "127.0.0.1":
+            raise ValueError("Experimental PCM profiles require a direct localhost library self-pair")
 
     repository = project_path(server["repository"])
     library = repository / "build/libv90modem.a"
@@ -1188,6 +1194,11 @@ def run(args):
                     result["compression_error"] = "Native library compression evidence missing"
                     result["success"] = False
 
+            if args.mode in library_pcm.PROFILES:
+                result["library_pcm"] = library_pcm.observe(args.mode, text, originator=False, law=law)
+                if not result["library_pcm"]["verified"]:
+                    result["success"] = False
+                    result["library_pcm_error"] = "Native PCM profile evidence missing"
             result["sip_audio"] = sip_audio.observe_library(text, result, args.mode, smoke=args.smoke)
             if getattr(args, "sip_law", None) and not sip_audio.verified({"law": law}, result["sip_audio"]):
                 result["sip_audio_error"] = "Missing native G.711 or carrier evidence"

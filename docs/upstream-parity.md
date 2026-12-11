@@ -5,7 +5,7 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 303 accepted routes are not 303 successful calls.
+The 307 accepted routes are not 307 successful calls.
 
 ## Source references
 
@@ -30,7 +30,7 @@ The 303 accepted routes are not 303 successful calls.
 | BinModem fax | Native 268-case campaign; independent PBM and mixed TIFF/T.38 | User documents limited to monochrome; native colour/grey codec tests do not establish live arbitrary colour transfer |
 | BinModem terminal, telnet, ZMODEM, WAV/sound card | Stage 6B4 native terminal, Telnet, ZMODEM, file-over-modem, simulated sound-card loop and recovery suites | Interactive/user-file SIP and physical sound-card paths not yet demonstrated |
 | libv90modem conventional, V.FC, V.32terbo, V.23 and HST | Public bridge and native API suites; HST XID and switched carrier SIP profiles | HST XID and V.23 half pending; bounded turns only; V.22/V.32 exact legacy selection and additional native option coverage not established |
-| libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; stage 6B4d exposes native A-law on self-pairs including x2/K56. Extended rate/control options remain open |
+| libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; stage 6B4d exposes native A-law on self-pairs including x2/K56. Stage 6B4e adds x2 31200 upstream, K56 real training, version-2 advertisement and private 60k self-pair. Other experimental controls remain open |
 | libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
 | libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
 | v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Stage 6B4b adds restricted 56k and V.120 Annex C V.42bis profiles. Transparent/PPP need a framed client, not generic random byte echo; V.120 XID verification needs positive wire evidence (native clear_channel_test covers it). Additional live controls remain open |

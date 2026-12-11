@@ -86,3 +86,7 @@ compression is intrinsic to the named native V.120 profile.
 Stage 6B4c adds the BinModem self-pair V.23 mode 1 and the reversed
 1200/75 and 600/75 profiles (303 accepted routes). Both reported rates
 and V.23 identity are required in each direction. Pending SIP evidence.
+
+Stage 6B4e adds four libv90modem proprietary PCM self-pair profiles,
+bringing the route inventory to 307. See qualification for commands,
+strict negotiated rate/record criteria and private-table restrictions.

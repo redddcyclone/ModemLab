@@ -685,7 +685,23 @@ int main(int argc, char **argv)
     unsigned blocks = 0;
     int status = 0;
 
-    const char *mode = argc > 1 ? argv[1] : "v90";
+    const char *profile = argc > 1 ? argv[1] : "v90";
+    const char *mode = profile;
+    uint32_t profile_options = 0;
+    int final_tx = 0, final_rx = 0;
+    if (!strcmp(profile, "x2-31200")) {
+        mode = "x2";
+        profile_options = V90M_OPT_X2_UP31200;
+    } else if (!strcmp(profile, "k56-real")) {
+        mode = "k56";
+        profile_options = V90M_OPT_K56_REAL;
+    } else if (!strcmp(profile, "k56-v2")) {
+        mode = "k56";
+        profile_options = V90M_OPT_K56_V2_ONLY;
+    } else if (!strcmp(profile, "k56-60k")) {
+        mode = "k56";
+        profile_options = V90M_OPT_K56_58_60;
+    }
 
     if (argc > 2)
         ec_policy = argv[2];
@@ -774,6 +790,28 @@ int main(int argc, char **argv)
     if (select_mode(&cfg, mode) != 0) {
         fprintf(stderr, "Unsupported mode: %s\n", mode);
         return 2;
+    }
+
+    if (profile_options) {
+        if (strcmp(ec_policy, "auto") ||
+            (!strcmp(profile, "k56-60k") && cfg.alaw)) {
+            fprintf(stderr, "Unsupported proprietary PCM profile policy/law\n");
+            return 2;
+        }
+        /* The real-server training and version advertisement are answerer
+         * options. The two rate extensions are enabled at both ends. */
+        if (!originator || (profile_options != V90M_OPT_K56_REAL &&
+                            profile_options != V90M_OPT_K56_V2_ONLY))
+            cfg.options |= profile_options;
+        if (!strcmp(profile, "k56-60k")) {
+            if (originator)
+                cfg.max_up_bps = 60000;
+            else
+                cfg.max_down_bps = 60000;
+        }
+        if (originator)
+            proprietary_pcm_originator = !strcmp(mode, "x2")
+                ? V90M_CONN_X2 : V90M_CONN_K56FLEX;
     }
 
     if (cfg.alaw && !strcmp(mode, "x2"))
@@ -892,7 +930,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "MODEMLAB_G711_LAW %s\n", cfg.alaw ? "alaw" : "ulaw");
     fprintf(stderr,
             "READY libv90modem=%s mode=%s mask=0x%x\n",
-            v90m_version(), mode, cfg.modulations);
+            v90m_version(), profile, cfg.modulations);
 
     while (fread(rx, 1, BLOCK, stdin) == BLOCK) {
         if (pcm_originator) {
@@ -1119,6 +1157,10 @@ int main(int argc, char **argv)
 
         v90m_get_state(modem, &state);
 
+        if (state.moving && state.end == V90M_END_NONE) {
+            final_tx = state.tx_bps;
+            final_rx = state.rx_bps;
+        }
         if (state.end != V90M_END_NONE)
             break;
     }
@@ -1159,6 +1201,21 @@ int main(int argc, char **argv)
                 k.law, k.agreed, k.chosen);
     }
 
+    if (profile_options) {
+        fprintf(stderr, "MODEMLAB_PCM_PROFILE %s tx=%d rx=%d\n",
+                profile, final_tx, final_rx);
+        if (!strcmp(mode, "x2")) {
+            v90m_x2 x;
+            v90m_get_x2(modem, &x);
+            fprintf(stderr, "MODEMLAB_X2_RECORD %04x %04x\n",
+                    x.rec_w0, x.rec_w1);
+        } else {
+            v90m_k56 k;
+            v90m_get_k56(modem, &k);
+            fprintf(stderr, "MODEMLAB_K56_TRAIN offered=%d profile=%d trn1b=%d js=%d\n",
+                    k.offered, k.profile, k.trn1b, k.js_words);
+        }
+    }
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
 

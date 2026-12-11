@@ -20,6 +20,7 @@ import v92_profiles as v92p
 import srtp_policy
 import sip_audio
 import library_recovery
+import library_pcm
 import v90_bearer
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
@@ -209,6 +210,8 @@ def build_software_plan(config, args):
     )
 
     audio = sip_audio.settings(args, *pair)
+    if args.mode in library_pcm.PROFILES:
+        library_pcm.validate(args.mode, audio.get("law", "ulaw"), policy)
 
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
@@ -1068,6 +1071,14 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if caller_name == answerer_name == "libv90modem" and plan["client_mode"] in library_pcm.PROFILES:
+                own = library_pcm.observe(plan["client_mode"], caller_native_log, originator=True,
+                    law=audio.get("law", "ulaw"))
+                result["caller_library_pcm"] = own
+                result["library_pcm_verified"] = library_pcm.bilateral(own, answer.get("library_pcm", {}))
+                if not result["library_pcm_verified"]:
+                    result["library_pcm_error"] = "Missing bilateral native PCM profile proof"
 
             if caller_name == answerer_name == "v90modem" and plan["client_mode"] in v90_bearer.PROFILES:
                 result["caller_v90_bearer"] = v90_bearer.observe(plan["client_mode"], result.get("connect"), caller_native_log,
