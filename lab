@@ -86,6 +86,7 @@ Usage:
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|all|selftest}
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
   ./lab network [ppp|proxy|calls|login|ras|all|selftest]
+  ./lab network sip {chap|pap|reject|selftest} [--mode v34|v22bis]
   ./lab batch --suite
   ./lab batch --name NAME -- COMMAND [ARGS]
   ./lab setup [--capture]
@@ -369,8 +370,12 @@ main() {
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
 
-            "$PYTHON" \
-                "$ROOT/runners/common/network_runner.py" "$@"
+            if [ "${1:-}" = "sip" ]; then
+                shift
+                "$PYTHON" "$ROOT/runners/common/ppp_sip.py" "$@"
+            else
+                "$PYTHON" "$ROOT/runners/common/network_runner.py" "$@"
+            fi
             ;;
 
         batch)

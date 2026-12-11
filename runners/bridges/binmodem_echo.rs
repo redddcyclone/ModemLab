@@ -8,6 +8,8 @@
 //! No changes to the upstream modem implementation are required.
 
 use modem::{Modem, State};
+use ppp::{auth::Account, lcp::Auth, link::{Authentication, Link}};
+use std::collections::BTreeSet;
 use std::io::{Read, Write, ErrorKind};
 use std::os::unix::net::UnixStream;
 use std::path::{Path, PathBuf};
@@ -393,6 +395,139 @@ fn echo_data(
     Ok(())
 }
 
+// Bounded, loopback laboratory profiles, not a public dial-in service.
+// PPP framing, authentication, IPCP and ICMP all belong to the upstream.
+const PPP_SERVER: [u8; 4] = [10, 77, 0, 1];
+const PPP_CLIENT: [u8; 4] = [10, 77, 0, 2];
+const PPP_ID: u16 = 0x4d4c;
+fn ping_payload(seq: u16) -> Vec<u8> {
+    (0..96).map(|i| (i as u8).wrapping_mul(37).wrapping_add(seq as u8)).collect()
+}
+
+struct Network {
+    profile: String,
+    caller: bool,
+    link: Link,
+    started: bool,
+    up: bool,
+    authenticated: bool,
+    refused: bool,
+    sent: u16,
+    seen: BTreeSet<u16>,
+    last_tick: Instant,
+    complete_at: Option<Instant>,
+    hangup: bool,
+}
+
+impl Network {
+    fn new(profile: &str, caller: bool) -> Result<Self, String> {
+        if !matches!(profile, "chap" | "pap" | "reject") {
+            return Err("Unsupported PPP laboratory profile".into());
+        }
+        let password = if profile == "pap" { "" } else { "modemlab-test" };
+        let seed = std::time::SystemTime::now()
+            .duration_since(std::time::UNIX_EPOCH).map_err(|e| e.to_string())?
+            .as_nanos() as u64 ^ u64::from(std::process::id());
+        let link = if caller {
+            let offered = if profile == "reject" { "wrong-test-password" } else { password };
+            Link::with_authentication([0; 4], [0; 4], Authentication {
+                account: Some(Account::new("lab", offered)), ..Authentication::default()
+            })
+        } else {
+            Link::with_authentication(PPP_SERVER, PPP_CLIENT, Authentication {
+                callers: Some(vec![Account::new("lab", password)]),
+                name: "modemlab".into(), seed, ..Authentication::default()
+            })
+        };
+        Ok(Self {
+            profile: profile.into(), caller, link, started: false, up: false,
+            authenticated: false, refused: false, sent: 0, seen: BTreeSet::new(),
+            last_tick: Instant::now(), complete_at: None, hangup: false,
+        })
+    }
+
+    fn passed(&self) -> bool {
+        if self.profile == "reject" {
+            self.started && self.refused && !self.up && self.seen.is_empty()
+        } else {
+            self.up && self.authenticated && self.seen.len() == 3
+        }
+    }
+
+    fn pump(&mut self, modem: &mut Modem, counters: &mut Counters) -> Result<(), String> {
+        let input = modem.take_dte();
+        if modem.state() != State::Data {
+            return Ok(());
+        }
+        if !self.started {
+            self.started = true;
+            self.link.open();
+            self.last_tick = Instant::now();
+            eprintln!("MODEMLAB_PPP_STARTED");
+        }
+        counters.rx += input.len() as u64;
+        self.link.feed(&input);
+        let ms = self.last_tick.elapsed().as_millis().min(1000) as u32;
+        if ms > 0 {
+            self.link.tick(ms);
+            self.last_tick = Instant::now();
+        }
+        if self.link.up() && !self.up {
+            self.up = true;
+            let expected = if self.caller { (PPP_CLIENT, PPP_SERVER) } else { (PPP_SERVER, PPP_CLIENT) };
+            let auth = if self.caller { self.link.proved_with() } else { self.link.checked_with() };
+            let wanted = if self.profile == "pap" { Auth::Pap } else { Auth::ChapMd5 };
+            self.authenticated = self.link.addresses() == expected && auth == Some(wanted)
+                && (self.caller || self.link.who() == Some("lab"));
+            if !self.authenticated || self.profile == "reject" {
+                return Err("Unexpected PPP address or authentication outcome".into());
+            }
+            eprintln!("MODEMLAB_PPP_UP {:?} {:?} {:?}", expected.0, expected.1, wanted);
+        }
+        for packet in self.link.take_arrived() {
+            let e = packet.echo;
+            let expected = if self.caller { (PPP_SERVER, PPP_CLIENT) } else { (PPP_CLIENT, PPP_SERVER) };
+            if (packet.from, packet.to) != expected || e.reply != self.caller ||
+                e.id != PPP_ID || !(1..=3).contains(&e.sequence) ||
+                e.payload != ping_payload(e.sequence) {
+                return Err("Unexpected ICMP data".into());
+            }
+            if self.seen.insert(e.sequence) {
+                eprintln!("MODEMLAB_PPP_ECHO {}", e.sequence);
+            }
+        }
+        if self.caller && self.link.up() && self.sent < 3 && usize::from(self.sent) == self.seen.len() {
+            let seq = self.sent + 1;
+            if self.link.ping(PPP_ID, seq, &ping_payload(seq)) {
+                self.sent = seq;
+            }
+        }
+        if self.link.ended() && self.profile == "reject" && !self.up {
+            let why = self.link.trouble().unwrap_or_default();
+            if why.contains(if self.caller { "did not accept" } else { "not right" }) && !self.refused {
+                self.refused = true;
+                eprintln!("MODEMLAB_PPP_REFUSED");
+            }
+        }
+        // Do not outrun the modem or discard pending native frames.
+        let room = 4096usize.saturating_sub(modem.queued());
+        let output = self.link.take_line_upto(room);
+        counters.tx += output.len() as u64;
+        for byte in output { modem.feed_dte(byte); }
+        counters.peak_queue = counters.peak_queue.max(modem.queued());
+        if self.caller && self.passed() {
+            let at = self.complete_at.get_or_insert_with(Instant::now);
+            if !self.hangup && at.elapsed() >= Duration::from_secs(2) &&
+                self.link.waiting_octets() == 0 && modem.queued() == 0 {
+                self.hangup = true;
+                eprintln!("MODEMLAB_PPP_HANGUP");
+                modem.hang_up();
+            }
+        }
+        Ok(())
+    }
+}
+
 fn run(
     accounts: &Path,
     mode: &str,
@@ -401,13 +536,25 @@ fn run(
     result_path: &Path,
     record: Option<&Path>,
     mut caller: Option<CallerIo>,
+    network_destination: Option<String>,
 ) -> Result<bool, String> {
     let mut modem = Modem::new(FS);
 
     let policy = std::env::var("MODEMLAB_BINMODEM_EC")
         .unwrap_or_else(|_| "auto".to_owned());
 
-    configure(&mut modem, mode, &policy, caller.is_none())?;
+    let is_originator = caller.is_some() || network_destination.is_some();
+    let profile = std::env::var("MODEMLAB_PPP_PROFILE").unwrap_or_default();
+    let mut network = if profile.is_empty() {
+        if network_destination.is_some() { return Err("PPP profile required".into()); }
+        None
+    } else {
+        if caller.is_some() || policy != "auto" || !matches!(mode, "V34" | "V22B") {
+            return Err("PPP requires native laboratory mode, V.34/V.22bis and auto EC".into());
+        }
+        Some(Network::new(&profile, is_originator)?)
+    };
+    configure(&mut modem, mode, &policy, !is_originator)?;
 
     let accounts = sip::Account::load(accounts)
         .map_err(|e| format!("{e}"))?;
@@ -461,12 +608,12 @@ fn run(
     let mut termination = "runtime_timeout";
     let mut failure: Option<String> = None;
 
-    if let Some(originator) = caller.as_ref() {
+    if let Some(uri) = network_destination.as_deref().or_else(|| caller.as_ref().map(|io| io.uri.as_str())) {
         eprintln!("MODEMLAB_ORIGINATOR_READY");
 
         type_at(
             &mut modem,
-            &format!("ATD {}", originator.uri),
+            &format!("ATD {uri}"),
         );
 
         let destination = modem.take_dial_request()
@@ -481,7 +628,7 @@ fn run(
         for text in line.poll() {
             note(&text);
 
-            if caller.is_none()
+            if !is_originator
                 && !answered
                 && over_at.is_none()
                 && text.contains("ATA to answer")
@@ -683,11 +830,13 @@ fn run(
             break;
         }
 
-        let dte_result = match caller.as_mut() {
-            Some(originator) => {
-                originator.pump(&mut modem, &mut counters)
+        let dte_result = if let Some(session) = network.as_mut() {
+            session.pump(&mut modem, &mut counters)
+        } else {
+            match caller.as_mut() {
+                Some(originator) => originator.pump(&mut modem, &mut counters),
+                None => echo_data(&mut modem, &mut counters),
             }
-            None => echo_data(&mut modem, &mut counters),
         };
 
         if let Err(error) = dte_result {
@@ -842,8 +991,13 @@ fn run(
     let success = connected
         && termination == "call_ended"
         && failure.is_none()
-        && counters.rx == counters.tx
-        && caller_hangup_ok;
+        && network.as_ref().map_or(counters.rx == counters.tx && caller_hangup_ok,
+             |session| session.passed() && (!session.caller || session.hangup));
+    if let Some(session) = network.as_ref() {
+        eprintln!("MODEMLAB_PPP_FINAL started={} up={} auth={} refused={} echoes={} hangup={} passed={}",
+            session.started, session.up, session.authenticated, session.refused,
+            session.seen.len(), session.hangup, session.passed());
+    }
 
     let connect_json = if connected {
         format!("{connect:?}")
@@ -1101,6 +1255,14 @@ fn main_result() -> Result<bool, String> {
         return selftest();
     }
 
+    let network_destination = if args.first().map(String::as_str) == Some("--ppp-originate") {
+        if args.len() != 7 && args.len() != 8 { return Err("Invalid PPP originator arguments".into()); }
+        let uri = args[1].clone();
+        if !uri.starts_with("sip:") { return Err("Invalid PPP destination".into()); }
+        args.drain(..2);
+        Some(uri)
+    } else { None };
+
     let caller = if args.first().map(String::as_str)
         == Some("--originate")
     {
@@ -1162,6 +1324,7 @@ fn main_result() -> Result<bool, String> {
         Path::new(&args[4]),
         args.get(5).map(|s| Path::new(s)),
         caller,
+        network_destination,
     )
 }
 

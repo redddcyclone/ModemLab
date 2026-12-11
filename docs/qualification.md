@@ -229,3 +229,22 @@ PPP synchronous framing test. Counts from previous versions are
 candidate expectations pending validation at the frozen pin.
 This is not a live SIP RAS service or OS PPP routing, and the
 BinModem PPP protocol list does not include RFC 1990 multilink PPP.
+
+### Live SIP PPP laboratory profiles
+
+```sh
+./lab network sip chap --mode v34
+./lab network sip pap --mode v22bis
+./lab network sip reject --mode v34
+```
+
+The external BinModem adapter now drives the native PPP Link in DATA
+mode instead of binary echo for these bounded direct calls. Both
+endpoints must report native IPCP addresses and the requested PAP or
+CHAP method; three distinct 96-byte ICMP payloads must cross and
+return exactly. The rejection profile requires native refusal on both
+ends without network phase or IP delivery. Uses synthetic test-only
+accounts, isolated loopback SIP peers, no OS routing, no external
+network targets, no new PPP implementation. Captures and native logs
+are archived. This is not a general-purpose RAS service; terminal
+login and live proxy integration remain separate.

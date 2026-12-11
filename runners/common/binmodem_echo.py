@@ -118,7 +118,7 @@ def build(config):
         "[dependencies]",
     ]
 
-    for crate in ("modem", "sip", "line"):
+    for crate in ("modem", "sip", "line", "ppp"):
         dependency = repo / "crates" / crate
 
         if not (
