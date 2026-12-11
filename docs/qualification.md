@@ -175,3 +175,20 @@ and both compression directions, with LAPM and a successful payload.
 This verifies negotiation, not the compression ratio of the random
 payload. The native V.42 test suite runs separately in isolated build
 output on CI, preserving each executable's logs and status.
+
+### Active library recovery
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --error-control lapm --size 8192 --library-recovery retrain
+./lab run libv90modem libv90modem --mode v92 --error-control lapm --size 8192 --library-recovery renegotiate
+```
+
+One host request is made by the answerer after receiving at least 1024
+user octets, using the upstream API on its normal DSP processing thread.
+The call requires LAPM, a minimum of 8192 octets, ordered stop/resume
+events, at least another 1024 received octets after resume, and the
+existing exact payload and teardown checks. Both endpoints must report
+recovery events. Default calls do not request recovery. The native
+campaign also executes eight isolated retrain, renegotiation, end-state,
+line-event and bearer tests. This does not implement active host
+cleardown through the SIP bridge; existing SIP BYE behavior is unchanged.

@@ -23,6 +23,10 @@ static uint8_t pending_dte[256];
 static size_t pending_length;
 static const char *ec_policy = "auto";
 static const char *compression_profile = "auto";
+static const char *recovery_profile = "off";
+static int recovery_requested;
+static int recovery_stopped;
+static int recovery_resumed;
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
@@ -299,6 +303,8 @@ static void on_event(void *user, v90m_event event)
             v90m_ec_line_stopped(ec);
 
         fprintf(stderr, "DATA STOPPED\n");
+        if (recovery_requested)
+            recovery_stopped = 1;
         break;
 
     case V90M_EV_DATA_MOVING:
@@ -306,6 +312,10 @@ static void on_event(void *user, v90m_event event)
             v90m_ec_line_restored(ec);
 
         fprintf(stderr, "DATA MOVING\n");
+        if (recovery_requested && recovery_stopped && !recovery_resumed) {
+            recovery_resumed = 1;
+            fprintf(stderr, "MODEMLAB_RECOVERY_RESUMED rx=%llu\n", received);
+        }
         break;
 
     case V90M_EV_ENDED: {
@@ -580,6 +590,17 @@ int main(int argc, char **argv)
 
         originator = 1;
         dte_fd = (int)fd;
+    }
+
+    const char *requested_recovery = getenv("MODEMLAB_LIB_RECOVERY");
+    if (requested_recovery)
+        recovery_profile = requested_recovery;
+    if (strcmp(recovery_profile, "off") &&
+        (originator || strcmp(ec_policy, "lapm") ||
+         (strcmp(mode, "v34") && strcmp(mode, "v90") && strcmp(mode, "v92")) ||
+         (strcmp(recovery_profile, "retrain") && strcmp(recovery_profile, "renegotiate")))) {
+        fprintf(stderr, "Unsupported recovery profile\n");
+        return 2;
     }
 
     const char *requested_compression = getenv("MODEMLAB_LIB_COMPRESSION");
@@ -869,6 +890,23 @@ int main(int argc, char **argv)
                         break;
                     }
                 }
+            }
+        }
+
+        /* One host request, outside the event callback and after user data.
+         * Keep the EC endpoint and queues intact across the operation. */
+        if (!originator && !recovery_requested &&
+            strcmp(recovery_profile, "off") && ec_on && !async_dte &&
+            v90m_ec_state(ec) == V90M_EC_CONNECTED && received >= 1024) {
+            recovery_requested = 1;
+            fprintf(stderr, "MODEMLAB_RECOVERY_REQUEST %s rx=%llu\n",
+                    recovery_profile, received);
+            int rc = !strcmp(recovery_profile, "retrain")
+                ? v90m_retrain(modem) : v90m_renegotiate(modem);
+            fprintf(stderr, "MODEMLAB_RECOVERY_RETURN %d\n", rc);
+            if (rc != V90M_OK) {
+                status = 1;
+                break;
             }
         }
 

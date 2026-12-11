@@ -24,6 +24,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 from compression import add_compression_option, validate_compression, observe_library_compression
+import library_recovery
 from error_control import (
     add_option, select_policy, policy_fields,
     observe, validate_server_policy,
@@ -468,6 +469,10 @@ def run(args):
     if compression != "auto" and args.smoke:
         raise ValueError("Explicit compression requires a data call")
 
+    recovery = library_recovery.validate(getattr(args, "library_recovery", "off"),
+        "libv90modem", "libv90modem", args.mode, args.error_control)
+    if recovery != "off" and args.smoke:
+        raise ValueError("Recovery requires a data call")
     server = config["servers"]["libv90modem"]
 
     repository = project_path(server["repository"])
@@ -496,6 +501,7 @@ def run(args):
         **policy_fields(args.error_control),
         "mode_requested": args.mode,
         "compression_requested": compression,
+        "library_recovery_requested": recovery,
         "extension": server["extension"],
         "smoke_test": args.smoke,
         "sip_socket_observed": False,
@@ -805,7 +811,8 @@ def run(args):
 
                             process = subprocess.Popen(
                                 [str(bridge), args.mode, args.error_control],
-                                env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression),
+                                env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
+                                         MODEMLAB_LIB_RECOVERY=recovery),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -1133,6 +1140,12 @@ def run(args):
                 ):
                     result["success"] = False
 
+            if recovery != "off":
+                result["library_recovery"] = library_recovery.observe(recovery, text, answerer=True)
+                if not result["library_recovery"]["verified"]:
+                    result["library_recovery_error"] = "Native recovery evidence missing"
+                    result["success"] = False
+
             if compression != "auto":
                 result["compression"] = observe_library_compression(compression, text)
                 if not result["compression"]["verified"]:
@@ -1190,6 +1203,7 @@ def main():
 
     add_option(parser)
     add_compression_option(parser)
+    library_recovery.add_option(parser)
 
     args = parser.parse_args()
 

@@ -1565,6 +1565,32 @@ class SoftwareTests(unittest.TestCase):
         with self.assertRaises(ValueError):
             validate_server_policy("binmodem", "mnp", "v34")
 
+    def test_library_recovery(self):
+        import library_recovery as recovery
+        for mode in recovery.MODES:
+            for action in ("retrain", "renegotiate"):
+                plan = build_software_plan(config(), args(
+                    modem="libv90modem", server="libv90modem", mode=mode,
+                    error_control="lapm", size=8192, library_recovery=action))
+                self.assertEqual(plan["library_recovery"], action)
+                log = (f"MODEMLAB_RECOVERY_REQUEST {action} rx=1024\n"
+                       "DATA STOPPED\nMODEMLAB_RECOVERY_RETURN 0\nDATA MOVING\n"
+                       "MODEMLAB_RECOVERY_RESUMED rx=1024\nSTATS rx=8192 tx=8192\n")
+                self.assertTrue(recovery.observe(action, log, answerer=True)["verified"])
+                for broken in (log.replace("RETURN 0", "RETURN -1"),
+                               log.replace("DATA MOVING", "RATES"),
+                               log.replace("STATS rx=8192", "STATS rx=1200"),
+                               log.replace("REQUEST", "IGNORED")):
+                    self.assertFalse(recovery.observe(action, broken, answerer=True)["verified"])
+                self.assertTrue(recovery.observe(action, "DATA STOPPED\nDATA MOVING\nSTATS rx=8192 tx=8192", answerer=False)["verified"])
+        for caller, answerer, mode, policy, size in (
+                ("dmodem", "dmodem", "v34", "lapm", 8192),
+                ("libv90modem", "libv90modem", "v34", "auto", 8192),
+                ("libv90modem", "libv90modem", "v34", "lapm", 4096)):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem=caller, server=answerer,
+                    mode=mode, error_control=policy, size=size, library_recovery="retrain"))
+
     def test_library_compression_profiles(self):
         from compression import observe_library_compression
         from libv90modem_caller import LibV90Caller
@@ -4443,6 +4469,8 @@ class SoftwareTests(unittest.TestCase):
                             if (
                                 caller == answerer == "dmodem"
                                 and mode in ("v32bis", "v34")
+                                or (caller == answerer == "libv90modem"
+                                    and mode in ("v34", "v90", "v92") and policy == "lapm")
                             ):
                                 plan = build_software_plan(
                                     config(), options,

@@ -20,6 +20,7 @@ from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
 from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
+import library_recovery
 import v92_profiles as v92p
 import srtp_policy
 from mnp10 import add_mnp10_option
@@ -465,6 +466,8 @@ def positive(value):
 
 
 def build_plan(config, args):
+    if getattr(args, "library_recovery", "off") != "off":
+        raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
@@ -700,6 +703,8 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
+    if getattr(args, "library_recovery", "off") != "off":
+        raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
@@ -1264,6 +1269,7 @@ def main():
 
     add_option(parser)
     add_compression_option(parser)
+    library_recovery.add_option(parser)
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)

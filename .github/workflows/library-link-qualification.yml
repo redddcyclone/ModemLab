@@ -5,6 +5,7 @@ on:
     paths:
       - libv90modem
       - runners/common/compression.py
+      - runners/common/library_recovery.py
       - runners/common/software_call.py
       - runners/clients/libv90modem_caller.py
       - runners/servers/libv90modem.py
@@ -17,7 +18,7 @@ permissions:
 jobs:
   link:
     runs-on: ubuntu-24.04
-    timeout-minutes: 60
+    timeout-minutes: 90
     env:
       MODEMLAB_CONFIG: config/lab.example.toml
       MODEMLAB_JOBS: '4'

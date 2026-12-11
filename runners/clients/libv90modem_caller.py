@@ -448,7 +448,8 @@ class LibV90Caller:
                         stdout=subprocess.PIPE,
                         stderr=log,
                         bufsize=0,
-                        env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression),
+                        env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression,
+                                 MODEMLAB_LIB_RECOVERY="off"),
                         pass_fds=(fd,),
                         start_new_session=True,
                     )

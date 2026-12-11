@@ -19,6 +19,7 @@ from compression import (
 import v92_profiles as v92p
 import srtp_policy
 import sip_audio
+import library_recovery
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
@@ -231,6 +232,9 @@ def build_software_plan(config, args):
     if args.window <= 0:
         raise ValueError("Invalid transfer window")
 
+    size = parse_size(setting("size", "roundtrip_bytes", 65536))
+    recovery = library_recovery.validate(getattr(args, "library_recovery", "off"), *pair, args.mode, policy, size)
+
     return {
         "kind": "software",
         "transport": "direct_sip",
@@ -249,7 +253,8 @@ def build_software_plan(config, args):
         "sip_media": media,
         "sip_audio": audio,
         "isdn_auto_rate": isdn_auto_rate,
-        "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
+        "size": size,
+        "library_recovery": recovery,
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
         "handshake_timeout": handshake,
@@ -653,6 +658,11 @@ def supervise_software(config, plan, directory, child_factory):
             "--error-control", answerer_policy,
         ]
 
+        recovery = plan.get("library_recovery", "off")
+        result["library_recovery_requested"] = recovery
+        if recovery != "off":
+            command.extend(["--library-recovery", recovery])
+
         if compression != "auto":
             command.extend(["--compression", compression])
 
@@ -1024,6 +1034,15 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if recovery != "off":
+                result["caller_recovery"] = library_recovery.observe(recovery, caller_native_log, answerer=False)
+                result["library_recovery_verified"] = bool(
+                    result["caller_recovery"]["verified"]
+                    and answer.get("library_recovery", {}).get("verified")
+                )
+                if not result["library_recovery_verified"]:
+                    result["library_recovery_error"] = "Bilateral native recovery or post-recovery payload evidence missing"
 
             if caller_name == "libv90modem" and compression != "auto":
                 result["caller_compression"] = observe_library_compression(compression, caller_native_log)

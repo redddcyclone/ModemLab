@@ -53,11 +53,13 @@ def native(output):
             "passed": sum(rc == 0 for rc in results.values()), "expected": len(TESTS), "tests": results}
 
 
-def call(directory, mode, profile):
+def call(directory, mode, profile, recovery="off"):
     directory.mkdir()
+    size = 8192 if recovery != "off" else 4096
     command = [str(ROOT / "lab"), "run", "libv90modem", "libv90modem",
                "--mode", mode, "--error-control", "lapm", "--compression", profile,
-               "--size", "4096", "--handshake-timeout", "90", "--timeout", "120"]
+               "--size", str(size), "--handshake-timeout", "90", "--timeout", "180",
+               "--library-recovery", recovery]
     with (directory / "console.log").open("wb") as log:
         rc = subprocess.run(command, cwd=ROOT, stdout=log, stderr=subprocess.STDOUT,
                             env=dict(os.environ, MODEMLAB_ARTIFACT_DIR=str(directory))).returncode
@@ -66,7 +68,8 @@ def call(directory, mode, profile):
     plan = report.get("plan", {})
     capture = report.get("capture", {})
     require(report.get("caller") == report.get("answerer") == "libv90modem"
-            and report.get("mode_requested") == mode and report.get("requested_bytes") == 4096
+            and report.get("mode_requested") == mode and report.get("requested_bytes") == size
+            and plan.get("library_recovery", "off") == recovery
             and plan.get("error_control_policy") == "lapm" and plan.get("compression") == profile
             and peer.get("revision") == PIN and type(report.get("success")) is bool
             and rc in (0, 1) and report["success"] == (rc == 0), "Inconsistent report")
@@ -81,10 +84,45 @@ def call(directory, mode, profile):
         require(report.get("compression_verified") is True and report.get("error_control_verified") is True
                 and report.get("data_success") and report.get("answerer_byte_match")
                 and report.get("hangup_confirmed"), "Incomplete strict call evidence")
+    if rc == 0 and recovery != "off":
+        require(report.get("library_recovery_verified") is True, "Missing recovery evidence")
     return {"status": "PASS" if rc == 0 else "QUALIFICATION_FAILED", "cli_rc": rc,
+            "caller_recovery": report.get("caller_recovery"), "answerer_recovery": peer.get("library_recovery"),
             "caller_compression": report.get("caller_compression"), "answerer_compression": peer.get("compression"),
             "caller_connect": report.get("connect"), "answerer_connect": peer.get("connect"),
             "error": report.get("error"), "errors": {k: v for k, v in report.items() if k.endswith("_error")}}
+
+
+RECOVERY_TESTS = ("test_orig_retrain", "test_click_reneg", "api_test_reneg",
+                  "api_test_restarts", "api_test_data_end", "api_test_line_events",
+                  "api_test_rideout", "api_test_bearer")
+
+
+def native_recovery(output):
+    output.mkdir()
+    library = REPO / "build/libv90modem.a"
+    before = hashlib.sha256(library.read_bytes()).hexdigest()
+    def source():
+        return subprocess.check_output(["git", "-C", str(REPO), "rev-parse", "HEAD"], text=True).strip(), subprocess.check_output(
+            ["git", "-C", str(REPO), "status", "--porcelain", "--untracked-files=no"], text=True).strip()
+    require(source() == (PIN, ""), "Unexpected recovery source")
+    with tempfile.TemporaryDirectory(prefix="modemlab-lib-recovery-") as build:
+        targets = [str(Path(build) / name) for name in RECOVERY_TESTS]
+        with (output / "build.log").open("wb") as log:
+            subprocess.run(["make", "-C", str(REPO), "BUILD=" + build, "-j4", *targets],
+                           stdout=log, stderr=subprocess.STDOUT, check=True, timeout=1200)
+        results = {}
+        for name, target in zip(RECOVERY_TESTS, targets):
+            require(Path(target).is_file() and os.access(target, os.X_OK), "Missing " + name)
+            with (output / (name + ".log")).open("wb") as log:
+                rc = subprocess.run([target], cwd=REPO, stdout=log,
+                                    stderr=subprocess.STDOUT, timeout=300).returncode
+            require(rc in (0, 1), "Native process failure: " + name)
+            results[name] = rc
+    require(source() == (PIN, "") and hashlib.sha256(library.read_bytes()).hexdigest() == before,
+            "Source or production library changed")
+    return {"status": "PASS" if all(rc == 0 for rc in results.values()) else "QUALIFICATION_FAILED",
+            "passed": sum(rc == 0 for rc in results.values()), "expected": len(results), "tests": results}
 
 
 def main():
@@ -93,6 +131,9 @@ def main():
     cases = [("native-v42", native, ())] + [
         (f"{mode}-{profile}", call, (mode, profile))
         for mode in ("v34", "v90", "v92") for profile in ("none", "v42bis", "v44")]
+    cases += [("native-recovery", native_recovery, ())] + [
+        (f"{mode}-{action}", call, (mode, "none", action))
+        for mode in ("v34", "v90", "v92") for action in ("retrain", "renegotiate")]
     results = []
     for name, function, args in cases:
         try:
