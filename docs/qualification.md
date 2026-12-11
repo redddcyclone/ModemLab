@@ -1206,3 +1206,21 @@ verify both directions, native synchronous rate/S-X and carrier
 release. The `all` selector remains the five clear/PPP profiles; use
 `sync-all` for the 12 synchronous profiles. Generic raw echo results
 remain separate; no unconditional removal of 0xff from user data.
+
+## Stage 6C2: final route census
+
+The `v2 final route census` workflow exercises all 327 accepted routes
+in four originator jobs, including 12 dedicated V.110 synchronous fixtures.
+It runs on campaign changes or workflow dispatch, not unrelated commits.
+Each job retains complete archived call evidence, revision, case list,
+command, result and status counts. A payload pass without bilateral
+carrier evidence is explicitly distinguished from a full pass. Observed
+qualification failures do not assert upstream causality and never count
+as success. Infrastructure or evidence errors fail the job. Physical
+hardware and dedicated control campaigns remain separate. For a local
+run with all backends already built:
+
+```sh
+.venv/bin/python .github/scripts/release-matrix.py --selftest
+.venv/bin/python .github/scripts/release-matrix.py --caller binmodem
+```
