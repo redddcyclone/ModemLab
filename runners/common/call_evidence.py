@@ -11,7 +11,9 @@ def required_controls(plan):
     checks = []
     if plan.get("error_control_policy", "auto") != "auto":
         checks.append("error_control_verified")
-    if plan.get("compression", "auto") != "auto" and plan.get("modem") == "libv90modem":
+    if plan.get("modem") == plan.get("server_name") == "binmodem" and plan.get("error_control_policy") in ("lapm","mnp"):
+        checks.append("bin_link_verified")
+    if plan.get("compression", "auto") != "auto" and plan.get("modem") in ("libv90modem","binmodem"):
         checks.append("compression_verified")
     for option, default, field in (
         ("library_recovery", "off", "library_recovery_verified"),

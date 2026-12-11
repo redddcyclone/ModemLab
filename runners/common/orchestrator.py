@@ -20,6 +20,7 @@ from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
 from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
+from bin_link import add_option as add_bin_link_option
 import library_recovery
 import v92_profiles as v92p
 import srtp_policy
@@ -495,6 +496,9 @@ def build_plan(config, args):
             "Explicit MNP currently requires direct software calls"
         )
 
+    if getattr(args, "bin_mnp_class", None) is not None:
+        raise ValueError("--bin-mnp-class requires a software BinModem self-pair")
+
     if getattr(args, "compression", "auto") != "auto":
         raise ValueError(
             "Explicit compression currently requires "
@@ -733,6 +737,9 @@ def build_manual_plan(config, args):
         raise ValueError(
             "Explicit MNP currently requires direct software calls"
         )
+
+    if getattr(args, "bin_mnp_class", None) is not None:
+        raise ValueError("--bin-mnp-class requires a software BinModem self-pair")
 
     if getattr(args, "compression", "auto") != "auto":
         raise ValueError(
@@ -1280,6 +1287,7 @@ def main():
 
     add_option(parser)
     add_compression_option(parser)
+    add_bin_link_option(parser)
     library_recovery.add_option(parser)
     library_recovery.add_cleardown_option(parser)
     add_mnp10_option(parser)

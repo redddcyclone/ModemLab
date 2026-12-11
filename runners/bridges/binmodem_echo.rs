@@ -220,6 +220,8 @@ fn configure(
     mode: &str,
     policy: &str,
     answerer: bool,
+    link_compression: &str,
+    mnp_class: u8,
 ) -> Result<(), String> {
     command(modem, "ATE0Q0V1")?;
 
@@ -285,6 +287,10 @@ fn configure(
             Some("+ES: 3,3,5")
         }
 
+        ("mnp", _) => {
+            command(modem, r"AT\N2")?;
+            Some("+ES: 4,4,6")
+        }
         _ => return Err("Unsupported error-control policy".into()),
     };
 
@@ -294,6 +300,41 @@ fn configure(
         if !response.lines().any(|s| s.trim() == expected) {
             return Err("Error-control readback mismatch".into());
         }
+    }
+
+    if link_compression != "auto" || policy == "mnp" {
+        let (ds, ds44, mnp5) = match (policy, link_compression) {
+            ("lapm", "none") | ("mnp", "none") => (0, 0, 0),
+            ("lapm", "v42bis") => (3, 0, 0),
+            ("lapm", "v44") => (0, 3, 0),
+            ("mnp", "mnp5") => (0, 0, 1),
+            _ => return Err("Unsupported BinModem compression profile".into()),
+        };
+        if policy == "mnp" {
+            if !(2..=4).contains(&mnp_class) || (mnp5 == 1 && mnp_class != 4) {
+                return Err("Invalid native MNP class".into());
+            }
+            command(modem, &format!("AT+MNP={mnp_class}"))?;
+            let readback = command(modem, "AT+MNP?")?;
+            if !readback.lines().any(|s| s.trim() == format!("+MNP: {mnp_class}")) {
+                return Err("MNP class readback mismatch".into());
+            }
+        } else if mnp_class != 0 {
+            return Err("MNP class supplied for non-MNP link".into());
+        }
+        command(modem, &format!("AT%C{mnp5}"))?;
+        let ds_setting = format!("{ds},0,2048,34");
+        let ds44_setting = format!("{ds44},0,0,4096,4096,255,255,12288,12288");
+        for (name, setting) in [("DS", ds_setting), ("DS44", ds44_setting)] {
+            command(modem, &format!("AT+{name}={setting}"))?;
+            let readback = command(modem, &format!("AT+{name}?"))?;
+            if !readback.lines().any(|s| s.trim() == format!("+{name}: {setting}")) {
+                return Err(format!("{name} readback mismatch"));
+            }
+        }
+    }
+    if matches!(policy, "lapm" | "mnp") {
+        eprintln!("MODEMLAB_BIN_LINK_CONFIG {policy} {link_compression} {mnp_class}");
     }
 
     // This endpoint has no interactive terminal. Binary
@@ -331,6 +372,8 @@ fn configure(
         eprintln!("MODEMLAB_EC_METHOD raw-originator-n0");
     } else if policy == "lapm" {
         eprintln!("MODEMLAB_EC_METHOD lapm-n4");
+    } else if policy == "mnp" {
+        eprintln!("MODEMLAB_EC_METHOD mnp-n2");
     }
 
     eprintln!("MODEMLAB_EC_POLICY {policy}");
@@ -352,6 +395,7 @@ fn protocol_matches(modem: &Modem, policy: &str) -> bool {
             actual,
             "V.42, FCS-16" | "V.42, FCS-32"
         ),
+        "mnp" => matches!(actual, "MNP 2" | "MNP 3" | "MNP 4" | "MNP 5"),
         _ => false,
     }
 }
@@ -709,7 +753,9 @@ fn run(
         }
         Some(Network::new(&profile, is_originator)?)
     };
-    configure(&mut modem, mode, &policy, !is_originator)?;
+    let link_compression = std::env::var("MODEMLAB_BIN_LINK_COMPRESSION").unwrap_or_else(|_| "auto".to_owned());
+    let mnp_class = std::env::var("MODEMLAB_BIN_LINK_CLASS").unwrap_or_else(|_| "0".to_owned()).parse::<u8>().map_err(|_| "Invalid MNP class")?;
+    configure(&mut modem, mode, &policy, !is_originator, &link_compression, mnp_class)?;
 
     let accounts = sip::Account::load(accounts)
         .map_err(|e| format!("{e}"))?;
@@ -1227,8 +1273,8 @@ fn binary_pair(
     let mut caller = Modem::new(FS);
     let mut host = Modem::new(FS);
 
-    configure(&mut caller, mode, policy, false)?;
-    configure(&mut host, mode, policy, true)?;
+    configure(&mut caller, mode, policy, false, "auto", 0)?;
+    configure(&mut host, mode, policy, true, "auto", 0)?;
 
     type_at(&mut host, "ATA");
     type_at(&mut caller, "ATD5551234");

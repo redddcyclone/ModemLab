@@ -18,6 +18,7 @@ from compression import (
     validate_compression, verify_compression, LIB_MODES, observe_library_compression,
 )
 import v92_profiles as v92p
+import bin_link
 import srtp_policy
 import sip_audio
 import library_recovery
@@ -192,11 +193,13 @@ def build_software_plan(config, args):
         )
         or (pair == ("libv90modem", "libv90modem")
             and policy == "lapm" and args.mode in LIB_MODES)
+        or (pair == ("binmodem", "binmodem")
+            and policy in ("lapm", "mnp") and args.mode in bin_link.MODES)
     ):
         raise ValueError(
             "Explicit software RAW/LAPM currently requires "
             "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE, "
-            "or library LAPM using V.34/V.90/V.92"
+            "or library LAPM using V.34/V.90/V.92, or BinModem explicit native link modes"
         )
 
     if pair == ("v90modem", "v90modem") and args.mode in v90_bearer.PROFILES:
@@ -213,6 +216,12 @@ def build_software_plan(config, args):
         getattr(args, "compression", "auto"),
         args.modem, args.server, args.mode, policy,
     )
+
+    bin_mnp_class = getattr(args, "bin_mnp_class", None)
+    if pair == ("binmodem", "binmodem") and policy in ("lapm", "mnp"):
+        bin_mnp_class = bin_link.validate(compression, policy, args.mode, bin_mnp_class)
+    elif bin_mnp_class is not None:
+        raise ValueError("--bin-mnp-class requires a BinModem MNP self-pair")
 
     mnp10 = validate_mnp10(
         getattr(args, "mnp10", "off"),
@@ -289,6 +298,7 @@ def build_software_plan(config, args):
         "listen_address": "127.0.0.1",
         "error_control_policy": policy,
         "compression": compression,
+        "bin_mnp_class": bin_mnp_class,
         "mnp10": mnp10,
         "etc": etc,
         "v92_training": training,
@@ -717,6 +727,8 @@ def supervise_software(config, plan, directory, child_factory):
 
         if compression != "auto":
             command.extend(["--compression", compression])
+        if plan.get("bin_mnp_class") is not None:
+            command.extend(["--bin-mnp-class", str(plan["bin_mnp_class"])])
 
         if mnp10 != "off":
             command.extend(["--mnp10", mnp10])
@@ -879,6 +891,8 @@ def supervise_software(config, plan, directory, child_factory):
             if plan["client_mode"] in ("v23-half", "v23-half-600"):
                 originator.v23_bytes = plan["size"]
 
+        if caller_name == "binmodem":
+            originator.bin_mnp_class = plan.get("bin_mnp_class")
         if compression != "auto":
             result["caller_compression_configuration"] = (
                 originator.configure_compression(compression, explicit_policy)
@@ -929,7 +943,7 @@ def supervise_software(config, plan, directory, child_factory):
                 etc, result["connect"]
             )
 
-        if compression != "auto" and caller_name != "libv90modem":
+        if compression != "auto" and caller_name not in ("libv90modem", "binmodem"):
             result["caller_compression"] = verify_compression(
                 compression, result["connect"], explicit_policy
             )
@@ -1167,6 +1181,14 @@ def supervise_software(config, plan, directory, child_factory):
                 )
                 if not result["library_recovery_verified"]:
                     result["library_recovery_error"] = "Bilateral native recovery or post-recovery payload evidence missing"
+
+            if caller_name == answerer_name == "binmodem" and explicit_policy in ("lapm","mnp"):
+                result["caller_bin_link"] = bin_link.observe(compression, explicit_policy, plan.get("bin_mnp_class"), result.get("caller_native", {}), caller_native_log)
+                result["bin_link_verified"] = bool(result["caller_bin_link"]["verified"] and answer.get("bin_link", {}).get("verified"))
+                if compression != "auto":
+                    result["compression_verified"] = result["bin_link_verified"]
+                if not result["bin_link_verified"]:
+                    result["bin_link_error"] = "Missing bilateral native BinModem link/class/compression evidence"
 
             if caller_name == "libv90modem" and compression != "auto":
                 result["caller_compression"] = observe_library_compression(compression, caller_native_log)

@@ -1748,6 +1748,35 @@ class SoftwareTests(unittest.TestCase):
                     "v44", caller, answerer, mode, policy
                 )
 
+    def test_binmodem_link_profiles(self):
+        import bin_link
+        from call_evidence import required_controls
+        for mode in bin_link.MODES:
+            for policy,profile,cls,protocol,algorithm in (
+                ("lapm","none",None,"V.42, FCS-16","none"),
+                ("lapm","v42bis",None,"V.42, FCS-32","V.42bis"),
+                ("lapm","v44",None,"V.42, FCS-16","V.44"),
+                ("mnp","none",2,"MNP 2","none"),
+                ("mnp","none",3,"MNP 3","none"),
+                ("mnp","none",4,"MNP 4","none"),
+                ("mnp","mnp5",4,"MNP 5","MNP 5"),
+            ):
+                plan=build_software_plan(config(),args(modem="binmodem",server="binmodem",
+                    mode=mode,error_control=policy,compression=profile,bin_mnp_class=cls))
+                self.assertEqual(plan["bin_mnp_class"],cls)
+                self.assertIn("bin_link_verified",required_controls(plan))
+                self.assertIn("compression_verified",required_controls(plan))
+                log=f"MODEMLAB_BIN_LINK_CONFIG {policy} {profile} {cls or 0}\n"
+                native={"connected":True,"error_control":protocol,"compression":algorithm}
+                self.assertTrue(bin_link.observe(profile,policy,cls,native,log)["verified"])
+                self.assertFalse(bin_link.observe(profile,policy,cls,native,"")["verified"])
+                self.assertFalse(bin_link.observe(profile,policy,cls,dict(native,compression="unknown"),log)["verified"])
+                self.assertFalse(bin_link.observe(profile,policy,cls,dict(native,error_control="off"),log)["verified"])
+        for policy,profile,cls in (("lapm","v44",2),("mnp","mnp5",2),("mnp","v44",4),("mnp","auto",4)):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(),args(modem="binmodem",server="binmodem",mode="v34",
+                    error_control=policy,compression=profile,bin_mnp_class=cls))
+
     def test_compression_configuration(self):
         from compression import (
             PROFILES, configure_compression,
@@ -4762,6 +4791,7 @@ class SoftwareTests(unittest.TestCase):
                                 and mode in ("v32bis", "v34")
                                 or (caller == answerer == "libv90modem"
                                     and mode in ("v34", "v90", "v92") and policy == "lapm")
+                                or (caller == answerer == "binmodem" and mode in ("v32bis","v34") and policy == "lapm")
                             ):
                                 plan = build_software_plan(
                                     config(), options,

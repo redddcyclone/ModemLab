@@ -48,6 +48,13 @@ def validate_compression(profile, caller, answerer, mode, policy):
     if profile not in CHOICES:
         raise ValueError("Unknown compression profile")
 
+    if caller == answerer == "binmodem":
+        if profile == "auto" and policy in ("auto", "raw"):
+            return profile
+        from bin_link import validate
+        validate(profile, policy, mode)
+        return profile
+
     if profile == "auto" and policy != "mnp":
         return profile
 

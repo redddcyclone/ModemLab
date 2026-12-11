@@ -18,7 +18,7 @@ from dmodem import stop_process
 from binmodem import MODES as NATIVE_MODES
 from socket_dte import SocketDTE
 from error_control import (
-    policy_fields, observe, require_match,
+    policy_fields, observe, require_match, binmodem_protocol,
 )
 
 
@@ -50,6 +50,8 @@ class BinModemCaller:
 
         self.mode = mode
         self.ec_policy = "auto"
+        self.compression_profile = "auto"
+        self.bin_mnp_class = None
         self.native_ec = None
         self.native_mode = {
             "v23-reverse": "V23C,0,0,1200,0,75",
@@ -95,6 +97,19 @@ class BinModemCaller:
 
         self.ec_policy = "raw"
         self.native_ec = policy_fields("raw")
+        return self.native_ec
+
+    def configure_compression(self, profile, policy):
+        import bin_link
+        bin_link.validate(profile, policy, self.mode, self.bin_mnp_class)
+        self.compression_profile = profile
+        return {"requested":profile,"policy":policy,"configuration_verified":False}
+
+    def configure_native_ec(self, policy):
+        import bin_link
+        self.bin_mnp_class = bin_link.validate(self.compression_profile, policy, self.mode, self.bin_mnp_class)
+        self.ec_policy = policy
+        self.native_ec = policy_fields(policy)
         return self.native_ec
 
     def accept(self, listener):
@@ -177,6 +192,8 @@ class BinModemCaller:
             env=dict(
                 os.environ,
                 MODEMLAB_BINMODEM_EC=self.ec_policy,
+                MODEMLAB_BIN_LINK_COMPRESSION=self.compression_profile,
+                MODEMLAB_BIN_LINK_CLASS=str(self.bin_mnp_class or 0),
             ),
             stdin=subprocess.DEVNULL,
             stdout=self.log,
@@ -212,7 +229,9 @@ class BinModemCaller:
                 connect = match.group(1)
 
                 if self.native_ec is not None:
-                    method = "MODEMLAB_EC_METHOD raw-originator-n0"
+                    policy = self.ec_policy
+                    method = "MODEMLAB_EC_METHOD " + {"raw":"raw-originator-n0","lapm":"lapm-n4","mnp":"mnp-n2"}[policy]
+                    expected = {"raw":"+ES: 1,0,1","lapm":"+ES: 3,3,5","mnp":"+ES: 4,4,6"}[policy]
 
                     protocol = re.search(
                         r"^\[\s*[0-9.]+\] error control: ([^;\r\n]+)",
@@ -227,7 +246,7 @@ class BinModemCaller:
 
                     applied = (
                         method in text.splitlines()
-                        and "+ES: 1,0,1" in text
+                        and expected in text.splitlines()
                     )
 
                     self.native_ec[
@@ -236,8 +255,7 @@ class BinModemCaller:
 
                     observe(
                         self.native_ec,
-                        "raw" if protocol.group(1).strip() == "off"
-                        else "unknown",
+                        binmodem_protocol(protocol.group(1).strip()),
                         [
                             method,
                             protocol.group(0),

@@ -17,6 +17,8 @@ sys.path.insert(
 )
 
 import sip_audio
+import bin_link
+from compression import add_compression_option
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 from packet_capture import PacketCapture
@@ -126,6 +128,15 @@ def run(args):
         select_policy(config, args.error_control),
         args.mode,
     )
+
+    compression = getattr(args, "compression", "auto")
+    requested_class = getattr(args, "bin_mnp_class", None)
+    if args.error_control == "mnp" or compression != "auto" or requested_class is not None:
+        args.bin_mnp_class = bin_link.validate(compression,args.error_control,args.mode,requested_class)
+    else:
+        args.bin_mnp_class = None
+    if (compression != "auto" or requested_class is not None) and not args.echo:
+        raise ValueError("Explicit link controls require --echo")
 
     if args.error_control != "auto" and not args.echo:
         raise ValueError(
@@ -282,6 +293,8 @@ def run(args):
                     env=dict(
                         os.environ,
                         MODEMLAB_BINMODEM_EC=args.error_control,
+                        MODEMLAB_BIN_LINK_COMPRESSION=compression,
+                        MODEMLAB_BIN_LINK_CLASS=str(args.bin_mnp_class or 0),
                     ),
                     stdout=writer,
                     stderr=subprocess.STDOUT,
@@ -379,6 +392,7 @@ def run(args):
                 methods = {
                     "raw": "raw-answerer-api",
                     "lapm": "lapm-n4",
+                    "mnp": "mnp-n2",
                 }
 
                 method = methods.get(
@@ -404,6 +418,11 @@ def run(args):
                     else "unknown",
                     [value] if native["connected"] else [],
                 )
+
+                if args.error_control in ("lapm","mnp") and (args.mode in bin_link.MODES):
+                    result["bin_link"] = bin_link.observe(compression,args.error_control,args.bin_mnp_class,native,"\n".join(lines))
+                    if compression != "auto":
+                        result["compression"] = result["bin_link"]
 
                 for key in (
                     "connected",
@@ -459,6 +478,9 @@ def run(args):
                     )
                 )
 
+            if not args.smoke and "bin_link" in result and not result["bin_link"]["verified"]:
+                result["success"] = False
+                result["bin_link_error"] = "Native link/class/compression mismatch"
             if audio_options and result["success"]:
                 result["sip_audio_verified"] = sip_audio.verified(audio_options, result.get("sip_audio", {}))
                 if not result["sip_audio_verified"]:
@@ -522,6 +544,8 @@ def main():
     )
 
     add_option(parser)
+    add_compression_option(parser)
+    bin_link.add_option(parser)
     add_peer_option(parser)
     sip_audio.add_option(parser)
 

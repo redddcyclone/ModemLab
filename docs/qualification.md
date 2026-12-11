@@ -1051,3 +1051,20 @@ bytes) is copied into the private campaign directory as MODEMLAB.BIN;
 its contents and the received copy remain in the resulting bundle.
 Use non-sensitive inputs. Demo login does not authenticate users. No
 public BBS deployment or new protocol implementation. Pending CI.
+
+## Stage 6B5d: explicit BinModem link controls
+
+```sh
+./lab run binmodem binmodem --mode v34 --error-control lapm --compression v44 --size 4K
+./lab run binmodem binmodem --mode v32bis --error-control mnp --compression none --bin-mnp-class 3 --size 4K
+./lab run binmodem binmodem --mode v22bis --error-control mnp --compression mnp5 --size 1K
+```
+
+V.22 1200, V.22bis, V.32, V.32bis and V.34 self-pairs expose LAPM
+(none/V.42bis/V.44) and MNP (class 2/3/4 without compression, class 4
+with MNP5). `+ES`, `+DS`, `+DS44`, `+MNP` readback is checked natively;
+`%C` is applied for MNP5. Actual error-control and compression names on
+both endpoints, payload and hangup must match. The class setting is a
+ceiling; requested exact negotiated class is required by qualification.
+The 35 live cases are independent of the conventional route count.
+Pending CI; no upstream edits.

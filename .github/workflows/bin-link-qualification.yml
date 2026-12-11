@@ -1,0 +1,82 @@
+name: BinModem explicit link qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - BinModem
+      - runners/common/bin_link.py
+      - runners/common/compression.py
+      - runners/common/error_control.py
+      - runners/common/software_call.py
+      - runners/clients/binmodem_caller.py
+      - runners/servers/binmodem.py
+      - runners/bridges/binmodem_echo.rs
+      - .github/workflows/bin-link-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  link:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [v22-1200, v22bis, v32, v32bis, v34]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 70
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          rustup update stable
+          rustup default stable
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install binmodem
+          ./lab deps check binmodem
+          ./lab build binmodem
+      - name: Native link and compression calls
+        run: |
+          result=0
+          mode="${{ matrix.mode }}"
+          mkdir -p artifacts/bin-link
+          run_case() {
+            name="$1"
+            shift
+            mkdir -p "artifacts/bin-link/$name"
+            if MODEMLAB_ARTIFACT_DIR="$PWD/artifacts/bin-link/$name" ./lab run binmodem binmodem --mode "$mode" --size 1024 --handshake-timeout 90 --timeout 180 "$@"; then
+              printf '%s\tPASS\n' "$name" >> artifacts/bin-link/results.tsv
+            else
+              printf '%s\tFAIL\n' "$name" >> artifacts/bin-link/results.tsv
+              result=1
+            fi
+          }
+          for compression in none v42bis v44; do
+            run_case "lapm-$compression" --error-control lapm --compression "$compression"
+          done
+          for cls in 2 3 4; do
+            run_case "mnp-$cls" --error-control mnp --compression none --bin-mnp-class "$cls"
+          done
+          run_case mnp5 --error-control mnp --compression mnp5
+          cat artifacts/bin-link/results.tsv
+          test "$result" -eq 0
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: bin-link-${{ matrix.mode }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
