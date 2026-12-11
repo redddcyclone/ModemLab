@@ -2000,7 +2000,7 @@ class SoftwareTests(unittest.TestCase):
 
         for caller in backends:
             for answerer in backends:
-                if caller == answerer and caller in ("dmodem", "v90modem"):
+                if caller == answerer and caller in ("dmodem", "v90modem", "binmodem"):
                     continue
 
                 with self.subTest(
@@ -2016,6 +2016,47 @@ class SoftwareTests(unittest.TestCase):
                                 mode="v91",
                             ),
                         )
+
+    def test_frozen_digital_bearers(self):
+        import v90_bearer as bearer
+        from v90modem import native_mode, MODES
+        from v90modem_caller import V90ModemCaller, caller_environment
+        from binmodem_caller import BinModemCaller
+        from call_evidence import required_controls
+        for mode, (native, rate, sync, ack) in bearer.PROFILES.items():
+            with self.subTest(mode=mode):
+                plan = build_software_plan(config(), args(modem="v90modem",
+                    server="v90modem", mode=mode, error_control="auto", size=128))
+                self.assertIn("v90_bearer_verified", required_controls(plan))
+                self.assertIn(mode, MODES)
+                self.assertEqual(native_mode(mode), native)
+                self.assertEqual(V90ModemCaller(ROOT/"unused", ROOT, 15060, 90, 15061, mode=mode).mode, mode)
+                env = caller_environment(mode)
+                self.assertEqual(env["ME_CLEARMODE"], "1")
+                self.assertEqual(env.get("ME_V110_SYNC") == "1", sync)
+                self.assertEqual(env.get("ME_V120_ACK") == "1", ack)
+                commands = []
+                bearer.configure(mode, commands.append)
+                self.assertTrue(commands[0].startswith("AT+MS="))
+                prefix = "Codec: CLEARMODE (RFC 4040, octets passed unmodified)\n"
+                if native == "v110":
+                    log = f"V.110: {rate} bit/s {'synchronous' if sync else 'async'} on a 9600 bit/s RA0 stream, 16 kbit/s intermediate rate, no V.8; searching for framing\nV.110: far end's S = X = ON; 107/109 ON, CONNECT {rate}"
+                elif native == "v120":
+                    log = ("V.120 Q.922 acknowledged mode" if ack else "V.120 UI frames") + ": 64000 bit/s on the DS0 (unrestricted), no V.8"
+                    if ack:
+                        log += "\nV.120 acknowledged mode: link up, 0 UI fallbacks, 0 resets, 0 go-back-N rewinds"
+                else:
+                    log = "clear channel: 64000 bit/s on the DS0 (unrestricted), no V.8"
+                self.assertTrue(bearer.observe(mode, f"CONNECT {rate}", prefix+log)["verified"])
+                self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", log)["verified"])
+                self.assertFalse(bearer.observe(mode, "CONNECT 1", prefix+log)["verified"])
+                if ack:
+                    self.assertFalse(bearer.observe(mode, f"CONNECT {rate}", prefix+log.replace("0 UI fallbacks","1 UI fallbacks"))["verified"])
+        plan = build_software_plan(config(), args(modem="binmodem", server="binmodem", mode="v91"))
+        self.assertIn("binmodem_v91_verified", required_controls(plan))
+        self.assertEqual(BinModemCaller(ROOT/"unused", ROOT, 15060, 90, 120, mode="v91").native_mode, "V91")
+        self.assertTrue(bearer.is_v91("CONNECT 62666/62666 V.91"))
+        self.assertFalse(bearer.is_v91("CONNECT 33600/33600 V.34"))
 
     def test_dmodem_analogue_pcm_software_matrix(self):
         for answerer in (

@@ -20,6 +20,9 @@ CASES = [
     ("dmodem", "dmodem", "varc-qam", 4096),
     ("dmodem", "dmodem", "varc-pcm", 4096),
     ("v90modem", "v90modem", "v91", 4096),
+    ("binmodem", "binmodem", "v91", 4096),
+    *[("v90modem", "v90modem", mode, 128 if mode == "v110-75" else 1024)
+      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack")],
     ("libv90modem", "libv90modem", "v32terbo", 4096),
     ("libv90modem", "binmodem", "v32terbo", 4096),
     ("binmodem", "libv90modem", "v32terbo", 4096),
@@ -38,6 +41,11 @@ CASES = [
 def carrier(report, caller, answerer, mode):
     banners = [str(report.get("connect", "")),
                str(report.get("answerer_result", {}).get("connect", ""))]
+    from v90_bearer import PROFILES
+    if caller == answerer == "v90modem" and mode in PROFILES:
+        return "BILATERAL_CARRIER_MATCH" if report.get("v90_bearer_verified") else "FALLBACK_OR_UNCONFIRMED"
+    if caller == answerer == "binmodem" and mode == "v91":
+        return "BILATERAL_CARRIER_MATCH" if report.get("binmodem_v91_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode in ("x2", "k56") and caller == answerer == "libv90modem":
         token = r"x2" if mode == "x2" else r"k56(?:flex)?"
         matched = all(re.search(r"\bCONNECT\s+\d+/\d+\s+" + token + r"\b", t, re.I) for t in banners)

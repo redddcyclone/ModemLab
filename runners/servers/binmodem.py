@@ -31,6 +31,7 @@ from error_control import (
 
 MODES = {
     "v90": "V90",
+    "v91": "V91",
     "v92": "V92",
     "x2": "X2",
     "k56": "K56",

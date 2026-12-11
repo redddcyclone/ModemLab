@@ -2,6 +2,7 @@
 """Accepted route inventory, not a successful-call matrix."""
 import json
 from isdn_profiles import ISDN_PROFILES
+from v90_bearer import PROFILES as V90_BEARERS
 
 PAIR_MODES = {
     ("dmodem", "v90modem"): ("v21", "b103", "b212", "v23c", "v22bis", "v22-1200", "v32", "v32bis", "v34", "v90", "v92", "k56", "x2",),
@@ -41,7 +42,8 @@ for pair in (("libv90modem", "libv90modem"),
     PAIR_MODES[pair] += ("vfc",)
 
 PAIR_MODES[("dmodem", "dmodem")] += ("x2-symm",)
-PAIR_MODES[("v90modem", "v90modem")] += ("v91",)
+PAIR_MODES[("v90modem", "v90modem")] += ("v91",) + tuple(V90_BEARERS)
+PAIR_MODES[("binmodem", "binmodem")] += ("v91",)
 PAIR_MODES[("libv90modem", "libv90modem")] += (
     "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "hst-xid", "v23-half", "v23-half-600", "x2", "k56",
 )

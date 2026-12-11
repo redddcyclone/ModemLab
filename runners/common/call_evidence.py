@@ -33,6 +33,11 @@ def required_controls(plan):
         checks.append("hst_xid_verified")
     if plan.get("client_mode") in ("v23-half", "v23-half-600"):
         checks.append("v23_half_verified")
+    from v90_bearer import PROFILES
+    if plan.get("modem") == plan.get("server_name") == "v90modem" and plan.get("client_mode") in PROFILES:
+        checks.append("v90_bearer_verified")
+    if plan.get("modem") == plan.get("server_name") == "binmodem" and plan.get("client_mode") == "v91":
+        checks.append("binmodem_v91_verified")
     return checks
 
 

@@ -20,6 +20,7 @@ import v92_profiles as v92p
 import srtp_policy
 import sip_audio
 import library_recovery
+import v90_bearer
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
@@ -166,7 +167,10 @@ def build_software_plan(config, args):
             "or library LAPM using V.34/V.90/V.92"
         )
 
-    if args.mode in ISDN_PROFILES:
+    if pair == ("v90modem", "v90modem") and args.mode in v90_bearer.PROFILES:
+        if policy != "auto":
+            raise ValueError("Native v90modem bearer requires auto link policy")
+    elif args.mode in ISDN_PROFILES:
         validate_isdn_policy(args.mode, policy)
 
     isdn_auto_rate = validate_auto_rate(
@@ -380,7 +384,9 @@ def native_software_ec_policy(backend, mode):
 def requires_answerer_data_ready(caller, answerer, mode):
     """Coordinate local DATA readiness when required."""
 
-    if mode in ISDN_PROFILES:
+    if mode in ISDN_PROFILES or (caller == answerer == "v90modem" and mode in v90_bearer.PROFILES):
+        return True
+    if caller == answerer == "binmodem" and mode == "v91":
         return True
 
     if mode in (
@@ -1053,6 +1059,17 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if caller_name == answerer_name == "v90modem" and plan["client_mode"] in v90_bearer.PROFILES:
+                result["caller_v90_bearer"] = v90_bearer.observe(plan["client_mode"], result.get("connect"), caller_native_log)
+                result["v90_bearer_verified"] = bool(result["caller_v90_bearer"]["verified"] and answer.get("v90_bearer", {}).get("verified"))
+                if not result["v90_bearer_verified"]:
+                    result["v90_bearer_error"] = "Missing bilateral native digital bearer evidence"
+
+            if caller_name == answerer_name == "binmodem" and plan["client_mode"] == "v91":
+                result["binmodem_v91_verified"] = all(v90_bearer.is_v91(banner) for banner in (result.get("connect"), answer.get("connect")))
+                if not result["binmodem_v91_verified"]:
+                    result["binmodem_v91_error"] = "Missing bilateral V.91 carrier proof"
 
             if plan["client_mode"] in ("v23-half", "v23-half-600"):
                 from v23_half import observe_half

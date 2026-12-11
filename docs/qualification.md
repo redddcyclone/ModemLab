@@ -634,3 +634,27 @@ caller carrier before accepting DTE bytes. CI independently records
 both native CONNECT names and verifies payload and teardown. Existing
 answerer routes are unchanged. These are not general analogue clients;
 no physical or mixed-backend qualification is claimed. Pending CI.
+
+## Stage 6B2: V.91 and native digital bearers
+
+```sh
+./lab run binmodem binmodem --mode v91 --size 4K --error-control auto
+./lab run v90modem v90modem --mode clear --size 1K --error-control auto
+./lab run v90modem v90modem --mode v110-9600 --size 1K --error-control auto
+./lab run v90modem v90modem --mode v110-sync-14400 --size 1K --error-control auto
+./lab run v90modem v90modem --mode v120-ack --size 1K --error-control auto
+```
+
+BinModem uses its native V.91 data pump, and both CONNECT banners must
+identify V.91. The v90modem self-pair profiles use its own RFC 4040
+codec and clear-channel engine, not D-Modem's +CBST/+B2 interface.
+All 18 async V.110 rates (75 to 38400) and 12 native synchronous rates
+(600, 1200, 2400, 4800, 7200, 9600, 12000, 14400, 19200, 24000,
+28800, 38400) are selectable. Use small payloads at low rates. CLEAR
+uses its automatic V.14 framing; V.120 has UI and acknowledged
+profiles. Require both negotiated codec logs, exact CONNECT rates,
+native data/framing status and zero V.120 UI fallbacks with positive
+acknowledged-link or release evidence. The live campaign samples nine
+bearer profiles; other rates are accepted, not yet live qualified.
+Restricted 56k, transparent/PPP clear channel, V.120 verification and
+Annex C compression are not claimed in this package. No upstream edits.

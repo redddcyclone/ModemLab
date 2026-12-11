@@ -32,17 +32,20 @@ def run_logged(command, logfile, cwd, env, timeout):
         )
         try:
             deadline = time.monotonic() + timeout
+            next_progress = time.monotonic() + 30
             while True:
-                remaining = deadline - time.monotonic()
+                rc = process.poll()
+                if rc is not None:
+                    break
+                now = time.monotonic()
+                remaining = deadline - now
                 if remaining <= 0:
                     raise subprocess.TimeoutExpired(command, timeout)
-                try:
-                    rc = process.wait(timeout=min(30, remaining))
-                    break
-                except subprocess.TimeoutExpired:
-                    if time.monotonic() >= deadline:
-                        raise
+                if now >= next_progress:
                     print("[RUNNING]", logfile.name, flush=True)
+                    next_progress = now + 30
+                # Keep signal delivery outside a long subprocess.wait().
+                time.sleep(min(0.1, remaining))
         except BaseException as exc:
             # Kill the whole group, including compiler/test descendants.
             try:

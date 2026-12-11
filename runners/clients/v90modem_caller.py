@@ -14,6 +14,7 @@ from dmodem import (
     stop_process,
 )
 from v90modem import open_pty, native_mode
+import v90_bearer
 from error_control import (
     configure_at, policy_fields,
     observe_lines, require_match,
@@ -38,6 +39,7 @@ def caller_environment(mode):
     if mode == "v92":
         env["ME_V92_PCM_UPSTREAM"] = "1"
 
+    v90_bearer.apply_environment(env, mode)
     return env
 
 
@@ -58,7 +60,7 @@ class V90ModemCaller:
         if mode not in (
             "v21", "b103", "b212", "v23c", "v22bis", "v22-1200",
             "v32", "v32bis", "v34", "v90", "v92", "x2", "k56", "x2-symm", "v91",
-        ):
+        ) + tuple(v90_bearer.PROFILES):
             raise ValueError(f"Unsupported caller mode: {mode}")
 
         self.mode = mode
@@ -159,6 +161,8 @@ class V90ModemCaller:
                 command,
                 self.transcript,
             )
+
+        v90_bearer.configure(self.mode, lambda command: at_command(self.control, command, self.transcript))
 
     def configure_v21_raw(self):
         """Apply and verify the V.21 native RAW profile."""

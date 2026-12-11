@@ -53,7 +53,7 @@ RAS/MLPPP and interactive voice/fax services are not provided.
 
 ## v2.0 development additions
 
-The frozen development pins expand the planner from 233 to 261 routes.
+The frozen development pins expand the planner from 233 to 295 routes.
 This is an integration inventory, not a compatibility certification.
 
 | Modulation | Newly accepted direct routes |
@@ -71,3 +71,9 @@ They use start-stop characters and automatic link policy. Half duplex (`v23-half
 burst in each direction. `hst-xid` adds native HST origination. The library
 `x2` and `k56` self-pairs use native digital test peers, not analogue
 client qualification. These five additional routes await live evidence. See [campaign status](history/v2.0.0-baseline.md).
+
+Stage 6B2 adds BinModem V.91 and 33 v90modem self-pair profiles:
+CLEAR, 18 async V.110 rates, 12 synchronous V.110 rates, V.120 UI and
+V.120 acknowledged mode. Use auto policy for these v90modem profiles;
+D-Modem's existing explicit policies are unchanged. See qualification
+and the [parity ledger](upstream-parity.md). Pending live evidence.

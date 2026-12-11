@@ -5,7 +5,7 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 261 accepted routes are not 261 successful calls.
+The 295 accepted routes are not 261 successful calls.
 
 ## Source references
 
@@ -25,7 +25,7 @@ The 261 accepted routes are not 261 successful calls.
 | D-Modem V.18, SMS, Contact ID, voice, DSVD, supplementary services | Native services and voice tests; V.61/V.70 routes | Interactive service endpoints and actual simultaneous voice stream not established |
 | D-Modem fax and T.38 | Native fax tests, document TIFF and mixed engines, reference TCP/RTP | Class 1/2/2.0 user interface, colour/grey and native live migration not all exposed; existing mixed TIFF path is limited to monochrome |
 | D-Modem vendor security/callback/fax and x2 upgrade | Native service campaign is not equivalent to a full user-facing feature inventory | Map pinned native tests to individual vendor functions before claiming coverage; no new crypto or provisioning |
-| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 is documented natively but absent from both adapter mode lists and planner; V.23 600/reversed, auxiliary channel and recovery controls require review |
+| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 self-pair added in 6B2; V.23 600/reversed, auxiliary channel and recovery controls require review |
 | BinModem link/PPP/proxy | Native network tests and live PAP/CHAP/terminal/HTTP | HTTPS CONNECT/direct route live coverage and general user-facing RAS not established; explicit link and compression options incomplete |
 | BinModem fax | Native 268-case campaign; independent PBM and mixed TIFF/T.38 | User documents limited to monochrome; native colour/grey codec tests do not establish live arbitrary colour transfer |
 | BinModem terminal, telnet, ZMODEM, WAV/sound card | Offline review and binary DTE, SIP | Terminal/ZMODEM/telnet integration and non-SIP live line paths not demonstrated |
@@ -33,14 +33,14 @@ The 261 accepted routes are not 261 successful calls.
 | libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; A-law and extended rate/control options not yet exposed |
 | libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
 | libv90modem diagnostics/replay | Public fixtures and native offline CLI | Private recordings and ARM/physical deployments not qualified |
-| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Pinned engine has V.110/V.120/CLEARMODE and other options not represented by this backend's route table; inspect native bearer contract next |
+| v90modem conventional/PCM | Direct SIP including symmetric x2 and V.91 | Stage 6B2 adds CLEAR, 18 async and 12 sync V.110 rates, V.120 UI/ack; live CI samples nine profiles. Restricted 56k, transparent/PPP, V.120 XID/compression and additional controls remain open |
 | v90modem link/recovery/media | Native trace tools and selected SIP data | Pinned V.34 symbol rate, framing/compression, V.92 MOH and proprietary recovery controls require mapping to native tests and public adapter |
 | v90modem external hardware/PPP/fax | Native fast list has hardware transport, PPP and fax-related tests | Individual capabilities and end-to-end scope must be verified; do not infer full fax or MLPPP implementation from test names |
 
 ## Closure order
 
 1. Finish live results for stages 5D and 6A; classify integration versus negotiation without waiving evidence.
-2. Close documented missing modem/bearer selections first: library x2/K56flex test peers (implemented here, pending CI), BinModem V.91, then v90modem digital bearer contracts and exact legacy selections where supported.
+2. Close documented missing modem/bearer selections first: library x2/K56flex test peers (implemented here, pending CI), BinModem V.91 and v90modem basic digital bearer profiles (implemented in 6B2, pending CI), then remaining bearer controls and exact legacy selections where supported.
 3. Inventory native link/recovery/control test groups at the frozen pins and expose missing bounded qualification. Map supplementary, terminal, document and network gaps to actual public APIs, not guessed features.
 4. Distinguish supported native functions from platform-specific drivers, GUI, provider provisioning, physical lab and unrelated upstream projects. These are not automatically new ModemLab features, but explicit unresolved scope decisions until reviewed. Do not silently exclude a native function from parity.
 5. Reconcile the current docs and run the strict route/evidence campaign before tagging 2.0.0. Historical results belong to their original revisions.

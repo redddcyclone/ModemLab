@@ -17,6 +17,7 @@ sys.path.insert(
 )
 
 from configuration import ROOT, load_config, project_path
+import v90_bearer
 from error_control import (
     add_option, select_policy, policy_fields,
     configure_at, require_match,
@@ -52,11 +53,13 @@ MODES = (
     "x2",
     "x2-symm",
     "k56",
-)
+) + tuple(v90_bearer.PROFILES)
 
 
 def native_mode(mode):
     """Translate canonical names to upstream mode names."""
+    if mode in v90_bearer.PROFILES:
+        return v90_bearer.PROFILES[mode][0]
     return "v22" if mode == "v22bis" else mode
 
 
@@ -316,6 +319,8 @@ def run(args):
             )):
                 env.pop(key, None)
 
+        v90_bearer.apply_environment(env, args.mode)
+
         if pcm_upstream:
             env["ME_V90_ROLE"] = "digital"
             env["ME_V92_PCM_UPSTREAM"] = "1"
@@ -393,6 +398,8 @@ def run(args):
                         command,
                         transcript,
                     )
+
+                v90_bearer.configure(args.mode, lambda command: at_command(control, command, transcript))
 
                 configure_at(
                     lambda command: at_command(
@@ -554,6 +561,14 @@ def run(args):
         result["elapsed_seconds"] = round(
             time.monotonic() - started, 3
         )
+
+        if args.mode in v90_bearer.PROFILES and not args.smoke:
+            path = directory / "server.log"
+            result["v90_bearer"] = v90_bearer.observe(args.mode, result.get("connect"),
+                path.read_text(errors="replace") if path.is_file() else "")
+            if not result["v90_bearer"]["verified"]:
+                result["success"] = False
+                result["v90_bearer_error"] = "Native bearer evidence missing"
 
         result["capture"] = packet_capture.stop()
 
