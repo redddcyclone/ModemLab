@@ -7,7 +7,9 @@ laboratory for physical serial modems and software modems over SIP/G.711.
 
 - Automated physical-to-software and direct software-to-software modem calls.
 - Explicit compression, selected cellular and V.92 training profiles.
-- Selected digital bearer profiles and SIP media options.
+- Digital bearer profiles: CLEARMODE, V.110, V.120, X.75 and selected SIP media options.
+- Native fax document transfer, textphone, SMS, Contact ID, simultaneous voice/data, V.80, PPP, terminal and BBS qualification.
+- Native frontend build/invocation and read-only x2 host staging.
 - Native protocol, line simulation and network qualification runners.
 - Four independently maintained software modem backends.
 - Reproducible binary roundtrips with SHA-256 verification.
@@ -65,11 +67,13 @@ Each backend is included as a pinned Git submodule.
 Backend support does not guarantee interoperability with every
 physical modem, firmware, modulation or error-control policy.
 
-The `dev/v2.0.0` branch has 327 accepted direct software routes and
-additional dedicated native campaigns. Accepted routes are not a pass
-count. See the [frozen parity ledger](docs/upstream-parity.md) and
-[qualification guide](docs/qualification.md) for observed results and
-remaining limitations. This development branch is not a release.
+Version 2 integrates 327 accepted direct software routes across all
+16 ordered backend pairs, plus separate native control and service
+campaigns. Accepted routes are not successful calls. See the
+[v2 qualification status](docs/release-status.md), [frozen parity ledger](docs/upstream-parity.md)
+and [qualification guide](docs/qualification.md) for evidence and limits.
+The v2 development branch is a release candidate until tagged; the
+last published stable release is available from [Releases](https://github.com/redddcyclone/ModemLab/releases).
 
 ## Quick start
 
@@ -172,7 +176,10 @@ Physical modems are not required for these software tests.
 - [Compatibility and validation results](docs/compatibility.md)
 - [Native qualification](docs/qualification.md)
 - [Troubleshooting](docs/troubleshooting.md)
-- [Historical campaign records](docs/history/v1.1.0-campaign.md)
+- [Current qualification status and release scope](docs/release-status.md)
+- [Frozen upstream parity and limitations](docs/upstream-parity.md)
+- [Historical v1 campaign](docs/history/v1.1.0-campaign.md) and [v2 baseline](docs/history/v2.0.0-baseline.md)
+- [Changelog](CHANGELOG.md)
 - [Security and operational precautions](docs/security.md)
 - [Windows serial access](windows/README.md)
 - [Third-party notices](THIRD_PARTY_NOTICES.md)
@@ -185,9 +192,12 @@ benchmarking and diagnostic automation.
 It does not implement modem DSP algorithms or attempt to repair
 upstream implementations.
 
-Native PPP and proxy simulation tests are available. Live PPP over
-SIP, operating-system routing and interactive fax/voice services are
-not provided by these qualification runners.
+Native PPP and proxy simulations, bounded live SIP PPP sessions, fax
+document transfer, textphone, voice/data, BBS and supplementary service
+campaigns exercise the pinned implementations. These are not a general
+ISP, OS routing service, production PBX, interactive fax/voice suite or
+proof of arbitrary physical hardware interoperability. See the release
+status for exact evidence and outstanding controls.
 
 ## License
 

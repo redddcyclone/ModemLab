@@ -2,7 +2,7 @@
 
 [Home](../README.md) | [Quick start](quickstart.md) | [Capabilities](capabilities.md)
 
-Operational manual for ModemLab 1.1.1. See [compatibility](compatibility.md)
+Operational manual for ModemLab 2.0 (candidate). See [compatibility](compatibility.md)
 for recorded results, [qualification](qualification.md) for native tests,
 and the [historical record](history/v1.1.0-campaign.md) for experiment details.
 
@@ -32,6 +32,10 @@ Follow [installation](installation.md) and run commands from the repository root
 | asterisk | Native/container PBX management |
 | selftest, batch | Checkpoints and custom batches |
 | protocol, line, network | Native qualification |
+| v90-native, bin-native, library-api, interface, replay, analyze | Native backend suites and diagnostics |
+| v90-clear, ppp-clear, v80, voice-data, services, textphone | Dedicated direct SIP fixtures |
+| fax, bbs | Native document and terminal/file campaigns |
+| native-frontends, x2-host | Original frontend access and query-first x2 staging |
 
 Use the relevant command's `--help` for options. Provenance reports source
 pins, binary hashes and local build receipts. Missing receipts mark builds
@@ -71,7 +75,8 @@ Examples are independent calls. Do not combine options arbitrarily.
 
 CLEARMODE and asynchronous V.110 require explicit RAW or LAPM;
 56000 requires LAPM. X.75 and V.120 use auto. V.110 rates:
-300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 56000 bit/s. Physical ISDN and live PPP are not included.
+300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 56000 bit/s. Physical ISDN is not included in these profiles. See the dedicated PPP
+commands below for bounded live sessions, not host network routing.
 
 ### Compression and MNP10
 
@@ -154,6 +159,9 @@ Jitter configuration is not a measurement of end-to-end latency.
 | --online-diagnostics | Provisional Agere ATI11 before hangup |
 | --compression, --mnp10, --etc, --v92-training | Restricted direct-call profiles |
 | --srtp, --sip-red, --sip-jitter | Restricted direct SIP media profiles |
+| --bin-mnp-class | Native BinModem MNP class ceiling (2, 3, 4) |
+| --library-option | Repeatable role/mode-scoped native library option |
+| --library-recovery, --library-cleardown | Scoped library recovery/termination fixtures |
 
 Size suffixes are binary. 64K means 65,536 bytes.
 4M means 4,194,304 bytes.
@@ -183,7 +191,7 @@ manufacturer-specific AT commands.
 - auto: permit normal error-control negotiation.
 - lapm: require verified LAPM operation.
 - raw: require asynchronous operation without error control.
-- mnp: direct D-Modem V.34 with compatible explicit compression.
+- mnp: direct D-Modem V.34 or selected BinModem self-pairs with compatible explicit compression.
 
 Requested, applied and observed policies are tracked separately.
 
@@ -193,8 +201,9 @@ integration.
 Unexpected RAW bytes and corrupted payload remain test failures.
 
 Physical automated BinModem RAW calls configure both endpoints.
-Explicit RAW/LAPM on direct software calls is restricted to D-Modem
-self-pairs in V.32bis, V.34 or applicable ISDN profiles.
+Direct explicit RAW remains scoped to applicable D-Modem self-pairs.
+LAPM is also available on selected native library and BinModem self-pairs;
+consult the specific mode/control restrictions in [qualification](qualification.md).
 
 Manual BinModem RAW operation requires an operator assertion:
 
@@ -373,3 +382,46 @@ packet loss, particularly under WSL mirrored networking.
 See [qualification](qualification.md) for native tests and prerequisites,
 [troubleshooting](troubleshooting.md) for failures, and [security](security.md)
 before sharing diagnostic artifacts.
+
+## Version 2 operational and qualification reference
+
+Use `./lab help` for the complete dispatcher and `./lab capabilities`
+for the exact accepted direct route list. The following are independent
+examples, not options that can be combined indiscriminately.
+
+| Task | Command |
+| --- | --- |
+| Native V.32-family rate | `./lab run libv90modem libv90modem --mode v32bis-7200 --size 1K` |
+| Native x2 digital test peers | `./lab run libv90modem libv90modem --mode x2 --size 4K` |
+| Native switched V.23 | `./lab run libv90modem libv90modem --mode v23-half --size 128` |
+| BinModem LAPM/V.44 | `./lab run binmodem binmodem --mode v34 --error-control lapm --compression v44 --size 4K` |
+| BinModem MNP class | `./lab run binmodem binmodem --mode v32bis --error-control mnp --compression none --bin-mnp-class 3 --size 4K` |
+| Library option | `./lab run libv90modem libv90modem --mode v34 --library-option no-3429 --size 4K` |
+| Native synchronous V.110 | `./lab v90-clear v110-sync-9600` |
+| Native digital PPP | `./lab ppp-clear all` |
+| Native PPP over modem SIP | `./lab network sip chap --mode v34` |
+| V.80 synchronous access | `./lab v80 all --mode v34` |
+| Voice/data | `./lab voice-data all` |
+| Textphone and supplementary services | `./lab textphone all`, `./lab services all` |
+| Native fax controls | `./lab line fax-at --allow-fetch` |
+| Fax document | `./lab fax document PAGE.pbm --profile audio` |
+| Mixed-engine fax | `./lab fax interop PAGE.pbm --direction all` |
+| Native BBS/file transfer | `./lab bbs all --mode v32bis` |
+| Native frontend inventory | `./lab native-frontends list` |
+| Native x2 host staging | `./lab x2-host render ./x2-python --extension 5553000 --implementation python` |
+| Native protocol and circuit | `./lab protocol all`, `./lab line leased-4wire --allow-fetch` |
+| Replay and diagnostics | `./lab replay fixtures`, `./lab analyze fixtures` |
+| External native interfaces | `./lab interface all --allow-fetch` |
+| Native upstream test lists | `./lab v90-native inventory`, `./lab v90-native fast`, `./lab bin-native all` |
+
+Use auto error control unless the profile explicitly requires a different
+policy. Many routes may fail or fall back. The native library x2/K56
+self-pairs are digital test peers, not real analogue originators.
+The framed V.110 fixture distinguishes continuous idle marks from
+payload; generic raw echo is not equivalent. Native PPP sessions do
+not install kernel interfaces, routes or a public dial-in service.
+Frontend arguments after `--` are passed to the original program:
+review its upstream help and security implications before using external
+accounts or hardware. Consult [qualification](qualification.md) for
+exact options, positive evidence and prerequisites, and
+[release status](release-status.md) for observed results.

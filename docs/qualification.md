@@ -1,5 +1,12 @@
 # Qualification
 
+For the current candidate's evidence snapshot, exact pins and outstanding
+scope see [release status](release-status.md). This manual retains detailed
+campaign commands and revision-specific historical observations. A
+historical 'pending CI' note is not the current result if the status page
+lists a later completed run. Native tests and live SIP fixtures do not
+constitute general physical interoperability certification.
+
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
 
 ## Infrastructure
@@ -1067,7 +1074,7 @@ with MNP5). `+ES`, `+DS`, `+DS44`, `+MNP` readback is checked natively;
 both endpoints, payload and hangup must match. The class setting is a
 ceiling; requested exact negotiated class is required by qualification.
 The 35 live cases are independent of the conventional route count.
-Pending CI; no upstream edits.
+All 35 passed at f476600 ([CI 48858522025](https://github.com/redddcyclone/ModemLab/actions/runs/48858522025)); no upstream edits.
 
 ## Stage 6B5e: native x2 host operational profile staging
 
@@ -1085,7 +1092,8 @@ read-only query without a control fd exercises the staged executable.
 No service installation, global config changes or automatic routing.
 Use a private caller context and review permissions; actual service
 requires native app_dmodem or dmodem-ari and a suitable Courier. Logs
-can contain modem serial numbers and caller ID. Pending CI.
+can contain modem serial numbers and caller ID. Both read-only host
+fixtures passed ([CI 48855083767](https://github.com/redddcyclone/ModemLab/actions/runs/48855083767)); live upgrade remains unqualified.
 
 ## Stage 6B5f: native library options
 
@@ -1117,7 +1125,7 @@ additional V.34 in-band retrain and capped renegotiation campaign.
 Native DCE framing, shielding, frame indications, payload identity and
 escape/ATO/EOT/ATH required. FCS0 means no native FCS, not CRC validation.
 Raw DTE traces, capture, settings, native logs and source snapshots are
-retained. Pending live CI; no new synchronous modem implementation.
+retained. All 13 live cases passed at 4ba11d9 ([CI 48859468680](https://github.com/redddcyclone/ModemLab/actions/runs/48859468680)); no new synchronous modem implementation.
 
 ## Stage 6B5h: native frontends and circuit selection
 
@@ -1163,8 +1171,8 @@ actual authentication and IPCP addresses, three checked ICMP requests
 and replies each way, native LCP termination, exact cross-layer frame
 counters and clean carrier release are required. No new PPP stack,
 no pppd, kernel interface, IP routing, credentials or host networking
-changes. Native adapter build identity includes the new module. Pending
-CI, not yet independently homologated.
+changes. Native adapter build identity includes the new module. All four
+cases passed at f476600 ([CI 48858522274](https://github.com/redddcyclone/ModemLab/actions/runs/48858522274)); independent pppd and OS routing remain unqualified.
 
 ## Stage 6B5j: qualification corrections
 
@@ -1211,7 +1219,7 @@ remain separate; no unconditional removal of 0xff from user data.
 
 The `v2 final route census` workflow exercises all 327 accepted routes
 in four originator jobs, including 12 dedicated V.110 synchronous fixtures.
-It runs on campaign changes or workflow dispatch, not unrelated commits.
+It runs on campaign/evidence-script changes or workflow dispatch, not unrelated documentation commits.
 Each job retains complete archived call evidence, revision, case list,
 command, result and status counts. A payload pass without bilateral
 carrier evidence is explicitly distinguished from a full pass. Observed

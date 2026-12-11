@@ -8,7 +8,10 @@ later software qualification.
 They describe specific upstream revisions, modem firmware
 and laboratory conditions, not universal compatibility.
 
-## Reference upstream revisions
+## Historical reference upstream revisions (v1.0/1.1)
+
+These pins apply to the historical physical measurements below, not the
+version 2 candidate. The current four pins are listed in [release status](release-status.md).
 
 | Backend | Revision |
 | --- | --- |
@@ -130,7 +133,8 @@ tests.
 - RAW can expose data corruption and unsolicited bytes.
 - Explicit Agere RAW/LAPM and endurance remain untested.
 - Online Agere diagnostics remain provisional.
-- Live PPP networking is outside the operational scope.
+- General OS-routed PPP networking remains outside the operational scope;
+  version 2 adds bounded native PPP sessions over direct SIP.
 
 ## Version 1.1 development qualification
 
@@ -163,6 +167,17 @@ The checkpoint passed 30/30 commands, six native BinModem PPP/HTTP call
 tests, synchronous PPP, and direct V.92 QC and V.34 SRTP calls with 16 KiB
 verified in each direction. Infrastructure CI passed on Linux and Windows.
 This does not rerun the historical matrix or physical qualification.
+
+## Version 2 qualification
+
+The candidate accepts 327 direct routes across 16 ordered backend pairs.
+Confirmed revision-specific evidence includes 35/35 BinModem link cases,
+13/13 V.80 cases, 4/4 digital native PPP sessions and two read-only x2
+host fixtures. The full route census and other campaigns have separate
+status; do not treat the route count as successful calls. See
+[release status](release-status.md) for exact runs, pins, pending evidence
+and limitations. The earlier physical measurements are not requalified
+at the v2 pins by these software tests.
 
 ## Troubleshooting
 

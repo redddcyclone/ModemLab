@@ -2,7 +2,7 @@
 
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
 
-**Current v2.0 development inventory:** 16 ordered backend pairs and
+**Version 2 candidate inventory:** 16 ordered backend pairs and
 327 accepted mode routes. The exact current list is available with
 `./lab capabilities` (JSON, generated from the planner). The table below
 is the historical 1.1.1 inventory (233 routes), retained for comparison.
@@ -56,9 +56,9 @@ physical ISDN, RAS/MLPPP or interactive voice/fax services. The v2.0
 native frontend and dedicated campaigns below extend that scope without
 claiming physical interoperability.
 
-## v2.0 development additions
+## Version 2 additions (historical inventory progression)
 
-The frozen development pins expand the planner from 233 to 295 routes.
+The first frozen development expansion took the planner from 233 to 295 routes; subsequent additions below bring the final candidate inventory to 327.
 This is an integration inventory, not a compatibility certification.
 
 | Modulation | Newly accepted direct routes |
@@ -116,9 +116,9 @@ protocol transcript campaigns run over the existing native PPP framing.
 
 - `./lab bbs`: terminal and ZMODEM; V.32bis passed, V.34 requalification pending.
 - `./lab ppp-clear`: native CHAP/PAP at 64/56 kbit/s, 4/4 passed at f476600.
-- `./lab native-frontends`: native executable build/invocation; six of seven BinModem build/help checks passed at 64e65e8, varc-link status corrected but not requalified.
+- `./lab native-frontends`: native executable build/invocation; later [CI 48859802886](https://github.com/redddcyclone/ModemLab/actions/runs/48859802886) passed after the earlier build/help failure.
 - `./lab x2-host`: Python and Go staging, both read-only fixtures passed.
-- `./lab v80`: native synchronous DTE and recovery profiles, pending CI.
+- `./lab v80`: native synchronous DTE and recovery profiles, 13/13 passed at 4ba11d9.
 - `./lab line fax-at`: 24 native fax DTE fixtures, pending CI.
 - `--library-option`, `--bin-mnp-class`, `--compression`: additional scoped native controls; consult qualification before selecting combinations.
 
@@ -127,3 +127,7 @@ For synchronous V.110, use `./lab v90-clear sync-all` or `./lab v90-clear v110-s
 Confirmed: BinModem explicit link 35/35 (CI 48858522025); V.80 SIP
 13/13 (CI 48859468680). Pending and historical notes above must be
 interpreted at their recorded revisions.
+
+For current CI status and native controls that are not dedicated operational
+interfaces, see [release status](release-status.md). Historical pending
+notes in this progression are superseded only by a matching recorded result.

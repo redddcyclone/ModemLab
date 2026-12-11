@@ -24,7 +24,7 @@ CASES = [
     ("binmodem", "binmodem", "v91", 4096),
     *[("binmodem", "binmodem", mode, 128) for mode in ("v23-600", "v23-reverse", "v23-reverse-600")],
     *[("v90modem", "v90modem", mode, 128 if mode == "v110-75" else 1024)
-      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56", "v120-verify", "v120-verify-56")],
+      for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56", "v120-verify", "v120-verify-56")],
     *[(caller, answerer, mode, 256)
       for peer in ("dmodem", "binmodem", "v90modem")
       for caller, answerer in (("libv90modem", peer), (peer, "libv90modem"))
@@ -67,8 +67,14 @@ def carrier(report, caller, answerer, mode):
         return "BILATERAL_CARRIER_MATCH" if report.get("library_pcm_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode in ("x2", "k56") and caller == answerer == "libv90modem":
         token = r"x2" if mode == "x2" else r"k56(?:flex)?"
-        matched = all(re.search(r"\bCONNECT\s+\d+/\d+\s+" + token + r"\b", t, re.I) for t in banners)
-        return "BILATERAL_CARRIER_MATCH" if matched else "FALLBACK_OR_UNCONFIRMED"
+        # The answerer result omits CONNECT, unlike the caller banner.
+        parsed = [re.fullmatch(r"(?:CONNECT\s+)?(\d+)/(\d+)\s+" + token, t.strip(), re.I)
+                  for t in banners]
+        if all(parsed):
+            txrx = [tuple(map(int, match.groups())) for match in parsed]
+            if all(txrx[0]) and txrx[0] == txrx[1][::-1]:
+                return "BILATERAL_CARRIER_MATCH"
+        return "FALLBACK_OR_UNCONFIRMED"
     if mode == "hst-xid":
         return "BILATERAL_HST_XID_MNP" if report.get("hst_xid_verified") else "FALLBACK_OR_UNCONFIRMED"
     import library_legacy
@@ -178,5 +184,23 @@ def main():
                 stream.write(f"| {row['case']} | {row['status']} | {row.get('carrier', '-')} |\n")
     return int(failed)
 
+def selftest():
+    for mode, label in (("x2", "x2"), ("k56", "K56flex")):
+        report = {"connect": f"CONNECT 28800/32000 {label}",
+                  "answerer_result": {"connect": f"32000/28800 {label}"}}
+        if carrier(report, "libv90modem", "libv90modem", mode) != "BILATERAL_CARRIER_MATCH":
+            raise RuntimeError("Native asymmetric PCM banners not recognized")
+        for wrong in (f"28800/32000 {label}", "32000/28800 V.90", f"0/0 {label}", ""):
+            report["answerer_result"]["connect"] = wrong
+            if carrier(report, "libv90modem", "libv90modem", mode) == "BILATERAL_CARRIER_MATCH":
+                raise RuntimeError("Invalid bilateral PCM evidence accepted")
+    if any(mode.startswith("v110-sync-") for _, _, mode, _ in CASES):
+        raise RuntimeError("Synchronous V.110 belongs to the framed fixture")
+    print("Modulation evidence: native PCM banners and synchronous fixture selection verified")
+
+
 if __name__ == "__main__":
-    raise SystemExit(main())
+    if sys.argv[1:] == ["--selftest"]:
+        selftest()
+    else:
+        raise SystemExit(main())

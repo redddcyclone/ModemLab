@@ -31,6 +31,13 @@ The SIP sample and PCM codeword handling follows the upstream
 modem-sip implementation. The adapter retains the applicable
 upstream licensing terms.
 
+### Native document and PPP adapters
+
+- `runners/bridges/fax_document.rs` and `runners/bridges/ppp_dte.rs`: GPL-3.0-or-later, see [license](LICENSES/GPL-3.0-or-later.txt). They use the pinned BinModem crates; the fax call loop follows the upstream `crates/modem/tests/t38_pair.rs`.
+- `runners/bridges/dmodem_fax_document.cpp` and `runners/bridges/dmodem_fax_pcm.cpp`: AGPL-3.0-only, see [license](LICENSES/AGPL-3.0-only.txt). They link against the pinned D-Modem native fax API.
+
+The original native algorithms are not relicensed or reimplemented by these adapters.
+
 ## Upstream modem implementations
 
 ModemLab integrates the following independently maintained
@@ -57,8 +64,7 @@ Asterisk, PJSIP, SpanDSP, tcpdump and other system utilities.
 These components retain their respective licenses and copyright
 notices. Consult their original distributions for complete terms.
 
-The project builds modem executables locally. The initial
-ModemLab release does not distribute precompiled modem binaries.
+The project builds modem executables locally. ModemLab source releases do not bundle precompiled modem binaries.
 
 Anyone distributing compiled or combined works is responsible
 for complying with all applicable license obligations.

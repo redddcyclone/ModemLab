@@ -1,5 +1,31 @@
 # Changelog
 
+## 2.0.0 (release candidate; not yet tagged)
+
+Frozen upstream integration across four independently maintained modem engines.
+
+### Added
+
+- 327 accepted direct software routes (previous inventory: 233), including V.ARC variants, V.32terbo, V.FC, native HST origination, switched V.23, V.91, symmetric x2 and native digital x2/K56flex peers.
+- Extended CLEARMODE, asynchronous and synchronous V.110, V.120 UI/acknowledged/Annex C/XID profiles; dedicated framed V.110 and PPP fixtures.
+- Native library rate and role-scoped option profiles, A-law, recovery, compression and cleardown controls.
+- Explicit BinModem LAPM/MNP class and compression selection.
+- Native V.80, PPP authentication/IPCP/ICMP, BBS/ZMODEM, document fax (PBM, PGM, PPM and TIFF in scoped campaigns), SMS, Contact ID, textphone and simultaneous voice/data campaigns.
+- Native frontend invocation, x2 host staging, circuit, external interface, analyzer and replay qualification.
+- Revision-specific release census with strict payload, carrier, capture and process evidence; dedicated native fixtures are counted separately.
+
+### Fixed
+
+- Numeric direct D-Modem dial targets avoid accidental AT dial modifiers.
+- V.32terbo carrier identity and K56 version-1 role selection.
+- Bilateral library x2/K56flex banner parsing, including the receiver's optional CONNECT prefix.
+- Stale link-policy and native frontend regression checks; V.80 post-resume data verification.
+- Synchronous V.110 idle handling in the dedicated framed fixture, not generic user payload filtering.
+
+### Validation and limits
+
+At the 2026-12-11 evidence snapshot, BinModem explicit link 35/35, V.80 13/13, native digital PPP 4/4 and two x2 staging fixtures passed at their recorded revisions. Additional campaigns and the complete route census were still queued or running. The 327 accepted routes are not a pass count. No new DSP or upstream source modification is included. Full release evidence, non-operational controls and remaining physical limits are tracked in [release status](docs/release-status.md) and [upstream parity](docs/upstream-parity.md).
+
 ## 1.1.1 - 2026-12-10
 
 Maintenance and infrastructure consolidation.

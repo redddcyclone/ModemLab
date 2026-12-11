@@ -147,3 +147,15 @@ Provide the affected component, revision and minimal reproduction
 conditions without exposing credentials or private captures.
 
 Use private vulnerability reporting where available.
+
+## Native service and document campaigns
+
+Use dedicated non-sensitive documents, test accounts and private
+loopback networks. Fax and ZMODEM bundles may include complete input and
+received files; PPP and BBS logs can contain authentication transcripts.
+Native demo BBS login is not a production authentication boundary.
+Read-only x2 staging does not install routing or modify a modem; live
+native upgrade operations may change device feature records. Do not
+expose staged dialplans, legacy cryptographic controls, native GUI/Telnet,
+RAS or hardware access to untrusted peers. Review upstream security
+guidance before invoking any frontend with external credentials.

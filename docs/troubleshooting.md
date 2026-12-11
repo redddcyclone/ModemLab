@@ -48,3 +48,17 @@ see [qualification](qualification.md).
 Review plans, results, console logs and nested archives. Captures on
 the any interface may contain duplicate observations. SDES signaling
 can expose media keys. See [security](security.md) before sharing.
+
+## Version 2 native profiles
+
+For a failed direct call, inspect the exact requested route in
+`./lab capabilities`, the negotiated caller/answerer banners, native
+control readback, SHA-256 and cleanup. A correct payload at a fallback
+rate is not proof of the requested modulation. For continuous synchronous
+V.110 use `./lab v90-clear sync-all` rather than generic raw echo.
+If a native fixture fails, preserve its bundle and report the exact
+upstream pins and CLI command. Distinguish infrastructure/evidence
+failure from a modem negotiation failure; neither is a positive result.
+See [release status](release-status.md) and [qualification](qualification.md).
+Do not weaken the evidence checks or edit an upstream solely to obtain
+a green workflow.

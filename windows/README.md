@@ -300,3 +300,12 @@ networking is the expected configuration.
 Firewall, WSL networking, USB drivers, modem
 identification and physical connections remain
 under operator control.
+
+## Version 2 note
+
+The Windows RFC2217 bridge remains the physical serial transport for WSL.
+Native frontend discovery and direct software qualification run on the
+Linux/WSL side; they do not require Windows serial devices. See
+[installation](../docs/installation.md), [usage](../docs/usage.md) and
+[release status](../docs/release-status.md). Avoid exposing the serial
+listener to networks beyond the configured trusted peer.

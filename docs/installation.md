@@ -16,6 +16,10 @@ Docker and Windows are optional.
 
 ## Initial setup
 
+Use a published tag for reproducible stable installation, or the v2
+candidate branch only when testing unreleased integration. GitHub's
+source ZIP does not populate Git submodules; clone with Git instead.
+
     git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
@@ -89,7 +93,15 @@ MODEMLAB_JOBS controls build parallelism where applicable.
 
 Build logs are stored under logs/build/.
 
-Existing upstream revisions are not automatically replaced.
+Existing upstream revisions are not automatically replaced. To update an
+existing clean checkout to its selected release/branch, fetch and switch
+explicitly, then run `git submodule update --init --recursive`, `./lab setup`,
+`./lab deps check all` and `./lab build all`. Preserve local changes and
+configuration before switching; do not use `git submodule update --remote`.
+See [release status](release-status.md) for the four frozen v2 pins.
+Native frontend builds are separate: `./lab native-frontends list` shows
+available programs, and `./lab native-frontends build PROGRAM` prepares
+the selected program without replacing the production modem executable.
 
 ## Native serial access
 

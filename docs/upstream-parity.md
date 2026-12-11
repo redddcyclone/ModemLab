@@ -1,4 +1,9 @@
-# Frozen upstream parity ledger (stage 6B1)
+# Frozen upstream parity ledger
+
+[Current release scope and CI status](release-status.md) | [Operational manual](usage.md)
+
+This ledger preserves the original staged audit as engineering history.
+Use the current status page for later evidence and the fixed release scope.
 
 This is a gap audit, not a release certification. Source of truth is the
 frozen revisions below, not upstream main or old README claims. A native
@@ -98,3 +103,8 @@ Correct library V.32terbo evidence to use its actual V.32bis carrier
 name with 16800/19200 rates; K56 v1 is a caller as well as an answerer
 option, with the no-TRN1b bit only on the answerer. Regression checks
 updated. These changes are not live qualification results.
+
+The final candidate retains a finite scope, but the unexposed operational
+controls listed above are not declared complete. The release-status page
+classifies them as explicitly outstanding rather than treating native
+frontend availability as an exhaustive dedicated integration.

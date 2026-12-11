@@ -44,3 +44,17 @@ timeouts and limitations. BinModem has a documented failing proxy unit
 case; the network suite intentionally does not hide it.
 
 Read [security](security.md) before sharing diagnostic archives.
+
+## Version 2 campaign examples
+
+```sh
+./lab run binmodem binmodem --mode v34 --error-control lapm --compression v44 --size 4K
+./lab ppp-clear all
+./lab v80 all --mode v34
+./lab v90-clear sync-all
+./lab native-frontends list
+```
+
+The last four are dedicated native qualification or discovery commands,
+not generic binary benchmarks. Consult [usage](usage.md) for operational
+options and [release status](release-status.md) for actual CI evidence.
