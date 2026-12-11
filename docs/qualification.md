@@ -658,3 +658,30 @@ acknowledged-link or release evidence. The live campaign samples nine
 bearer profiles; other rates are accepted, not yet live qualified.
 Restricted 56k, transparent/PPP clear channel, V.120 verification and
 Annex C compression are not claimed in this package. No upstream edits.
+
+## Stage 6B3: v90modem native test suite
+
+```sh
+./lab v90-native inventory
+./lab v90-native fast --jobs 4
+./lab v90-native slow --jobs 4
+./lab v90-native all --jobs 4
+```
+
+The frozen makefile's own test-build target and native test runner are
+used in a detached temporary Git worktree, without rebuilding the
+production binary in place. The 889 fast and 34 slow command rows are
+inventoried with original line numbers. Two fast and eight slow rows
+require separate cruft/native-HSF or courier-emu repositories and are
+excluded from standalone runs explicitly, not counted as passes.
+887 fast and 26 slow rows are selected. The per-row native output,
+rotation segments, timings, final summary and excluded rows are saved
+in one private bundle. Missing cases, timeouts, abnormal exits,
+missing dependencies, incomplete logs or modified source/production
+state are integration/evidence failures. Completed exit-1 native test
+failures are reported separately without attributing root cause. Manual
+runs remain strict; CI accepts only complete native failure findings.
+Requires upstream build prerequisites plus its requirements-tools.txt
+in the lab Python environment; no automatic local package installation.
+This is native coverage (some rows exercise SIP loopback), not a claim
+of arbitrary live adapter interoperability or hardware qualification.

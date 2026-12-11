@@ -87,6 +87,7 @@ Usage:
   ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|ppp-sync|all|selftest} [--allow-fetch]
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
+  ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
   ./lab analyze {fixtures|review|trace|rtp-path|v42|mnp|slips|selftest} [FILE]
   ./lab fax {native|sip|all|selftest}
@@ -380,6 +381,14 @@ main() {
             PYTHON="$(find_python)" || return 1
 
             "$PYTHON" "$ROOT/runners/common/replay_runner.py" "$@"
+            ;;
+
+        v90-native)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+
+            "$PYTHON" "$ROOT/runners/common/v90_native.py" "$@"
             ;;
 
         library-api)

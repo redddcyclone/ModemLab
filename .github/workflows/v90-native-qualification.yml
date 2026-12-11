@@ -1,0 +1,51 @@
+name: Native v90modem qualification
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - v90modem
+      - runners/common/v90_native.py
+      - .github/workflows/v90-native-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  suite:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 180
+    strategy:
+      fail-fast: false
+      matrix:
+        tier: [fast, slow]
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare disposable host
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt -r v90modem/requirements-tools.txt
+          sudo apt-get update
+          ./lab deps install v90modem
+          ./lab deps check v90modem
+      - name: Native list and evidence selftest
+        run: |
+          ./lab v90-native selftest
+          ./lab v90-native inventory
+      - name: Native suite
+        run: ./lab v90-native ${{ matrix.tier }} --ci
+      - name: Preserve evidence
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: v90-native-${{ matrix.tier }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14
