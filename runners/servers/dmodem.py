@@ -35,6 +35,7 @@ from etc_profiles import (
 import v92_profiles as v92p
 from qualification import direct_environment
 import srtp_policy
+import sip_audio
 from mnp10 import (
     add_mnp10_option, validate_mnp10,
     configure_mnp10, observe_mnp10,
@@ -536,6 +537,9 @@ def run(args):
         getattr(args, "srtp", False),
         "dmodem", "dmodem", args.mode, args.error_control,
     )
+
+    if getattr(args, "sip_law", None) is not None or getattr(args, "sip_ptime", None) is not None:
+        raise ValueError("Select G.711/ptime through a direct call involving BinModem")
 
     media = srtp_policy.media_options(
         args, "dmodem", "dmodem", args.mode, args.error_control
@@ -1058,6 +1062,11 @@ def run(args):
             stop_process(process)
         finally:
             live.stop()
+
+        if server.get("direct_sip", False) and (directory / "server.log").is_file():
+            result["sip_audio"] = sip_audio.observe_dmodem(
+                (directory / "server.log").read_text(errors="replace")
+            )
 
         if media.get("SIP_L16") == "yes" and result.get("success"):
             result["l16"] = srtp_policy.observe_l16(

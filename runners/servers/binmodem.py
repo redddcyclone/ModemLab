@@ -3,6 +3,7 @@
 import argparse
 import errno
 import json
+import sip_audio
 import os
 import socket
 import subprocess
@@ -79,7 +80,7 @@ def free_udp_port():
         return sock.getsockname()[1]
 
 
-def account_text(config, server, port):
+def account_text(config, server, port, audio=None):
     pbx = config["asterisk"]
     host = str(pbx["host"])
 
@@ -97,11 +98,9 @@ def account_text(config, server, port):
         "username = binmodem",
         "password = unused",
         "register = no",
-        "laws = mu",
-        "linear = no",
+        *sip_audio.account_lines(audio or {}),
         f"local_port = {port}",
         "rtp_port = 0",
-        "ptime_ms = 20",
         "transport = udp",
         "t38 = no",
         "",
@@ -144,6 +143,9 @@ def run(args):
         )
 
     server = config["servers"]["binmodem"]
+    audio_options = sip_audio.settings(args, "binmodem", "binmodem")
+    if audio_options and (not args.echo or args.smoke):
+        raise ValueError("Explicit SIP audio requires a non-smoke native echo call")
 
     repository = project_path(server["repository"])
     binary = (
@@ -190,6 +192,7 @@ def run(args):
         "extension": server["extension"],
         "smoke_test": args.smoke,
         "echo_enabled": args.echo,
+        "sip_audio_requested": audio_options,
         "echo_ready_seen": False,
         "sip_socket_observed": False,
         "returncode": None,
@@ -210,7 +213,7 @@ def run(args):
             accounts = Path(temp) / "sip.txt"
 
             accounts.write_text(
-                account_text(config, server, port),
+                account_text(config, server, port, audio_options),
                 encoding="utf-8",
             )
             accounts.chmod(0o600)
@@ -358,6 +361,7 @@ def run(args):
                 )
 
                 result["native_echo"] = native
+                result["sip_audio"] = sip_audio.observe_binmodem(log_path.read_text(errors="replace"))
 
                 lines = log_path.read_text(
                     errors="replace"
@@ -451,6 +455,12 @@ def run(args):
                     )
                 )
 
+            if audio_options and result["success"]:
+                result["sip_audio_verified"] = sip_audio.verified(audio_options, result.get("sip_audio", {}))
+                if not result["sip_audio_verified"]:
+                    result["sip_audio_error"] = "Native negotiated G.711/ptime evidence missing"
+                    result["success"] = False
+
     except Exception as exc:
         result["error"] = str(exc)
         print(f"[ERROR] {exc}")
@@ -509,6 +519,7 @@ def main():
 
     add_option(parser)
     add_peer_option(parser)
+    sip_audio.add_option(parser)
 
     args = parser.parse_args()
 

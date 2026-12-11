@@ -18,6 +18,7 @@ from compression import (
 )
 import v92_profiles as v92p
 import srtp_policy
+import sip_audio
 from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
@@ -199,6 +200,8 @@ def build_software_plan(config, args):
         args, args.modem, args.server, args.mode, policy
     )
 
+    audio = sip_audio.settings(args, *pair)
+
     for backend in pair:
         if not config.get("servers", {}).get(backend, {}).get("repository"):
             raise ValueError(f"Repository not configured: {backend}")
@@ -241,6 +244,7 @@ def build_software_plan(config, args):
         "v92_training": training,
         "srtp": srtp,
         "sip_media": media,
+        "sip_audio": audio,
         "isdn_auto_rate": isdn_auto_rate,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
@@ -617,6 +621,8 @@ def supervise_software(config, plan, directory, child_factory):
         srtp = plan.get("srtp", False)
         media = plan.get("sip_media", {})
         result["sip_media_requested"] = media
+        audio = plan.get("sip_audio", {})
+        result["sip_audio_requested"] = audio
         result["srtp_requested"] = srtp
         result["v92_training_requested"] = training
         result["etc_requested"] = etc
@@ -673,6 +679,10 @@ def supervise_software(config, plan, directory, child_factory):
                 command.extend([option, media[key]])
 
         if answerer_name == "binmodem":
+            if "law" in audio:
+                command.extend(["--sip-law", audio["law"]])
+            if "ptime_ms" in audio:
+                command.extend(["--sip-ptime", str(audio["ptime_ms"])])
             command.append("--echo")
 
             if pair_raw:
@@ -768,6 +778,9 @@ def supervise_software(config, plan, directory, child_factory):
 
         if media:
             originator.sip_media = media
+
+        if caller_name == "binmodem":
+            originator.sip_audio = audio
 
         device = originator.start()
 
@@ -1007,6 +1020,17 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if audio:
+                observe_audio = (sip_audio.observe_binmodem if caller_name == "binmodem"
+                                 else sip_audio.observe_dmodem)
+                result["caller_sip_audio"] = observe_audio(caller_native_log)
+                result["sip_audio_verified"] = (
+                    sip_audio.verified(audio, result["caller_sip_audio"])
+                    and sip_audio.verified(audio, answer.get("sip_audio", {}))
+                )
+                if not result["sip_audio_verified"]:
+                    result["sip_audio_error"] = "Bilateral negotiated G.711/ptime evidence missing"
 
             if plan.get("sip_media", {}).get("SIP_L16") == "yes":
                 result["caller_l16"] = srtp_policy.observe_l16(caller_native_log)

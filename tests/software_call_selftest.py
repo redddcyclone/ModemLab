@@ -1641,6 +1641,39 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 verify_compression(name, connect)
 
+    def test_native_g711_and_ptime(self):
+        import sip_audio
+        for law in ("alaw", "ulaw"):
+            for pair in (("binmodem", "binmodem"), ("binmodem", "dmodem"),
+                         ("dmodem", "binmodem")):
+                plan = build_software_plan(config(), args(
+                    modem=pair[0], server=pair[1], mode="v34", sip_law=law))
+                self.assertEqual(plan["sip_audio"], {"law": law})
+        for ptime in (10, 20, 30, 40):
+            plan = build_software_plan(config(), args(
+                modem="binmodem", server="binmodem", mode="v34",
+                sip_law="alaw", sip_ptime=ptime))
+            self.assertEqual(plan["sip_audio"], {"law": "alaw", "ptime_ms": ptime})
+            self.assertIn(f"ptime_ms = {ptime}", sip_audio.account_lines(plan["sip_audio"]))
+        self.assertIn("laws = a", sip_audio.account_lines({"law": "alaw"}))
+        self.assertIn("laws = mu", sip_audio.account_lines({}))
+        for pair, opts in (
+                (("dmodem", "dmodem"), {"sip_law": "alaw"}),
+                (("binmodem", "libv90modem"), {"sip_law": "ulaw"}),
+                (("binmodem", "dmodem"), {"sip_ptime": 10}),
+                (("binmodem", "binmodem"), {"sip_ptime": 5})):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(
+                    modem=pair[0], server=pair[1], mode="v34", **opts))
+        native = sip_audio.observe_binmodem("[ 1.0] sip: answered; PCMA with 127.0.0.1:1234, 10 ms packets")
+        self.assertTrue(sip_audio.verified({"law": "alaw", "ptime_ms": 10}, native))
+        self.assertFalse(sip_audio.verified({"law": "ulaw"}, native))
+        self.assertFalse(sip_audio.verified({"ptime_ms": 20}, native))
+        self.assertFalse(sip_audio.verified({"law": "alaw"}, {}))
+        peer = sip_audio.observe_dmodem("call 1: media up, PCMA, to 127.0.0.1:1234")
+        self.assertTrue(sip_audio.verified({"law": "alaw"}, peer))
+        self.assertFalse(sip_audio.verified({"ptime_ms": 10}, peer))
+
     def test_stage1b_media_and_auto_rate(self):
         from isdn_profiles import AUTO_RATE_MODES, configure_isdn
         from srtp_policy import observe_l16

@@ -468,7 +468,9 @@ def build_plan(config, args):
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
-            or getattr(args, "sip_l16", False)):
+            or getattr(args, "sip_l16", False)
+            or getattr(args, "sip_law", None) is not None
+            or getattr(args, "sip_ptime", None) is not None):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):
@@ -701,7 +703,9 @@ def build_manual_plan(config, args):
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
-            or getattr(args, "sip_l16", False)):
+            or getattr(args, "sip_l16", False)
+            or getattr(args, "sip_law", None) is not None
+            or getattr(args, "sip_ptime", None) is not None):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):

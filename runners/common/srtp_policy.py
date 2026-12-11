@@ -1,9 +1,11 @@
 """Explicit SRTP policy for direct software calls."""
 
 import re
+import sip_audio
 
 
 def add_option(parser):
+    sip_audio.add_option(parser)
     parser.add_argument(
         "--sip-l16", action="store_true",
         help="Prefer and require verified L16/8000 on a direct D-Modem V.ARC self-pair",

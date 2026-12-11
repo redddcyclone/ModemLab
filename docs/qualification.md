@@ -119,3 +119,21 @@ still requires the expected CONNECT rate on both ends. The framed
 upstream interface. The second option requests L16 first at both ends
 and requires bilateral native media evidence in addition to normal
 payload and teardown checks. It does not prove V.ARC carrier selection.
+
+### G.711 and RTP packetization
+
+```sh
+./lab run binmodem binmodem --mode v34 --sip-law alaw --sip-ptime 10
+./lab run binmodem dmodem --mode v34 --sip-law alaw
+./lab run dmodem binmodem --mode v34 --sip-law ulaw
+```
+
+Explicit G.711 law is supported through BinModem's native account
+configuration (single offered/accepted law); the peer must actually
+negotiate that law. Packetization of 10, 20, 30 or 40 ms is exposed
+for BinModem self-pairs only. Both endpoints must report the requested
+media settings before a strict payload result can pass. Packetization
+evidence is the native negotiated interval, not a packet-level
+loss/jitter measurement. Unspecified options retain the previous
+mu-law/20 ms account defaults. No A-law support is inferred for the
+libv90modem SIP adapter or v90modem.

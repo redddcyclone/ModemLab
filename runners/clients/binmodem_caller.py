@@ -2,6 +2,7 @@
 """BinModem originator using separate Unix DATA and control sockets."""
 
 import json
+import sip_audio
 import os
 import re
 import select
@@ -134,11 +135,9 @@ class BinModemCaller:
                 "username = binmodem-caller",
                 "password = unused",
                 "register = no",
-                "laws = mu",
-                "linear = no",
+                *sip_audio.account_lines(getattr(self, "sip_audio", {})),
                 f"local_port = {self.sip_port}",
                 "rtp_port = 0",
-                "ptime_ms = 20",
                 "transport = udp",
                 "t38 = no",
                 "",

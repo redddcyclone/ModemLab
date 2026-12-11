@@ -16,6 +16,7 @@ on:
       - .github/scripts/qualification-evidence.py
       - .github/scripts/modulation-qualification.py
       - .github/scripts/bearer-qualification.py
+      - .github/scripts/g711-qualification.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -125,6 +126,9 @@ jobs:
       - name: Digital bearer and transport qualification
         if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
         run: .venv/bin/python .github/scripts/bearer-qualification.py
+      - name: G.711 and RTP packetization qualification
+        if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
+        run: .venv/bin/python .github/scripts/g711-qualification.py
       - name: Preserve qualification evidence
         if: always()
         uses: actions/upload-artifact@v4
