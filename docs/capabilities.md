@@ -94,3 +94,10 @@ strict negotiated rate/record criteria and private-table restrictions.
 Stage 6B4g5b adds the D-Modem self-pair v34-aux profile (308 routes).
 The native 200 bit/s auxiliary PRBS must be independently verified on
 both ends; no arbitrary auxiliary payload interface is claimed.
+
+Stage 6B5a adds twelve mixed library legacy routes (V.22 1200 and exact
+V.32, with each of the other three backends in both directions) and five
+library self-pair V.32-family rate ceiling profiles (`v32bis-4800`, `v32bis-7200`, `v32bis-9600`, `v32bis-12000`, `v32bis-14400`).
+325 accepted routes. The V.22/V.32 selection depends on the other modem;
+no legacy library self-pair is advertised. Exact library carrier and
+bilateral self-pair rates are required. Pending live qualification.

@@ -25,6 +25,12 @@ CASES = [
     *[("binmodem", "binmodem", mode, 128) for mode in ("v23-600", "v23-reverse", "v23-reverse-600")],
     *[("v90modem", "v90modem", mode, 128 if mode == "v110-75" else 1024)
       for mode in ("clear", "v110-75", "v110-9600", "v110-38400", "v110-sync-9600", "v110-sync-14400", "v110-sync-38400", "v120", "v120-ack", "clear-56", "v120-56", "v120-ack-56", "v120-v42bis", "v120-v42bis-56")],
+    *[(caller, answerer, mode, 256)
+      for peer in ("dmodem", "binmodem", "v90modem")
+      for caller, answerer in (("libv90modem", peer), (peer, "libv90modem"))
+      for mode in ("v22-1200", "v32")],
+    *[("libv90modem", "libv90modem", mode, 1024)
+      for mode in ("v32bis-4800", "v32bis-7200", "v32bis-9600", "v32bis-12000", "v32bis-14400",)],
     ("libv90modem", "libv90modem", "v32terbo", 4096),
     ("libv90modem", "binmodem", "v32terbo", 4096),
     ("binmodem", "libv90modem", "v32terbo", 4096),
@@ -63,6 +69,11 @@ def carrier(report, caller, answerer, mode):
         return "BILATERAL_CARRIER_MATCH" if matched else "FALLBACK_OR_UNCONFIRMED"
     if mode == "hst-xid":
         return "BILATERAL_HST_XID_MNP" if report.get("hst_xid_verified") else "FALLBACK_OR_UNCONFIRMED"
+    import library_legacy
+    if library_legacy.required({"modem":caller,"server_name":answerer,"client_mode":mode}):
+        if not report.get("library_legacy_verified"):
+            return "FALLBACK_OR_UNCONFIRMED"
+        return "BILATERAL_CARRIER_MATCH" if caller == answerer else "LIBRARY_CARRIER_MATCH"
     if mode in ("v32terbo", "vfc"):
         native = [t.lower().replace(".", "").replace(" ", "")
                   for b, t in zip((caller, answerer), banners) if b == "libv90modem"]

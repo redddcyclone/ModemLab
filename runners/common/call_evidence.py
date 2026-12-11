@@ -46,6 +46,9 @@ def required_controls(plan):
         checks.append("library_pcm_verified")
     if plan.get("modem") == plan.get("server_name") == "dmodem" and plan.get("client_mode") == "v34-aux":
         checks.append("v34_aux_verified")
+    import library_legacy
+    if library_legacy.required(plan):
+        checks.append("library_legacy_verified")
     return checks
 
 

@@ -991,3 +991,21 @@ and control streams. They do not run a live modem call or change a
 physical modem's feature records. The native D-Modem link tests remain
 separate. Operational exec-profile routing and Courier interoperability
 remain open. No firmware, upstream code or production binary changes.
+
+## Stage 6B5a: library legacy carrier and rate controls
+
+```sh
+./lab run libv90modem dmodem --mode v22-1200 --size 256 --error-control auto
+./lab run dmodem libv90modem --mode v32 --size 256 --error-control auto
+./lab run libv90modem libv90modem --mode v32bis-7200 --size 1K --error-control auto
+```
+
+Both mixed directions are accepted with D-Modem, BinModem and v90modem.
+The frozen public API ignores rate ceilings for V.22; the remote peer
+requests the mode. V.32 identity comes from the remote rate signal, not
+a rate cap. The adapter uses the native modulation mask and rejects
+wrong library carrier before releasing data. Five V.32-family self-pair
+profiles expose the native symmetric ceiling at 4800, 7200, 9600,
+12000 and 14400; both initial connection banners must match the requested
+rate. These are rate profiles, not a forced V.32 handshake. All 17 routes
+have live CI cases with exact payload and normal termination; pending CI.

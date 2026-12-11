@@ -1100,6 +1100,13 @@ def supervise_software(config, plan, directory, child_factory):
                 directory / "caller.log"
             ).read_text(errors="replace")
 
+            import library_legacy
+            if library_legacy.required(plan):
+                result["library_legacy_verified"] = library_legacy.verify(
+                    plan, result.get("connect"), answer.get("connect"))
+                if not result["library_legacy_verified"]:
+                    result["library_legacy_error"] = "Missing exact native library carrier or requested rate"
+
             if caller_name == answerer_name == "dmodem" and plan["client_mode"] == "v34-aux":
                 from v34_aux import observe
                 result["caller_v34_aux"] = observe(result.get("connect"), caller_native_log)

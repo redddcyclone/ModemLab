@@ -38,7 +38,8 @@ from live_log import LiveLog, live_log_enabled
 
 MODES = (
     "v90", "v92", "v34", "v32bis",
-    "v22bis", "v21", "b103", "b212",
+    "v22bis", "v22-1200", "v32", "v21", "b103", "b212",
+    "v32bis-4800", "v32bis-7200", "v32bis-9600", "v32bis-12000", "v32bis-14400",
     "x2", "k56", "x2-31200", "k56-real", "k56-v2", "k56-60k", "hst", "hst-xid",
     "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "v23-half", "v23-half-600",
 )

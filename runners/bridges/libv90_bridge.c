@@ -33,6 +33,8 @@ static unsigned cleardown_blocks;
 static int policy_error;
 static int bell103_answerer;
 static int bell212_requested;
+static int legacy_exact_conn;
+static int legacy_exact_rate;
 static int proprietary_pcm_originator;
 static int hst_requested;
 static int hst_xid;
@@ -201,6 +203,15 @@ static void on_event(void *user, v90m_event event)
 
     case V90M_EV_CONNECTED: {
         v90m_ec_cfg cfg;
+
+        if ((legacy_exact_conn && v90m_get_conn(modem) != legacy_exact_conn) ||
+            (legacy_exact_rate && (state.tx_bps != legacy_exact_rate ||
+                                   state.rx_bps != legacy_exact_rate))) {
+            fprintf(stderr, "MODEMLAB_LEGACY_UNEXPECTED_CARRIER %s %d/%d\n",
+                    v90m_conn_name(v90m_get_conn(modem)), state.tx_bps, state.rx_bps);
+            policy_error = 1;
+            break;
+        }
 
         /* The upstream x2/K56 clients are digital test peers. A V.34
          * fallback is not a successful requested proprietary call. */
@@ -435,6 +446,21 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
         cfg->max_up_bps = 16800;
     } else if (!strcmp(mode, "v34")) {
         cfg->modulations = V90M_MOD_V34;
+    } else if (!strcmp(mode, "v32")) {
+        /* Exact V.32 is identified by the remote rate signal. A rate
+         * ceiling alone cannot force a legacy V.32 wire handshake. */
+        cfg->modulations = V90M_MOD_V32BIS;
+        cfg->max_down_bps = cfg->max_up_bps = 9600;
+        legacy_exact_conn = V90M_CONN_V32;
+    } else if (!strncmp(mode, "v32bis-", 7)) {
+        char *end = NULL;
+        long rate = strtol(mode + 7, &end, 10);
+        if (*end || (rate != 4800 && rate != 7200 && rate != 9600 &&
+                     rate != 12000 && rate != 14400))
+            return -1;
+        cfg->modulations = V90M_MOD_V32BIS;
+        cfg->max_down_bps = cfg->max_up_bps = (int)rate;
+        legacy_exact_rate = (int)rate;
     } else if (!strcmp(mode, "v32bis")) {
         cfg->modulations = V90M_MOD_V32BIS;
     } else if (!strcmp(mode, "v32terbo")) {
@@ -465,6 +491,11 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
             cfg->options |= V90M_OPT_V23_CALLER_FWD;
         if (strstr(mode, "600"))
             cfg->max_down_bps = cfg->max_up_bps = 600;
+    } else if (!strcmp(mode, "v22-1200")) {
+        /* The rate is selected by the peer; V.22 rate ceilings are unused. */
+        cfg->modulations = V90M_MOD_V22;
+        legacy_exact_conn = V90M_CONN_V22;
+        legacy_exact_rate = 1200;
     } else if (!strcmp(mode, "v22bis")) {
         cfg->modulations = V90M_MOD_V22;
     } else if (!strcmp(mode, "v21")) {

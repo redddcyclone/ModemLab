@@ -48,6 +48,13 @@ PAIR_MODES[("libv90modem", "libv90modem")] += (
     "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "hst-xid", "v23-half", "v23-half-600", "x2", "k56", "x2-31200", "k56-real", "k56-v2", "k56-60k",
 )
 
+# A non-library peer requests the legacy wire mode; the library must
+# independently identify it. No library legacy self-pair is advertised.
+for peer in ("dmodem", "binmodem", "v90modem"):
+    for pair in (("libv90modem", peer), (peer, "libv90modem")):
+        PAIR_MODES[pair] += ("v22-1200", "v32")
+PAIR_MODES[("libv90modem", "libv90modem")] += ("v32bis-4800", "v32bis-7200", "v32bis-9600", "v32bis-12000", "v32bis-14400",)
+
 SUPPORTED_PAIRS = frozenset(PAIR_MODES)
 
 def report():

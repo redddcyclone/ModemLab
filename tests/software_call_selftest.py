@@ -2387,6 +2387,27 @@ class SoftwareTests(unittest.TestCase):
                     mode=mode,
                 )
 
+    def test_library_legacy_profiles(self):
+        from library_legacy import RATE_MODES, observe, verify
+        from libv90modem import MODES
+        from libv90modem_caller import LibV90Caller
+        for mode in RATE_MODES:
+            rate = int(mode.split("-")[1])
+            self.assertIn(mode, MODES)
+            self.assertEqual(LibV90Caller(ROOT / "unused", ROOT, 15060, 90, 120, mode=mode).mode, mode)
+            plan = build_software_plan(config(), args(modem="libv90modem", server="libv90modem", mode=mode))
+            banner = f"{rate}/{rate} V.32bis"
+            self.assertTrue(verify(plan, banner, banner))
+            self.assertFalse(verify(plan, banner, "9600/4800 V.32bis"))
+            self.assertFalse(verify(plan, banner, ""))
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(modem="binmodem", server="libv90modem", mode=mode))
+        self.assertTrue(observe("v22-1200", "1200/1200 V.22"))
+        self.assertFalse(observe("v22-1200", "1200/1200 V.22bis"))
+        self.assertFalse(observe("v22-1200", "2400/2400 V.22"))
+        self.assertTrue(observe("v32", "9600/9600 V.32"))
+        self.assertFalse(observe("v32", "9600/9600 V.32bis"))
+
     def test_v32bis_software_matrix(self):
         backends = (
             "v90modem", "dmodem",
@@ -2470,10 +2491,6 @@ class SoftwareTests(unittest.TestCase):
                     )
 
     def test_v32_software_matrix(self):
-        supported = {
-            "v90modem", "dmodem", "binmodem",
-        }
-
         backends = (
             "v90modem", "dmodem",
             "libv90modem", "binmodem",
@@ -2491,7 +2508,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="v32",
                     )
 
-                    if not {caller, answerer} <= supported:
+                    if caller == answerer == "libv90modem":
                         with self.assertRaises(ValueError):
                             build_software_plan(config(), options)
                         continue
@@ -2622,10 +2639,6 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(caller.native_mode, "V21")
 
     def test_v22_1200_software_matrix(self):
-        supported = {
-            "v90modem", "dmodem", "binmodem",
-        }
-
         backends = (
             "v90modem", "dmodem",
             "libv90modem", "binmodem",
@@ -2643,7 +2656,7 @@ class SoftwareTests(unittest.TestCase):
                         mode="v22-1200",
                     )
 
-                    if not {caller, answerer} <= supported:
+                    if caller == answerer == "libv90modem":
                         with self.assertRaises(ValueError):
                             build_software_plan(
                                 config(), options,
