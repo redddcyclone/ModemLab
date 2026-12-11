@@ -233,6 +233,9 @@ def build_software_plan(config, args):
         raise ValueError("Invalid transfer window")
 
     size = parse_size(setting("size", "roundtrip_bytes", 65536))
+    if args.mode in ("v23-half", "v23-half-600"):
+        from v23_half import validate_burst
+        validate_burst(size, args.window, parse_rate(setting("rate", "roundtrip_rate_bps", 0)))
     recovery = library_recovery.validate(getattr(args, "library_recovery", "off"), *pair, args.mode, policy, size)
 
     return {
@@ -269,7 +272,7 @@ def build_software_plan(config, args):
 
 def make_direct_config(
     directory, config, answerer_port, handshake_timeout,
-    answerer_name,
+    answerer_name, v23_half_bytes=0,
 ):
     if answerer_name not in ANSWERERS:
         raise ValueError("Unsupported software answerer")
@@ -305,6 +308,7 @@ def make_direct_config(
         "",
         "[testing]",
         f"handshake_timeout = {handshake_timeout}",
+        f"v23_half_bytes = {v23_half_bytes}",
         "",
         "[capture]",
         "audio = true",
@@ -386,7 +390,7 @@ def requires_answerer_data_ready(caller, answerer, mode):
         "varc", "varc-qam", "varc-pcm",
         "v29-fastpos",
         "v22-fast", "v22bis-fast", "b212-fast",
-        "v70", "hst-xid",
+        "v70", "hst-xid", "v23-half", "v23-half-600",
     ):
         return True
 
@@ -549,7 +553,7 @@ def supervise_software(config, plan, directory, child_factory):
     answerer_config = make_direct_config(
         directory, config,
         answerer_port, handshake,
-        answerer_name,
+        answerer_name, plan["size"] if plan["client_mode"] in ("v23-half", "v23-half-600") else 0,
     )
 
     packet_capture = PacketCapture(
@@ -825,6 +829,8 @@ def supervise_software(config, plan, directory, child_factory):
 
         if caller_name == "libv90modem":
             originator.native_cleardown = cleardown
+            if plan["client_mode"] in ("v23-half", "v23-half-600"):
+                originator.v23_bytes = plan["size"]
 
         if compression != "auto":
             result["caller_compression_configuration"] = (
@@ -1047,6 +1053,14 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan["client_mode"] in ("v23-half", "v23-half-600"):
+                from v23_half import observe_half
+                result["caller_v23_half"] = observe_half(caller_native_log, True, plan["client_mode"], plan["size"])
+                result["v23_half_verified"] = bool(result["caller_v23_half"]["verified"]
+                    and answer.get("v23_half", {}).get("verified"))
+                if not result["v23_half_verified"]:
+                    result["v23_half_error"] = "Missing bilateral switched-carrier evidence"
 
             if plan["client_mode"] == "hst-xid":
                 from hst_xid import observe_xid

@@ -46,7 +46,7 @@ class LibV90Caller:
 
         if mode not in (
             "v21", "b103", "b212", "v22bis", "v32bis", "v34", "v90", "v92",
-            "v32terbo", "vfc", "hst-xid", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
+            "v32terbo", "vfc", "hst-xid", "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "v23-half", "v23-half-600",
         ):
             raise ValueError(
                 f"Unsupported libv90modem caller mode: {mode}"
@@ -56,6 +56,7 @@ class LibV90Caller:
         self.ec_policy = "auto"
         self.compression = "auto"
         self.native_cleardown = False
+        self.v23_bytes = 0
         self.native_ec = None
 
         self.port = None
@@ -451,6 +452,7 @@ class LibV90Caller:
                         bufsize=0,
                         env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression,
                                  MODEMLAB_LIB_RECOVERY="off",
+                                 MODEMLAB_V23_BYTES=str(self.v23_bytes),
                                  MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0"),
                         pass_fds=(fd,),
                         start_new_session=True,

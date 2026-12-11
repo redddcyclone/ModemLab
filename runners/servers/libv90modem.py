@@ -38,7 +38,7 @@ MODES = (
     "v90", "v92", "v34", "v32bis",
     "v22bis", "v21", "b103", "b212",
     "x2", "k56", "hst", "hst-xid",
-    "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600",
+    "v32terbo", "vfc", "v23c", "v23-600", "v23-reverse", "v23-reverse-600", "v23-half", "v23-half-600",
 )
 
 FRAME = 160
@@ -473,6 +473,12 @@ def run(args):
         "libv90modem", "libv90modem", args.mode, args.error_control)
     if recovery != "off" and args.smoke:
         raise ValueError("Recovery requires a data call")
+    v23_bytes = 0
+    if args.mode in ("v23-half", "v23-half-600"):
+        from v23_half import validate_burst
+        v23_bytes = validate_burst(config.get("testing", {}).get("v23_half_bytes", 0))
+        if args.smoke:
+            raise ValueError("V.23 half duplex requires a bounded binary peer")
     server = config["servers"]["libv90modem"]
 
     repository = project_path(server["repository"])
@@ -812,7 +818,8 @@ def run(args):
                             process = subprocess.Popen(
                                 [str(bridge), args.mode, args.error_control],
                                 env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
-                                         MODEMLAB_LIB_RECOVERY=recovery),
+                                         MODEMLAB_LIB_RECOVERY=recovery,
+                                         MODEMLAB_V23_BYTES=str(v23_bytes)),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -1138,6 +1145,12 @@ def run(args):
                     and result["error_control_verified"]
                     is not True
                 ):
+                    result["success"] = False
+
+            if v23_bytes:
+                from v23_half import observe_half
+                result["v23_half"] = observe_half(text, False, args.mode, v23_bytes)
+                if not result["v23_half"]["verified"]:
                     result["success"] = False
 
             if args.mode == "hst-xid":

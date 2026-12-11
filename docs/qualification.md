@@ -582,3 +582,23 @@ roundtrip payload; fallback to V.22bis is not accepted. Adds one
 live self-pair route, leaving legacy HST and other peer routes
 unchanged. Native simulator API qualification already passed;
 live SIP qualification pending.
+
+### Stage 5D2: V.23 switched carrier
+
+```sh
+./lab run libv90modem libv90modem --mode v23-half --size 128 --error-control auto --timeout 180
+./lab run libv90modem libv90modem --mode v23-half-600 --size 128 --error-control auto --timeout 180
+```
+
+Two bounded native half-duplex self-pair profiles, 1200 and 600 bit/s.
+One unpaced burst of 1–256 bytes, DTE window at least the burst size.
+Caller queues the full burst, asserts native RTS, waits for native
+sending and queue drain, then releases RTS. Answerer queues its echo
+but requests RTS only after receiving the full burst and observing
+native quiet following a received carrier. Both sides record native
+turn changes, RTS return codes, rates, zero frame errors and exact byte
+counts. A normal binary roundtrip hash and bilateral turn proof are
+required. This is not an arbitrary interactive half-duplex terminal
+or an automatic multi-burst protocol. A standalone answerer needs
+testing.v23_half_bytes configured to the expected burst size.
+Existing asymmetric V.23 profiles are unchanged. Pending live CI.

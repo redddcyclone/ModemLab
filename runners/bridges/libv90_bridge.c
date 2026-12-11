@@ -38,6 +38,11 @@ static int hst_xid;
 static int hst_xid_stopped;
 static int hst_xid_moving;
 static int v23_requested;
+static int v23_half;
+static unsigned long v23_bytes;
+static int v23_stage;
+static int v23_last_turn = -1;
+static int v23_saw_send, v23_saw_receive;
 static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
@@ -238,6 +243,14 @@ static void on_event(void *user, v90m_event event)
             break;
         }
 
+        if (v23_half &&
+            (state.modulation != V90M_CONN_V23 ||
+             state.tx_bps != v23_half || state.rx_bps != v23_half)) {
+            fprintf(stderr, "MODEMLAB_V23_HALF_UNEXPECTED_CARRIER\n");
+            policy_error = 1;
+            break;
+        }
+
         if (async_dte) {
             v90m_async_reset(async_dte);
             ec_on = 1;
@@ -412,11 +425,23 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
         cfg->modulations = V90M_MOD_VFC;
         cfg->max_down_bps = cfg->max_up_bps = 28800;
     } else if (!strcmp(mode, "v23c") || !strcmp(mode, "v23-600") ||
-               !strcmp(mode, "v23-reverse") || !strcmp(mode, "v23-reverse-600")) {
+               !strcmp(mode, "v23-reverse") || !strcmp(mode, "v23-reverse-600") ||
+               !strcmp(mode, "v23-half") || !strcmp(mode, "v23-half-600")) {
         if (strcmp(ec_policy, "auto"))
             return -1;
         v23_requested = 1;
         cfg->modulations = V90M_MOD_V23;
+        if (strstr(mode, "half")) {
+            const char *count = getenv("MODEMLAB_V23_BYTES");
+            char *end = NULL;
+            v23_bytes = count ? strtoul(count, &end, 10) : 0;
+            if (!count || !end || *end || !v23_bytes || v23_bytes > 256)
+                return -1;
+            v23_half = strstr(mode, "600") ? 600 : 1200;
+            cfg->modulations |= V90M_OPT_V23_HALF;
+            if (!originator)
+                cfg->modulations |= V90M_MOD_V22;
+        }
         if (strstr(mode, "reverse"))
             cfg->options |= V90M_OPT_V23_CALLER_FWD;
         if (strstr(mode, "600"))
@@ -553,6 +578,13 @@ static int pump_originator(void)
 
     space = payload_write_space();
 
+    if (v23_half) {
+        if (echoed >= v23_bytes)
+            return 0;
+        if (space > v23_bytes - echoed)
+            space = v23_bytes - echoed;
+    }
+
     if (space > sizeof input)
         space = sizeof input;
 
@@ -586,6 +618,40 @@ static int pump_originator(void)
     return 0;
 }
 
+
+/* Bounded two-turn experiment. Request the native switched carrier
+ * only after the entire burst is queued; the answerer waits for a
+ * received carrier and native QUIET, not a guessed timer. */
+static int v23_half_tick(void)
+{
+    int turn = v90m_v23_turn(modem);
+    if (turn < 0 || received > v23_bytes || echoed > v23_bytes)
+        return -1;
+    if (turn != v23_last_turn) {
+        fprintf(stderr, "MODEMLAB_V23_TURN %d\n", turn);
+        v23_last_turn = turn;
+    }
+    if (turn == V90M_V23_RECEIVING)
+        v23_saw_receive = 1;
+    if (turn == V90M_V23_SENDING && v23_stage == 1)
+        v23_saw_send = 1;
+    if (v23_stage == 0 && echoed == v23_bytes &&
+        turn == V90M_V23_QUIET &&
+        (originator || (v23_saw_receive && received == v23_bytes))) {
+        int rc = v90m_v23_rts(modem, 1);
+        fprintf(stderr, "MODEMLAB_V23_RTS on rc=%d bytes=%lu\n", rc, v23_bytes);
+        if (rc != V90M_OK) return -1;
+        v23_stage = 1;
+    }
+    if (v23_stage == 1 && v23_saw_send &&
+        !v90m_async_tx_pending(async_dte)) {
+        int rc = v90m_v23_rts(modem, 0);
+        fprintf(stderr, "MODEMLAB_V23_RTS off rc=%d bytes=%lu\n", rc, v23_bytes);
+        if (rc != V90M_OK) return -1;
+        v23_stage = 2;
+    }
+    return 0;
+}
 
 int main(int argc, char **argv)
 {
@@ -960,6 +1026,12 @@ int main(int argc, char **argv)
             }
         }
 
+        if (v23_half && ec_on && v23_half_tick() != 0) {
+            fprintf(stderr, "MODEMLAB_V23_HALF_POLICY_ERROR\n");
+            status = 1;
+            break;
+        }
+
         /* One host request, outside the event callback and after user data.
          * Keep the EC endpoint and queues intact across the operation. */
         if (!originator && !recovery_requested &&
@@ -1024,6 +1096,15 @@ int main(int argc, char **argv)
 
         if (!hst_link_ready)
             status = 1;
+    }
+
+    if (v23_half) {
+        int ok = v23_stage == 2 && v23_saw_send && v23_saw_receive &&
+            received == v23_bytes && echoed == v23_bytes &&
+            v90m_async_frame_errors(async_dte) == 0;
+        fprintf(stderr, "MODEMLAB_V23_HALF_FINAL rate=%d bytes=%lu ok=%d\n",
+                v23_half, v23_bytes, ok);
+        if (!ok) status = 1;
     }
 
     if (async_dte)

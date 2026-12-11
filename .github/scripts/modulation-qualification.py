@@ -20,6 +20,8 @@ CASES = [
     ("binmodem", "libv90modem", "v32terbo", 4096),
     ("libv90modem", "libv90modem", "vfc", 4096),
     ("libv90modem", "libv90modem", "hst-xid", 1024),
+    ("libv90modem", "libv90modem", "v23-half", 128),
+    ("libv90modem", "libv90modem", "v23-half-600", 128),
     ("libv90modem", "dmodem", "vfc", 4096),
     ("dmodem", "libv90modem", "vfc", 4096),
     *[("libv90modem", "libv90modem", mode, 256)
@@ -35,6 +37,8 @@ def carrier(report, caller, answerer, mode):
         native = [t.lower().replace(".", "").replace(" ", "")
                   for b, t in zip((caller, answerer), banners) if b == "libv90modem"]
         return "LIBRARY_CARRIER_MATCH" if native and all(mode in t for t in native) else "FALLBACK_OR_UNCONFIRMED"
+    if mode in ("v23-half", "v23-half-600"):
+        return "BILATERAL_SWITCHED_CARRIER" if report.get("v23_half_verified") else "FALLBACK_OR_UNCONFIRMED"
     if mode.startswith("v23"):
         fast = 600 if mode.endswith("600") else 1200
         rates = (fast, 75) if "reverse" in mode else (75, fast)

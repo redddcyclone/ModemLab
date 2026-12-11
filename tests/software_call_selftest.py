@@ -3360,6 +3360,26 @@ class SoftwareTests(unittest.TestCase):
         self.assertFalse(observe_xid(log.replace("trigger=1","trigger=0"))["verified"])
         self.assertTrue(requires_answerer_data_ready("libv90modem","libv90modem","hst-xid"))
 
+    def test_v23_half_duplex(self):
+        from v23_half import observe_half
+        for mode,rate in (("v23-half",1200),("v23-half-600",600)):
+            plan=build_software_plan(config(),args(modem="libv90modem",server="libv90modem",mode=mode,size=128))
+            self.assertEqual(plan["size"],128)
+            for extra in ({"size":257},{"size":128,"window":64},{"size":128,"rate":100}):
+                options=dict(modem="libv90modem",server="libv90modem",mode=mode)
+                options.update(extra)
+                with self.assertRaises(ValueError):
+                    build_software_plan(config(),args(**options))
+            log="\n".join((f"CONNECT {rate}/{rate} V.23","MODEMLAB_EC_PROTOCOL raw",
+                "MODEMLAB_V23_TURN 0","MODEMLAB_V23_RTS on rc=0 bytes=128",
+                "MODEMLAB_V23_TURN 1","MODEMLAB_V23_RTS off rc=0 bytes=128",
+                "MODEMLAB_V23_TURN 0","MODEMLAB_V23_TURN 2",
+                f"MODEMLAB_V23_HALF_FINAL rate={rate} bytes=128 ok=1",
+                "MODEMLAB_ASYNC_FRAME_ERRORS 0","STATS rx=128 tx=128"))
+            self.assertTrue(observe_half(log,True,mode,128)["verified"])
+            self.assertFalse(observe_half(log,False,mode,128)["verified"])
+            self.assertFalse(observe_half(log.replace("MODEMLAB_V23_TURN 2","ignored"),True,mode,128)["verified"])
+
     def test_v26ter_software_matrix(self):
         supported = {"dmodem", "binmodem"}
 
