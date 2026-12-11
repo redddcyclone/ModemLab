@@ -67,6 +67,22 @@ PROFILES = {
 }
 
 
+# Existing leased inventory subsets, not extra coverage.
+LEASED_GROUPS = {
+    "leased-2wire": (("leased_call_test", "dsp/test", "Leased/TwoWire.Connects/*", 9),),
+    "leased-4wire": (("leased_call_test", "dsp/test", "Leased/FourWire.Connects/*", 11),),
+    "leased-recovery": (("leased_call_test", "dsp/test", "FourWirePlain.*:FourWireRates.*:FourWireResync.*:Leased/TwoWireRetrain.*:TwoWireNoise.*", 9),),
+    "leased-loops": (("leased_call_test", "dsp/test", "Leased/RemoteLoop.*:Leased/V22Loop2.*:RemoteLoopData.*:LocalLoop.*:V250Test.*", 17),),
+    "leased-v13": (("leased_call_test", "dsp/test", "SimulatedCarrier.*", 1),),
+    "leased-v91": (("leased_call_test", "dsp/test", "Leased/FourWireV91.*:FourWireV91Line.*", 5),),
+}
+ALL_PROFILES = tuple(PROFILES) + ("v80-native",)
+PROFILES.update(LEASED_GROUPS)
+PROFILES["v80-native"] = (
+    ("link_test", "link", "Link.V80*", 9),
+    ("core_test", "core/test", "Core.V80:Core.V80Retrain", 2),
+)
+
 def fetchcontent_option(allow_fetch=False):
     return "-DFETCHCONTENT_FULLY_DISCONNECTED=" + ("OFF" if allow_fetch else "ON")
 
@@ -167,6 +183,9 @@ def selftest():
 
     checks = [
         len(expected) == 3,
+        sum(items[0][3] for items in LEASED_GROUPS.values()) == 52,
+        not set(LEASED_GROUPS).intersection(ALL_PROFILES),
+        sum(item[3] for item in PROFILES["v80-native"]) == 11,
         fetchcontent_option() == "-DFETCHCONTENT_FULLY_DISCONNECTED=ON",
         fetchcontent_option(True) == "-DFETCHCONTENT_FULLY_DISCONNECTED=OFF",
         len({test_key(p, t[0], True) for p in PROFILES for t in PROFILES[p]})
@@ -252,7 +271,7 @@ def main():
     }
 
     profiles = (
-        tuple(PROFILES) if args.profile == "all"
+        ALL_PROFILES if args.profile == "all"
         else (args.profile,)
     )
 
@@ -265,7 +284,7 @@ def main():
 
     try:
         report["revision"] = revision(repository)
-        require(clean(repository), "D-Modem sources modified")
+        require(report["revision"] == "eca65efb557680bd723bb46d3124465fc7dd9d9b" and clean(repository), "Unexpected or modified D-Modem source")
 
         before = hashlib.sha256(binary.read_bytes()).hexdigest()
         report["production_before"] = before

@@ -1118,3 +1118,32 @@ Native DCE framing, shielding, frame indications, payload identity and
 escape/ATO/EOT/ATH required. FCS0 means no native FCS, not CRC validation.
 Raw DTE traces, capture, settings, native logs and source snapshots are
 retained. Pending live CI; no new synchronous modem implementation.
+
+## Stage 6B5h: native frontends and circuit selection
+
+```sh
+./lab native-frontends list
+./lab native-frontends build binmodem
+./lab native-frontends run binmodem -- --telnet localhost:2323
+./lab native-frontends run binmodem -- --devices
+./lab native-frontends run binmodem -- --live --in INPUT --out OUTPUT
+./lab native-frontends run binmodem -- --sip ACCOUNT
+./lab native-frontends build modem-dial
+./lab native-frontends run modem-dial -- --list
+./lab native-frontends run dmodemd -- --help
+./lab line leased-2wire --allow-fetch
+./lab line leased-4wire --allow-fetch
+./lab line leased-recovery --allow-fetch
+./lab line leased-loops --allow-fetch
+./lab line leased-v13 --allow-fetch
+./lab line leased-v91 --allow-fetch
+./lab line v80-native --allow-fetch
+```
+
+Native args after `--` pass unchanged via exec. GUI includes RAS, Telnet
+BBS, COM/DOSBox, ZMODEM and audio. Build requires native dependencies and
+Rust; no automatic install. `--offline` disallows Cargo fetch. Output in
+build/native-frontends/<pin> leaves production binaries alone. Daemons
+use existing lab builds. CI tests seven builds/help, not actual GUI,
+external calls or hardware. Leased subsets partition 52 existing tests;
+V.80 native covers nine link and two core tests (one overlaps recovery).

@@ -84,7 +84,9 @@ ModemLab $VERSION
 Usage:
   ./lab help
   ./lab protocol {v150|v152-red|v152-ptime10|srtp|l16|sip-tcp|t38-transport|all|selftest}
-  ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|vendor|ppp-sync|all|selftest} [--allow-fetch]
+  ./lab line {link|recovery|leased|wideband|v52|voice|fax|services|vendor|ppp-sync|v80-native|all|selftest} [--allow-fetch]
+  ./lab line {leased-2wire|leased-4wire|leased-recovery|leased-loops|leased-v13|leased-v91} [--allow-fetch]
+  ./lab native-frontends {list|selftest|build|check|run} [PROGRAM] [-- NATIVE_ARGS]
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
@@ -397,6 +399,13 @@ main() {
             local PYTHON
             PYTHON="$(find_python)" || return 1
             "$PYTHON" "$ROOT/runners/common/x2_host.py" "$@"
+            ;;
+
+        native-frontends)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/native_frontends.py" "$@"
             ;;
 
         bin-native)
