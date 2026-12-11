@@ -1407,6 +1407,9 @@ fn main_result() -> Result<bool, String> {
     let mut args: Vec<String> =
         std::env::args().skip(1).collect();
 
+    if args.first().map(String::as_str) == Some("--fax-external-t38") {
+        return fax_document::external_t38(&args[1..]);
+    }
     if args.first().map(String::as_str) == Some("--fax-external") {
         return fax_document::external(&args[1..]);
     }

@@ -57,6 +57,9 @@ jobs:
           ./lab build binmodem
       - name: Mixed native fax calls
         run: .venv/bin/python .github/scripts/fax-interop-qualification.py
+      - name: Mixed native T.38 fax calls
+        if: ${{ !cancelled() && steps.build.outcome == 'success' }}
+        run: .venv/bin/python .github/scripts/fax-interop-qualification.py --profile t38
       - name: Independent TIFF endpoints
         if: ${{ !cancelled() && steps.build.outcome == 'success' }}
         run: |

@@ -440,3 +440,24 @@ with an unknown remote original. CI verifies both resolutions and
 rejects an incorrect expected page count even after native success.
 No provider registration, arbitrary remote URI, T.38 switching or
 new fax engine. The mixed SIP qualification remains separate.
+
+### Stage 4E4: mixed-engine T.38
+
+```sh
+./lab fax interop page1.pbm page2.pbm --direction all --profile t38
+```
+
+The libdmodem public terminal cannot migrate from audio to T.38.
+The external SIP endpoint therefore negotiates UDPTL before creating
+its native T.30 terminal. The call begins with PCMU signaling/media
+and switches via the existing SIP line; no external T.30 audio state
+is started or restarted. Once negotiated, the public libdmodem IFP
+mode exchanges packets with the existing BinModem UDPTL transport
+and advances its native clock in 160-sample intervals. Both ends
+must report T.38, native completion, ECM and exact page rasters.
+The external host and SIP side must agree on IFP tx/rx counters and
+version. Two new CI calls, both directions. No fallback in this
+explicit profile; refusal or negotiation timeout fails. Not V.34
+relay; BinModem does not implement that feature. This is mixed fax
+engines, not mixed SIP stacks. Independent TIFF endpoints retain
+their existing PCMU-only interface.

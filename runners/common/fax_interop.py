@@ -75,6 +75,26 @@ def observe(log,caller,count,resolution):
     return {"complete":True,"verified":verified,"status":fields,"blocks":int(blocks[0]),"engine_rc":int(wire[0][2])}
 
 
+def observe_t38(log,caller,count,resolution):
+    rows=STATUS.findall(log)
+    native=re.findall(r"^MODEMLAB_IFP blocks=(\d+) tx=(\d+) rx=(\d+) version=(\d+)$",log,re.M)
+    sip=re.findall(r"^MODEMLAB_EXTERNAL_T38 ended=(true|false) blocks=(\d+) tx=(\d+) rx=(\d+) engine_rc=(\d+)$",log,re.M)
+    negotiated=re.findall(r"^MODEMLAB_T38_NEGOTIATED version=(\d+) max=(\d+)$",log,re.M)
+    if not (len(rows)==len(native)==len(sip)==len(negotiated)==1):
+        return {"complete":False,"verified":False}
+    # Reuse the native TIFF status proof, but require both IFP counters
+    # and the negotiated T.38 version instead of the PCM-only markers.
+    synthetic=("\n".join(line for line in log.splitlines() if line.startswith("MODEMLAB_TIFF "))
+        +f"\nMODEMLAB_PCM_BLOCKS {native[0][0]}\n"
+        +f"MODEMLAB_EXTERNAL_FAX ended={sip[0][0]} blocks={sip[0][1]} engine_rc={sip[0][4]}\n")
+    ev=observe(synthetic,caller,count,resolution)
+    ev["verified"]=bool(ev["verified"] and native[0][:3]==sip[0][1:4]
+        and int(native[0][1])>0 and int(native[0][2])>0
+        and native[0][3]==negotiated[0][0] and int(native[0][3])<=2 and int(negotiated[0][1])>=96)
+    ev.update(t38=True,ifp_tx=int(native[0][1]),ifp_rx=int(native[0][2]),version=int(native[0][3]))
+    return ev
+
+
 def selftest():
     log=("MODEMLAB_TIFF receiver done=1 complete=1 ok=1 pages=2 rate=14400 ecm=1 fine=1 error=NO_ERROR\n"
          "MODEMLAB_PCM_BLOCKS 100\nMODEMLAB_EXTERNAL_FAX ended=true blocks=100 engine_rc=0\n")
@@ -84,6 +104,14 @@ def selftest():
             not observe(log,False,2,"standard")["verified"],
             not observe(log.replace("blocks=100","blocks=99"),False,2,"fine")["verified"],
             not observe(log.replace("engine_rc=0","engine_rc=1"),False,2,"fine")["verified"]]
+    t38=log.split("MODEMLAB_PCM_BLOCKS")[0]+(
+        "MODEMLAB_T38_NEGOTIATED version=0 max=400\n"
+        "MODEMLAB_IFP blocks=100 tx=11 rx=12 version=0\n"
+        "MODEMLAB_EXTERNAL_T38 ended=true blocks=100 tx=11 rx=12 engine_rc=0\n")
+    checks += [observe_t38(t38,False,2,"fine")["verified"],
+        not observe_t38(t38.replace("rx=12 engine","rx=13 engine"),False,2,"fine")["verified"],
+        not observe_t38(t38.replace("version=0 max","version=1 max"),False,2,"fine")["verified"],
+        not observe_t38(t38.replace("MODEMLAB_IFP","IGNORED"),False,2,"fine")["complete"]]
     print(f"Mixed fax evidence: {sum(checks)}/{len(checks)}")
     return all(checks)
 
@@ -105,9 +133,9 @@ def build_host(repo,build,directory,allow_fetch):
     return host
 
 
-def call(config,directory,binary,host,pages,resolution,direction,timeout):
+def call(config,directory,binary,host,pages,resolution,direction,timeout,profile="audio"):
     directory.mkdir()
-    report={"direction":direction,"success":False,"resolution":resolution,"forced":[]}
+    report={"direction":direction,"profile":profile,"success":False,"resolution":resolution,"forced":[]}
     capture=PacketCapture(config,directory,loopback=True)
     procs={}
     d_sender=direction=="dmodem-to-binmodem"
@@ -129,9 +157,11 @@ def call(config,directory,binary,host,pages,resolution,direction,timeout):
             is_d=(role=="caller")==d_sender
             cfg=directory/(role+"-sip.txt")
             account(cfg,own,peer)
+            if profile=="t38":
+                cfg.write_text(cfg.read_text().replace("t38 = no","t38 = yes"))
             uri=f"sip:modemlab@127.0.0.1:{peer}"
-            cmd=([str(binary),"--fax-external",str(cfg),role,uri,str(host),str(tiff),str(timeout)]
-                 if is_d else [str(binary),"--fax-document",str(cfg),role,uri,"audio",resolution,str(timeout)]
+            cmd=([str(binary),"--fax-external-t38" if profile=="t38" else "--fax-external",str(cfg),role,uri,str(host),str(tiff),str(timeout)]
+                 if is_d else [str(binary),"--fax-document",str(cfg),role,uri,profile,resolution,str(timeout)]
                  + (inputs if role=="caller" else []))
             with (directory/(role+".log")).open("wb") as log:
                 procs[role]=subprocess.Popen(cmd,cwd=directory,stdin=subprocess.DEVNULL,stdout=log,
@@ -153,7 +183,7 @@ def call(config,directory,binary,host,pages,resolution,direction,timeout):
         for role,proc in procs.items():
             is_d=(role=="caller")==d_sender
             log=(directory/(role+".log")).read_text(errors="replace")
-            ev=observe(log,role=="caller",len(pages),resolution) if is_d else evidence(log,"audio",role=="caller",len(pages),resolution,heights)
+            ev=(observe_t38 if profile=="t38" else observe)(log,role=="caller",len(pages),resolution) if is_d else evidence(log,profile,role=="caller",len(pages),resolution,heights)
             require(ev["complete"] and proc.returncode in (0,1),"Incomplete endpoint result: "+role)
             if not is_d:
                 require(ev["native_passed"]==(proc.returncode==0),"Native result mismatch")
@@ -191,7 +221,7 @@ def call(config,directory,binary,host,pages,resolution,direction,timeout):
 def run(config,args):
     directory=new_bundle(config,"fax-interop").resolve()
     directory.chmod(0o700)
-    report={"kind":"mixed-fax-sip","direction":args.direction,"tests":{},"success":False}
+    report={"kind":"mixed-fax-sip","direction":args.direction,"profile":args.profile,"tests":{},"success":False}
     try:
         d=project_path(config["servers"]["dmodem"]["repository"])
         b=project_path(config["servers"]["binmodem"]["repository"])
@@ -203,7 +233,7 @@ def run(config,args):
         with tempfile.TemporaryDirectory(prefix="modemlab-fax-interop-",dir="/tmp") as tmp:
             host=build_host(d,Path(tmp),directory,args.allow_fetch)
             for direction in DIRECTIONS if args.direction=="all" else (args.direction,):
-                report["tests"][direction]=call(config,directory/direction,binary,host,pages,args.resolution,direction,args.timeout)
+                report["tests"][direction]=call(config,directory/direction,binary,host,pages,args.resolution,direction,args.timeout,args.profile)
         report["after"]={"dmodem":revision(d),"daemon":digest(d/"build/dmodemd/dmodemd"),"binmodem":source_identity(b)}
         report["success"]=bool(clean(d) and report["before"]==report["after"]
             and report["tests"] and all(e["success"] for e in report["tests"].values()))
@@ -218,6 +248,7 @@ def main():
     p=argparse.ArgumentParser(description=__doc__)
     p.add_argument("pages",nargs="*",type=Path)
     p.add_argument("--direction",choices=(*DIRECTIONS,"all"),default="all")
+    p.add_argument("--profile",choices=("audio","t38"),default="audio")
     p.add_argument("--resolution",choices=("standard","fine"),default="fine")
     p.add_argument("--timeout",type=int,default=180)
     p.add_argument("--allow-fetch",action="store_true")

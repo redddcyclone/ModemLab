@@ -222,3 +222,119 @@ pub fn external(args: &[String]) -> Result<bool, String> {
     }
     outcome
 }
+
+
+// Negotiate T.38 before creating the external terminal: libdmodem's public
+// fax API cannot migrate a running audio T.30 session to T.38.
+pub fn external_t38(args: &[String]) -> Result<bool,String> {
+    use std::io::{Read,Write};
+    use std::process::{Command,Stdio};
+    if args.len()!=6 { return Err("External T.38: ACCOUNT ROLE URI HOST TIFF TIMEOUT".into()); }
+    let caller=match args[1].as_str() {"caller"=>true,"server"=>false,_=>return Err("Invalid role".into())};
+    let timeout:u64=args[5].parse().map_err(|_|"Invalid timeout")?;
+    if !(30..=900).contains(&timeout) { return Err("Invalid timeout".into()); }
+    let mut accounts=sip::Account::load(Path::new(&args[0])).map_err(|e|e.to_string())?;
+    if accounts.len()!=1 { return Err("Expected one account".into()); }
+    let line=sip::Line::open(accounts.pop().ok_or("Missing account")?,8000.0).map_err(|e|e.to_string())?;
+    line.set_fax(true);
+    eprintln!("MODEMLAB_FAX_READY");
+    let start=Instant::now();
+    let mut dialled=false;
+    let mut audio_at:Option<Instant>=None;
+    let mut samples=Vec::new();
+    let session=loop {
+        if start.elapsed()>=Duration::from_secs(timeout.min(25)) {
+            line.hang_up(); return Err("T.38 negotiation timeout".into());
+        }
+        if caller && !dialled && start.elapsed()>=Duration::from_millis(500) {
+            line.dial(&args[2]); dialled=true;
+        }
+        for msg in line.poll() {
+            if !caller && msg.contains("ATA to answer") { line.answer(); }
+            eprintln!("{msg}");
+        }
+        line.set_fax(true);
+        if let Some(session)=line.t38() { break session; }
+        if line.t38_refused() { line.hang_up(); return Err("T.38 rejected".into()); }
+        if line.up() {
+            let at=audio_at.get_or_insert_with(Instant::now);
+            samples.clear(); line.receive(&mut samples);
+            if !samples.is_empty() { line.transmit(&vec![0.0;samples.len()]); }
+            if at.elapsed()>=Duration::from_millis(500) { line.want_t38(); }
+        }
+        thread::sleep(Duration::from_millis(2));
+    };
+    if session.version>2 || session.far_max_datagram<96 {
+        line.hang_up(); return Err("Unsupported negotiated T.38 parameters".into());
+    }
+    let budget=(session.far_max_datagram-32).min(1024) as u16;
+    eprintln!("MODEMLAB_T38_NEGOTIATED version={} max={}",session.version,session.far_max_datagram);
+    let mut child=Command::new(&args[3]).args([&args[1],&args[4]]).arg("t38")
+        .stdin(Stdio::piped()).stdout(Stdio::piped()).stderr(Stdio::inherit())
+        .spawn().map_err(|e|e.to_string())?;
+    let outcome=(|| -> Result<bool,String> {
+        let mut input=child.stdin.take().ok_or("Missing IFP input")?;
+        let mut output=child.stdout.take().ok_or("Missing IFP output")?;
+        let put=|stream:&mut std::process::ChildStdin,n:u16| stream.write_all(&n.to_le_bytes()).map_err(|e|e.to_string());
+        let get=|stream:&mut std::process::ChildStdout| -> Result<u16,String> {
+            let mut bytes=[0u8;2]; stream.read_exact(&mut bytes).map_err(|e|e.to_string())?;
+            Ok(u16::from_le_bytes(bytes))
+        };
+        put(&mut input,u16::from(session.version))?;
+        put(&mut input,budget)?;
+        input.flush().map_err(|e|e.to_string())?;
+        let mut ready=[0u8;1]; output.read_exact(&mut ready).map_err(|e|e.to_string())?;
+        if ready!=[0x4d] { return Err("Native T.38 startup failed".into()); }
+        let mut clock=0usize;
+        let mut incoming=Vec::<Vec<u8>>::new();
+        let mut ended=false;
+        let mut done_at:Option<Instant>=None;
+        let mut hung=false;
+        let (mut blocks,mut tx,mut rx)=(0u64,0u64,0u64);
+        while start.elapsed()<Duration::from_secs(timeout) {
+            for msg in line.poll() { eprintln!("{msg}"); }
+            if line.t38().is_some() {
+                incoming.extend(line.receive_ifp());
+                if incoming.len()>256 { return Err("IFP queue exceeded".into()); }
+                samples.clear(); line.receive(&mut samples); clock+=samples.len();
+                while clock>=160 {
+                    clock-=160;
+                    put(&mut input,incoming.len() as u16)?;
+                    for packet in incoming.drain(..) {
+                        if packet.is_empty() || packet.len()>4096 { return Err("Invalid received IFP".into()); }
+                        put(&mut input,packet.len() as u16)?;
+                        input.write_all(&packet).map_err(|e|e.to_string())?; rx+=1;
+                    }
+                    input.flush().map_err(|e|e.to_string())?;
+                    let mut flag=[0u8;1]; output.read_exact(&mut flag).map_err(|e|e.to_string())?;
+                    let count=get(&mut output)?;
+                    if flag[0]>1 || count>256 { return Err("Invalid terminal reply".into()); }
+                    for _ in 0..count {
+                        let n=get(&mut output)?;
+                        if n==0 || n>budget { return Err("IFP exceeds negotiated budget".into()); }
+                        let mut packet=vec![0u8;n as usize];
+                        output.read_exact(&mut packet).map_err(|e|e.to_string())?;
+                        line.send_ifp(&packet); tx+=1;
+                    }
+                    blocks+=1;
+                    if flag[0]==1 && done_at.is_none() { done_at=Some(Instant::now()); }
+                }
+            } else if !hung && line.up() { return Err("Unexpected return to audio".into()); }
+            if done_at.is_some_and(|at|at.elapsed()>=Duration::from_secs(1)) && !hung {
+                line.hang_up(); hung=true;
+            }
+            if !line.up() && !sip::ua::state::is_a_call(&line.status().call) {
+                ended=true; break;
+            }
+            thread::sleep(Duration::from_millis(2));
+        }
+        if !ended { line.hang_up(); }
+        drop(input); drop(output);
+        let status=child.wait().map_err(|e|e.to_string())?;
+        if !matches!(status.code(),Some(0|1)) { return Err("Native T.38 process failure".into()); }
+        eprintln!("MODEMLAB_EXTERNAL_T38 ended={ended} blocks={blocks} tx={tx} rx={rx} engine_rc={}",status.code().unwrap_or(2));
+        Ok(ended && blocks>0 && tx>0 && rx>0 && status.success())
+    })();
+    if child.try_wait().ok().flatten().is_none() { let _=child.kill(); let _=child.wait(); }
+    outcome
+}
