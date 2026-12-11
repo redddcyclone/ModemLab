@@ -7,6 +7,7 @@ on:
       - .github/scripts/release-matrix.py
       - .github/scripts/modulation-qualification.py
       - .github/scripts/qualification-evidence.py
+      - runners/clients/binmodem_caller.py
       - runners/common/call_evidence.py
       - runners/common/capabilities.py
       - runners/common/v90_bearer.py
@@ -39,6 +40,7 @@ jobs:
         run: |
           python -m venv .venv
           .venv/bin/python -m pip install -r requirements.txt
+          .venv/bin/python .github/scripts/release-matrix.py --selftest
           rustup update stable
           rustup default stable
           test -s /etc/apt/sources.list.d/ubuntu.sources
@@ -50,7 +52,6 @@ jobs:
           ./lab build all
       - name: Route inventory and calls
         run: |
-          .venv/bin/python .github/scripts/release-matrix.py --selftest
           .venv/bin/python .github/scripts/release-matrix.py --caller ${{ matrix.caller }}
       - uses: actions/upload-artifact@v4
         if: always()

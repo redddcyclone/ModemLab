@@ -3,6 +3,7 @@ import argparse
 from collections import Counter
 from importlib import import_module
 import json
+import io
 import os
 from pathlib import Path
 import re
@@ -84,7 +85,7 @@ def negative_library_exit(row, report, log):
                 and report.get("error") in ("DSP ended", "Originating DSP stopped prematurely: 1")
                 and report.get("caller_session_error") == report.get("error")
                 and report.get("caller_dsp_stats") == {"rx_bytes": 0, "tx_bytes": 0}
-                and re.search(r"^MODEMLAB_LEGACY_UNEXPECTED_CARRIER V\\.32bis 9600/9600$", log, re.M)
+                and "MODEMLAB_LEGACY_UNEXPECTED_CARRIER V.32bis 9600/9600" in log.splitlines()
                 and "STATS rx=0 tx=0" in log.splitlines()):
             return "EXACT_V32_REJECTED_V32BIS"
     if row["answerer"] == "libv90modem" and row["mode"] in ("v23-half", "v23-half-600"):
@@ -107,6 +108,65 @@ def negative_library_exit(row, report, log):
             return "V23_SWITCHED_PRETRANSFER_DATA_MISMATCH"
     return None
 
+BIN_NEGATIVE_ROUTES = {
+    ("dmodem", "hst"), ("dmodem", "x2"), ("dmodem", "v26bis"),
+    ("libv90modem", "b212"), ("libv90modem", "hst"), ("libv90modem", "v32"),
+    ("v90modem", "v23c"), ("v90modem", "x2"), ("v90modem", "k56"),
+}
+BIN_PEER_PINS = {
+    "dmodem": "eca65efb557680bd723bb46d3124465fc7dd9d9b",
+    "libv90modem": "1078843fb7cf902b5b8ff89a15389e81de60d905",
+    "v90modem": "d65c2a8c086351a8aed81afa359f77eee1eb762b",
+}
+
+def negative_bin_exit(row, report, log, peer_log):
+    peer, mode = row["answerer"], row["mode"]
+    if not (row["caller"] == "binmodem" and (peer, mode) in BIN_NEGATIVE_ROUTES
+            and report.get("success") is False and report.get("data_success") is False
+            and report.get("hangup_confirmed") is False
+            and report.get("caller_returncode") == report.get("answerer_returncode") == 1
+            and report.get("client", {}).get("returncode") == 1
+            and report.get("server", {}).get("returncode") == 1
+            and not any(report.get(k) for k in ("caller_result_error", "caller_stop_error",
+                "caller_shutdown_error", "answerer_stop_error", "roundtrip"))):
+        return None
+    native, remote = report.get("caller_native", {}), report.get("answerer_result", {})
+    if not (native.get("ready") is True and native.get("success") is False
+            and native.get("termination") == "call_ended"
+            and native.get("rx_bytes") == native.get("tx_bytes") == 0
+            and remote.get("revision") == BIN_PEER_PINS[peer] and remote.get("success") is False
+            and remote.get("rx_bytes") == remote.get("tx_bytes") == 0
+            and "echo: RX=0 TX=0; termination=call_ended" in log
+            and "sip: the call ended:" in log and report.get("caller_native_hangup_requested") is False):
+        return None
+    if peer == "libv90modem":
+        markers = {"b212": "MODEMLAB_B212_UNEXPECTED_CARRIER V.22 1200/1200",
+                   "v32": "MODEMLAB_LEGACY_UNEXPECTED_CARRIER V.32bis 9600/9600",
+                   "hst": "error=ANS_ERR_HST_LINK"}
+        if not (remote.get("connected") is False and remote.get("returncode") == 1
+                and remote.get("error") == "DSP exited with status 1"
+                and markers[mode] in peer_log and "STATS rx=0 tx=0" in peer_log.splitlines()):
+            return None
+    elif not (remote.get("error") == "NO CARRIER" and remote.get("returncode") == 0):
+        return None
+    if (report.get("connected") is False and native.get("connected") is False
+            and report.get("error") == "Native originator stopped before CONNECT"):
+        return "BIN_NATIVE_CALL_ENDED_BEFORE_CONNECT"
+    if (mode in ("v26bis", "v23c") and report.get("connected") is True
+            and native.get("connected") is True and report.get("answerer_data_ready") is False
+            and report.get("error") == "Answerer exited before DATA readiness"):
+        return "BIN_PEER_ENDED_BEFORE_DATA_READY"
+    return None
+
+def answerer_log(directory):
+    archive, = directory.glob("software-call-*.tgz")
+    with tarfile.open(archive, "r:gz") as tar:
+        nested, = [m for m in tar.getmembers() if m.isfile()
+                   and m.name.startswith(archive.name[:-4]+"/server/") and m.name.endswith(".tgz")]
+        with tarfile.open(fileobj=io.BytesIO(tar.extractfile(nested).read()), mode="r:gz") as peer:
+            log, = [m for m in peer.getmembers() if m.isfile() and m.name.endswith("/server.log")]
+            return peer.extractfile(log).read().decode("utf-8", errors="replace")
+
 def caller_log(directory):
     archive, = directory.glob("software-call-*.tgz")
     with tarfile.open(archive, "r:gz") as tar:
@@ -127,7 +187,13 @@ def software(row,rc,directory):
     require(complete_capture(report.get("capture",{})), "Capture evidence failed")
     require(report.get("answerer_returncode") in (0,1), "Unexpected answerer process exit")
     if report.get("caller_returncode") != 0:
-        negative = negative_library_exit(row, report, caller_log(directory)) if rc == 1 else None
+        negative = None
+        if rc == 1:
+            log = caller_log(directory)
+            if row["caller"] == "binmodem":
+                negative = negative_bin_exit(row, report, log, answerer_log(directory))
+            else:
+                negative = negative_library_exit(row, report, log)
         require(negative is not None, "Unclassified caller process exit: " + str(report.get("caller_returncode")))
         row["negative_evidence"] = negative
     remote=report.get("answerer_result",{})
@@ -245,8 +311,44 @@ def negative_exit_selftest():
         require(negative_library_exit(row,dict(report,**change),log) is None, "Accepted invalid V23 evidence")
     require(negative_library_exit(row,report,log.replace("ok=0","ok=1")) is None, "Accepted wrong V23 marker")
 
+def bin_negative_selftest():
+    row = {"caller":"binmodem","answerer":"dmodem","mode":"hst"}
+    native = {"ready":True,"connected":False,"success":False,
+              "termination":"call_ended","rx_bytes":0,"tx_bytes":0}
+    remote = {"revision":BIN_PEER_PINS["dmodem"],"success":False,
+              "error":"NO CARRIER","returncode":0,"rx_bytes":0,"tx_bytes":0}
+    report = {"success":False,"data_success":False,"hangup_confirmed":False,
+              "caller_returncode":1,"answerer_returncode":1,"client":{"returncode":1},
+              "server":{"returncode":1},"caller_native":native,"answerer_result":remote,
+              "caller_native_hangup_requested":False,"connected":False,
+              "error":"Native originator stopped before CONNECT"}
+    log = "sip: the call ended: hung up\necho: RX=0 TX=0; termination=call_ended\n"
+    require(negative_bin_exit(row,report,log,"") == "BIN_NATIVE_CALL_ENDED_BEFORE_CONNECT",
+            "BinModem negative evidence")
+    for change in ({"caller_returncode":-15},{"success":True},{"caller_result_error":"missing"},
+                   {"roundtrip":{"sent_bytes":1}},{"caller_native":{}},{"answerer_result":{}}):
+        require(negative_bin_exit(row,dict(report,**change),log,"") is None,
+                "Accepted invalid BinModem negative evidence")
+    require(negative_bin_exit(row,report,"","") is None,"Accepted missing BinModem log")
+    row.update(answerer="libv90modem",mode="v32")
+    report["answerer_result"] = dict(remote,revision=BIN_PEER_PINS["libv90modem"],
+        connected=False,returncode=1,error="DSP exited with status 1")
+    peer_log = "MODEMLAB_LEGACY_UNEXPECTED_CARRIER V.32bis 9600/9600\nSTATS rx=0 tx=0\n"
+    require(negative_bin_exit(row,report,log,peer_log) == "BIN_NATIVE_CALL_ENDED_BEFORE_CONNECT",
+            "BinModem library exact-mode rejection")
+    require(negative_bin_exit(row,report,log,"") is None,"Accepted missing peer rejection marker")
+    row.update(answerer="v90modem",mode="v23c")
+    report.update(connected=True,caller_native=dict(native,connected=True),answerer_data_ready=False,
+        answerer_result=dict(remote,revision=BIN_PEER_PINS["v90modem"]),
+        error="Answerer exited before DATA readiness")
+    require(negative_bin_exit(row,report,log,"") == "BIN_PEER_ENDED_BEFORE_DATA_READY",
+            "BinModem peer ended before DATA")
+    require(negative_bin_exit(row,dict(report,caller_returncode=-15),log,"") is None,
+            "Accepted signal-terminated caller")
+
 def selftest():
     negative_exit_selftest()
+    bin_negative_selftest()
     rows=cases()
     require(len(rows)==len({r["case"] for r in rows})==327,"Unexpected route inventory")
     require(sum(len(cases(c)) for c in BACKENDS)==327,"Incomplete shard inventory")

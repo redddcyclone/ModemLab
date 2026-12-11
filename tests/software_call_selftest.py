@@ -57,6 +57,34 @@ def args(**extra):
 
 class SoftwareTests(unittest.TestCase):
 
+    def test_binmodem_peer_release_grace(self):
+        from binmodem_caller import BinModemCaller
+        import json
+        import subprocess
+
+        with tempfile.TemporaryDirectory() as directory:
+            caller = BinModemCaller(ROOT / "unused", directory, 15060, 90, 120)
+            caller.process = Mock(returncode=1)
+            (Path(directory) / "caller-native.json").write_text(json.dumps({"success":False}))
+            (Path(directory) / "caller.log").write_text("call ended")
+            result = {"server_ready":True,"dial_uri":"sip:test@127.0.0.1:15061",
+                      "error":"Answerer exited before DATA readiness"}
+            with patch("binmodem_caller.stop_process") as stop:
+                caller.close(result)
+                caller.process.wait.assert_called_once_with(timeout=8)
+                stop.assert_called_once_with(caller.process)
+            self.assertTrue(result["caller_peer_release_grace_completed"])
+            self.assertEqual(result["caller_returncode"], 1)
+            self.assertNotIn("caller_result_error", result)
+            self.assertNotIn("caller_natural_shutdown", result)
+
+            caller.process = Mock(returncode=-15)
+            caller.process.wait.side_effect = subprocess.TimeoutExpired("caller", 8)
+            with patch("binmodem_caller.stop_process"):
+                caller.close(result)
+            self.assertFalse(result["caller_peer_release_grace_completed"])
+            self.assertEqual(result["caller_returncode"], -15)
+
     def test_final_campaign_profiles(self):
         from capabilities import PAIR_MODES
         from dmodem_caller import DModemCaller

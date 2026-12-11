@@ -290,6 +290,18 @@ class BinModemCaller:
                     "Native originator shutdown timeout"
                 )
 
+        # If the peer ended during DATA readiness, the native caller may
+        # still be writing its final JSON/WAV after observing the remote BYE.
+        # Give it a bounded natural exit before sending a process signal.
+        if (self.process is not None and not self.hangup_sent
+                and result.get("server_ready") is True and result.get("dial_uri")
+                and result.get("error") == "Answerer exited before DATA readiness"):
+            try:
+                self.process.wait(timeout=8)
+                result["caller_peer_release_grace_completed"] = True
+            except subprocess.TimeoutExpired:
+                result["caller_peer_release_grace_completed"] = False
+
         try:
             stop_process(self.process)
         except Exception as exc:
