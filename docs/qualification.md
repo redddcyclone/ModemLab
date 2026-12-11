@@ -1147,3 +1147,21 @@ build/native-frontends/<pin> leaves production binaries alone. Daemons
 use existing lab builds. CI tests seven builds/help, not actual GUI,
 external calls or hardware. Leased subsets partition 52 existing tests;
 V.80 native covers nine link and two core tests (one overlaps recovery).
+
+## Stage 6B5i: native PPP stack over digital clear channel
+
+```sh
+./lab ppp-clear selftest
+./lab ppp-clear all
+./lab ppp-clear chap-64000
+```
+
+The frozen BinModem PPP `Link` state machines operate on inherited
+nonblocking DTE descriptors, while two v90modem processes handle native
+PPP framing over CLEARMODE SIP. CHAP and PAP at 64k/56k (four calls),
+actual authentication and IPCP addresses, three checked ICMP requests
+and replies each way, native LCP termination, exact cross-layer frame
+counters and clean carrier release are required. No new PPP stack,
+no pppd, kernel interface, IP routing, credentials or host networking
+changes. Native adapter build identity includes the new module. Pending
+CI, not yet independently homologated.

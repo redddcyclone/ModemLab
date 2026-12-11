@@ -14,6 +14,7 @@ from lab_cli import new_bundle, archive_bundle
 
 SOURCE = ROOT / "runners/bridges/binmodem_echo.rs"
 FAX_SOURCE = ROOT / "runners/bridges/fax_document.rs"
+PPP_DTE_SOURCE = ROOT / "runners/bridges/ppp_dte.rs"
 BUILD = ROOT / "build/binmodem-echo"
 MANIFEST = BUILD / "Cargo.toml"
 STAMP = BUILD / "build-info.json"
@@ -75,6 +76,7 @@ def source_identity(repo):
         "revision": revision,
         "adapter_sha256": digest(SOURCE),
         "fax_adapter_sha256": digest(FAX_SOURCE),
+        "ppp_dte_adapter_sha256": digest(PPP_DTE_SOURCE),
         "upstream_lock_sha256": digest(
             repo / "Cargo.lock"
         ),
@@ -104,6 +106,7 @@ def build(config):
     )
 
     shutil.copy2(FAX_SOURCE, source_dir / "fax_document.rs")
+    shutil.copy2(PPP_DTE_SOURCE, source_dir / "ppp_dte.rs")
 
     shutil.copy2(
         repo / "Cargo.lock",

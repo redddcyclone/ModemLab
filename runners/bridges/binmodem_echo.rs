@@ -8,6 +8,7 @@
 //! No changes to the upstream modem implementation are required.
 
 mod fax_document;
+mod ppp_dte;
 use modem::{Modem, State};
 use ppp::{auth::Account, lcp::Auth, link::{Authentication, Link}};
 use std::collections::BTreeSet;
@@ -1455,6 +1456,9 @@ fn main_result() -> Result<bool, String> {
     let mut args: Vec<String> =
         std::env::args().skip(1).collect();
 
+    if args.first().map(String::as_str) == Some("--ppp-dte") {
+        return ppp_dte::run(&args[1..]);
+    }
     if args.first().map(String::as_str) == Some("--fax-external-t38") {
         return fax_document::external_t38(&args[1..]);
     }
