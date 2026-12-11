@@ -29,9 +29,15 @@ jobs:
           python runners/servers/binmodem.py --help > /dev/null
           python runners/servers/dmodem.py --help > /dev/null
           python runners/servers/libv90modem.py --help > /dev/null
-          for path in D-Modem BinModem libv90modem v90modem; do
-            test "$(git ls-tree HEAD -- "$path" | cut -d' ' -f1)" = 160000 || exit 1
-          done
+          test "$(git ls-tree HEAD -- lab | cut -d' ' -f1)" = 100755
+          while read -r path pin; do
+            test "$(git ls-tree HEAD -- "$path" | awk '{print $1, $3}')" = "160000 $pin" || exit 1
+          done <<'PINS'
+          D-Modem eca65efb557680bd723bb46d3124465fc7dd9d9b
+          BinModem 147ca40cab6ace0f09f6ce5868423a54fc8b486c
+          libv90modem 1078843fb7cf902b5b8ff89a15389e81de60d905
+          v90modem d65c2a8c086351a8aed81afa359f77eee1eb762b
+          PINS
           python tests/maintenance_selftest.py
           python runners/common/call_evidence.py
           python .github/scripts/qualification-evidence.py --selftest
@@ -40,6 +46,10 @@ jobs:
             ./lab selftest "$name" || exit 1
           done
           ./lab protocol selftest && ./lab line selftest && ./lab network selftest && ./lab network sip selftest && ./lab fax selftest && ./lab fax document --selftest && ./lab fax tiff --selftest && ./lab fax endpoint-selftest && ./lab fax interop --selftest && ./lab fax tiff-endpoint selftest && ./lab interface selftest && ./lab library-api selftest && ./lab replay selftest && ./lab analyze selftest && ./lab v90-native selftest && ./lab bin-native selftest && ./lab v90-clear selftest && ./lab services selftest && ./lab textphone selftest && ./lab voice-data selftest
+          for campaign in bbs x2-host v80 native-frontends ppp-clear; do
+            ./lab "$campaign" selftest || exit 1
+          done
+          python tests/parity_inventory_selftest.py
   windows:
     runs-on: windows-latest
     timeout-minutes: 10

@@ -2,9 +2,12 @@
 
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
 
-Inventory for ModemLab 1.1.1, derived from the planner's PAIR_MODES and
-ISDN_PROFILES: 16 ordered backend pairs and 233 accepted mode routes.
-The live inventory is available with `./lab capabilities`.
+**Current v2.0 development inventory:** 16 ordered backend pairs and
+327 accepted mode routes. The exact current list is available with
+`./lab capabilities` (JSON, generated from the planner). The table below
+is the historical 1.1.1 inventory (233 routes), retained for comparison.
+The v2.0 additions are recorded beneath it. See the
+[parity ledger](upstream-parity.md) for qualification and unresolved scope.
 
 Accepted does not mean qualified. A call may fail training, negotiate a
 fallback, fail data verification or require a specific link policy.
@@ -48,8 +51,10 @@ capabilities, and does not authorize arbitrary combinations of options.
 
 See [usage](usage.md) for profile restrictions, [qualification](qualification.md)
 for native test scope and the [campaign record](history/v1.1.0-campaign.md)
-for historical route-specific results. Live PPP networking, physical ISDN,
-RAS/MLPPP and interactive voice/fax services are not provided.
+for historical route-specific results. The historical 1.1.1 scope did not provide live PPP networking,
+physical ISDN, RAS/MLPPP or interactive voice/fax services. The v2.0
+native frontend and dedicated campaigns below extend that scope without
+claiming physical interoperability.
 
 ## v2.0 development additions
 
@@ -106,3 +111,13 @@ Stage 6B5b adds V.120 UI-only XID verification at 64000 and 56000 bit/s
 (327 accepted routes). A complete capture with independent positive
 XID wire evidence is required. Two additional dedicated scripted PPP
 protocol transcript campaigns run over the existing native PPP framing.
+
+### Additional dedicated v2.0 campaigns (not counted as routes)
+
+- `./lab bbs`: terminal and ZMODEM; V.32bis passed, V.34 requalification pending.
+- `./lab ppp-clear`: native CHAP/PAP at 64/56 kbit/s, 4/4 passed at f476600.
+- `./lab native-frontends`: native executable build/invocation; six of seven BinModem build/help checks passed at 64e65e8, varc-link status corrected but not requalified.
+- `./lab x2-host`: Python and Go staging, both read-only fixtures passed.
+- `./lab v80`: native synchronous DTE and recovery profiles, pending CI.
+- `./lab line fax-at`: 24 native fax DTE fixtures, pending CI.
+- `--library-option`, `--bin-mnp-class`, `--compression`: additional scoped native controls; consult qualification before selecting combinations.

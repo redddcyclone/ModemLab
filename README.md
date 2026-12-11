@@ -65,6 +65,12 @@ Each backend is included as a pinned Git submodule.
 Backend support does not guarantee interoperability with every
 physical modem, firmware, modulation or error-control policy.
 
+The `dev/v2.0.0` branch has 327 accepted direct software routes and
+additional dedicated native campaigns. Accepted routes are not a pass
+count. See the [frozen parity ledger](docs/upstream-parity.md) and
+[qualification guide](docs/qualification.md) for observed results and
+remaining limitations. This development branch is not a release.
+
 ## Quick start
 
 Linux or WSL and Python 3.9 or newer are required.
