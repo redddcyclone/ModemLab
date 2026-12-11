@@ -91,6 +91,7 @@ Usage:
   ./lab v90-clear {transparent|ppp|ppp-56|ppp-session|ppp-session-56|all|selftest}
   ./lab services {sms|sms-deliver|sms-empty|contactid|contactid-retry|all|selftest}
   ./lab textphone {all|selftest|PROFILE}
+  ./lab v80 {all|selftest|fcs0-flags|fcs0-marks|fcs1-flags|fcs1-marks|fcs2-flags|fcs2-marks|recovery} [--mode v32bis|v34]
   ./lab voice-data {v61|v70|all|selftest}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
   ./lab x2-host render DIRECTORY --extension NUMBER [--implementation python|go]
@@ -420,6 +421,13 @@ main() {
             local PYTHON
             PYTHON="$(find_python)" || return 1
             "$PYTHON" "$ROOT/runners/common/voice_data.py" "$@"
+            ;;
+
+        v80)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/v80_sip.py" "$@"
             ;;
 
         textphone)

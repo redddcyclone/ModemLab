@@ -1,0 +1,54 @@
+name: Native V.80 synchronous access over SIP
+on:
+  push:
+    branches: [dev/v2.0.0]
+    paths:
+      - D-Modem
+      - runners/common/v80_sip.py
+      - runners/clients/dmodem_caller.py
+      - .github/workflows/v80-qualification.yml
+  workflow_dispatch:
+permissions:
+  contents: read
+jobs:
+  v80:
+    strategy:
+      fail-fast: false
+      matrix:
+        mode: [v32bis, v34]
+    runs-on: ubuntu-24.04
+    timeout-minutes: 50
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '4'
+      MODEMLAB_PCAP: '1'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+          submodules: recursive
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare
+        run: |
+          python -m venv .venv
+          .venv/bin/python -m pip install -r requirements.txt
+          test -s /etc/apt/sources.list.d/ubuntu.sources
+          sudo apt-get -o Dir::Etc::sourcelist=/etc/apt/sources.list.d/ubuntu.sources -o Dir::Etc::sourceparts=- -o Acquire::Retries=3 -o APT::Update::Error-Mode=any update
+          sudo apt-get install -y tcpdump libcap2-bin
+          sudo setcap cap_net_raw,cap_net_admin=eip "$(command -v tcpdump)"
+          ./lab deps install dmodem
+          ./lab deps check dmodem
+          ./lab build dmodem
+      - name: Native synchronous calls
+        run: |
+          ./lab v80 selftest
+          ./lab v80 all --mode "${{ matrix.mode }}"
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: v80-${{ matrix.mode }}
+          path: artifacts/
+          if-no-files-found: warn
+          retention-days: 14

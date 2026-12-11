@@ -1101,3 +1101,20 @@ exact carrier, payload and termination required. Native decision events
 logged when selected. Clean SIP tests configuration/interoperation only,
 not noise/slip, QC, version-1 peer or rate-up trigger evidence. Existing
 native API fixtures remain the impairment evidence. No upstream edits.
+
+## Stage 6B5g: V.80 synchronous access on direct SIP
+
+```sh
+./lab v80 selftest
+./lab v80 all --mode v32bis
+./lab v80 all --mode v34
+./lab v80 recovery --mode v34
+```
+
+Uses native `AT+ES=6,,8`, `+ESA`, `+ITF` and `+ER` controls. Six
+framing profiles (no FCS, FCS16, FCS32, flags/marks) per V.32bis/V.34;
+additional V.34 in-band retrain and capped renegotiation campaign.
+Native DCE framing, shielding, frame indications, payload identity and
+escape/ATO/EOT/ATH required. FCS0 means no native FCS, not CRC validation.
+Raw DTE traces, capture, settings, native logs and source snapshots are
+retained. Pending live CI; no new synchronous modem implementation.
