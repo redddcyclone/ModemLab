@@ -685,3 +685,26 @@ Requires upstream build prerequisites plus its requirements-tools.txt
 in the lab Python environment; no automatic local package installation.
 This is native coverage (some rows exercise SIP loopback), not a claim
 of arbitrary live adapter interoperability or hardware qualification.
+
+## Stage 6B4: BinModem native terminal, file transfer and modem suites
+
+```sh
+./lab bin-native terminal
+./lab bin-native transfer
+./lab bin-native modem
+./lab bin-native all
+```
+
+Runs the upstream's release-mode Rust tests, with a temporary Cargo target,
+locked/offline dependency resolution, and one log per target. The inventory
+is 349 named cases across 25 targets: 344 active, five explicitly ignored
+(recording/diagnostic-only). The transfer suite includes native ZMODEM
+unit and loopback tests, four independent lrzsz receiver tests, and two
+file-over-modem tests. Install lrzsz (sz) separately for this suite; the
+runner refuses missing or skipped sz tests, even if upstream returns OK.
+The modem suite includes native MOH, QC, V.23 rate/direction, simulated
+sound-card faults, real-time local SIP, and legacy modulation tests.
+These are native qualification, not arbitrary-file SIP transfer or a new
+interactive BBS interface. Complete native assertion failures are findings
+in CI; missing evidence or dependency errors still fail CI. Manual runs
+are strict. Production binaries and Cargo.lock must remain unchanged.

@@ -5,14 +5,14 @@ frozen revisions below, not upstream main or old README claims. A native
 simulation, a CLI route, a successful payload and bilateral carrier proof
 are different levels of evidence. See [campaign](history/v2.0.0-baseline.md)
 and [qualification](qualification.md) for exact commands and observed runs.
-The 295 accepted routes are not 261 successful calls.
+The 295 accepted routes are not 295 successful calls.
 
 ## Source references
 
 - [D-Modem features](https://github.com/D-Modem/D-Modem/blob/eca65efb557680bd723bb46d3124465fc7dd9d9b/docs/features.md) and [README](https://github.com/D-Modem/D-Modem/blob/eca65efb557680bd723bb46d3124465fc7dd9d9b/README.md).
 - [BinModem status](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/docs/manual/status.md) and [README](https://github.com/CasualArclamp/BinModem/blob/147ca40cab6ace0f09f6ce5868423a54fc8b486c/README.md).
 - [libv90modem API](https://github.com/v9x-labs/libv90modem/blob/1078843fb7cf902b5b8ff89a15389e81de60d905/docs/api.md) and [calling guide](https://github.com/v9x-labs/libv90modem/blob/1078843fb7cf902b5b8ff89a15389e81de60d905/docs/calling.md). The README lags the API for several calling roles.
-- [v90modem environment inventory](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/env_knobs.md) and [native fast tests](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/tests/fast.list). The README and Makefile paths returned 404 via the connector; this review uses the available pinned sources instead.
+- [v90modem environment inventory](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/docs/env_knobs.md) and [native fast tests](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/tests/fast.list). The pinned repository uses lowercase [readme.md](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/readme.md) and [makefile](https://github.com/cryan209/v90modem/blob/d65c2a8c086351a8aed81afa359f77eee1eb762b/makefile).
 
 ## Coverage and gaps
 
@@ -25,10 +25,10 @@ The 295 accepted routes are not 261 successful calls.
 | D-Modem V.18, SMS, Contact ID, voice, DSVD, supplementary services | Native services and voice tests; V.61/V.70 routes | Interactive service endpoints and actual simultaneous voice stream not established |
 | D-Modem fax and T.38 | Native fax tests, document TIFF and mixed engines, reference TCP/RTP | Class 1/2/2.0 user interface, colour/grey and native live migration not all exposed; existing mixed TIFF path is limited to monochrome |
 | D-Modem vendor security/callback/fax and x2 upgrade | Native service campaign is not equivalent to a full user-facing feature inventory | Map pinned native tests to individual vendor functions before claiming coverage; no new crypto or provisioning |
-| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 self-pair added in 6B2; V.23 600/reversed, auxiliary channel and recovery controls require review |
+| BinModem conventional, PCM and four-wire | Direct SIP modes including V.33, V.23S, V.26 variants, HST, V.ARC | V.91 self-pair added in 6B2; native V.23 600/reverse, V.92 MOH/QC, cable fault and two-wire tests integrated in 6B4; live extra profiles and auxiliary channel controls remain open |
 | BinModem link/PPP/proxy | Native network tests and live PAP/CHAP/terminal/HTTP | HTTPS CONNECT/direct route live coverage and general user-facing RAS not established; explicit link and compression options incomplete |
 | BinModem fax | Native 268-case campaign; independent PBM and mixed TIFF/T.38 | User documents limited to monochrome; native colour/grey codec tests do not establish live arbitrary colour transfer |
-| BinModem terminal, telnet, ZMODEM, WAV/sound card | Offline review and binary DTE, SIP | Terminal/ZMODEM/telnet integration and non-SIP live line paths not demonstrated |
+| BinModem terminal, telnet, ZMODEM, WAV/sound card | Stage 6B4 native terminal, Telnet, ZMODEM, file-over-modem, simulated sound-card loop and recovery suites | Interactive/user-file SIP and physical sound-card paths not yet demonstrated |
 | libv90modem conventional, V.FC, V.32terbo, V.23 and HST | Public bridge and native API suites; HST XID and switched carrier SIP profiles | HST XID and V.23 half pending; bounded turns only; V.22/V.32 exact legacy selection and additional native option coverage not established |
 | libv90modem x2/K56flex | Existing answerer plus stage 6B1 digital client self-pairs | Live self-pair qualification pending; real analogue originator not implemented upstream at pin; A-law and extended rate/control options not yet exposed |
 | libv90modem V.42 and recovery | Native API/ABI, live LAPM/compression/retrain/renegotiation/cleardown | All public host controls and explicit raw policies not independently exposed; native API success is not live interoperability |
