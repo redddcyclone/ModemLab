@@ -1189,3 +1189,20 @@ procedure interrupt, nonstandard frames, T.38 and class-2 document
 calls. Native simulation, not an external fax application or physical
 line certification. Service CI records actual native test failures
 separately from infrastructure/evidence errors.
+
+## Stage 6C1: continuous V.110 synchronous DTE
+
+```sh
+./lab v90-clear sync-all
+./lab v90-clear v110-sync-9600
+```
+
+The native synchronous V.110 DTE delivers idle 0xff at the user rate;
+raw echo cannot distinguish those marks from payload. The dedicated
+campaign exercises all 12 native synchronous rates using a test-only
+framed fixture (RFC 1662 octet escaping and FCS). Ignore only 0xff
+outside frames, verify every octet inside, including actual 0xff,
+verify both directions, native synchronous rate/S-X and carrier
+release. The `all` selector remains the five clear/PPP profiles; use
+`sync-all` for the 12 synchronous profiles. Generic raw echo results
+remain separate; no unconditional removal of 0xff from user data.

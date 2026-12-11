@@ -43,6 +43,9 @@ jobs:
         run: |
           ./lab v90-clear selftest
           ./lab v90-clear all
+      - name: Verify continuous synchronous V.110 DTE
+        if: ${{ !cancelled() }}
+        run: ./lab v90-clear sync-all
       - uses: actions/upload-artifact@v4
         if: always()
         with:

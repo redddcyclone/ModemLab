@@ -91,6 +91,7 @@ Usage:
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
   ./lab v90-clear {transparent|ppp|ppp-56|ppp-session|ppp-session-56|all|selftest}
+  ./lab v90-clear {sync-all|v110-sync-RATE}   # synchronous DTE framed fixture
   ./lab ppp-clear {chap-64000|chap-56000|pap-64000|pap-56000|all|selftest}
   ./lab services {sms|sms-deliver|sms-empty|contactid|contactid-retry|all|selftest}
   ./lab textphone {all|selftest|PROFILE}

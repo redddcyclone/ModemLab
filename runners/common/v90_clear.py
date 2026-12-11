@@ -7,6 +7,7 @@ import re
 import time
 from contextlib import ExitStack
 import ppp_session_fixture
+import v90_bearer
 
 from analyze_runner import snapshot
 from configuration import load_config, project_path
@@ -21,6 +22,10 @@ PROFILES = {"transparent": ("clear", "transparent", 64000),
             "ppp-56": ("clear-56", "ppp", 56000),
             "ppp-session": ("clear", "ppp", 64000),
             "ppp-session-56": ("clear-56", "ppp", 56000)}
+CLEAR_PROFILES = tuple(PROFILES)
+SYNC_PROFILES = tuple(f"v110-sync-{rate}" for rate in v90_bearer.SYNC_RATES)
+PROFILES.update({mode: (mode, "v110-sync", v90_bearer.PROFILES[mode][1])
+                 for mode in SYNC_PROFILES})
 
 
 def fcs(data):
@@ -96,7 +101,9 @@ def bodies(direction):
 
 
 def native_evidence(profile, connect, log, count):
-    _, framing, rate = PROFILES[profile]
+    mode, framing, rate = PROFILES[profile]
+    if framing == "v110-sync":
+        return v90_bearer.observe(mode, connect, log)
     codecs = re.findall(r"\bCodec:\s+([A-Za-z0-9_-]+)", log)
     restriction = "restricted, bit 8 = 1" if rate == 56000 else "unrestricted"
     name = ("clear channel, transparent (one DTE octet per DS0 octet)" if framing == "transparent"
@@ -114,13 +121,19 @@ def native_evidence(profile, connect, log, count):
                 and marker in log and ppp_ok)}
 
 
-def drain(port, decoder, raw, seconds, expected=None):
+def drain(port, decoder, raw, seconds, expected=None, other=None):
     deadline = time.monotonic()+seconds
     while time.monotonic()<deadline:
         chunk=port.read(min(port.in_waiting or 1,4096))
         if chunk:
             raw.write(chunk)
             decoder.feed(chunk)
+        if other is not None:
+            other_port, other_decoder, other_raw = other
+            chunk = other_port.read(min(other_port.in_waiting or 1,4096))
+            if chunk:
+                other_raw.write(chunk)
+                other_decoder.feed(chunk)
         if expected is not None and len(decoder.frames)>=expected:
             return
     if expected is not None:
@@ -145,11 +158,19 @@ def campaign(config, binary, directory, profile):
     (directory/"answerer").mkdir()
     p1=free_sip_port()
     p2=free_sip_port(exclude=(p1,))
-    caller=V90ModemCaller(binary,directory/"caller",p1,45,p2,mode=mode,clear_framing=framing)
-    answer=V90ModemCaller(binary,directory/"answerer",p2,45,p1,mode=mode,clear_framing=framing)
+    sync=framing=="v110-sync"
+    native_framing=None if sync else framing
+    caller=V90ModemCaller(binary,directory/"caller",p1,45,p2,mode=mode,clear_framing=native_framing)
+    answer=V90ModemCaller(binary,directory/"answerer",p2,45,p1,mode=mode,clear_framing=native_framing)
     session=profile.startswith("ppp-session")
     steps=ppp_session_fixture.steps() if session else [(direction,"frame",body)
         for direction in (1,2) for body in bodies(direction)]
+    if sync:
+        # The native synchronous DTE is a continuous octet stream, not
+        # async characters. A test-only framed fixture distinguishes marks
+        # between frames from real 0xff within a protected payload.
+        steps=[(d,"sync-frame",bytes((d,n))+payload) for d in (1,2)
+               for n,payload in enumerate((bytes(range(256)),b"\xff\x7e\x7d\x00"*16,b"\x00\xff"*32))]
     count=sum(direction==1 for direction,_,_ in steps)
     result={"profile":profile,"rate":rate,"success":False,"frames":[]}
     capture=PacketCapture(config,directory,server="v90modem",loopback=True,include_tcp=True)
@@ -167,7 +188,7 @@ def campaign(config, binary, directory, profile):
         result["connected"]=True
         # Persistent independent decoders preserve frames across protocol turns.
         peers={1:(caller,answer,"caller-to-answerer"),2:(answer,caller,"answerer-to-caller")}
-        decoders={d:Decoder(framing=="transparent") for d in peers}
+        decoders={d:Decoder(framing=="transparent" or sync) for d in peers}
         indices={1:0,2:0}
         with ExitStack() as stack:
             rx={d:stack.enter_context((directory/(label+".rx")).open("wb")) for d,(_,_,label) in peers.items()}
@@ -182,10 +203,12 @@ def campaign(config, binary, directory, profile):
                 wire=encode(body)
                 tx[direction].write(wire)
                 require(src.port.write(wire)==len(wire),"Incomplete frame write")
-                drain(dst.port,dec,rx[direction],10,expected=index)
+                other_direction=3-direction
+                other=(peers[other_direction][1].port,decoders[other_direction],rx[other_direction]) if sync else None
+                drain(dst.port,dec,rx[direction],20 if sync else 10,expected=index,other=other)
                 got,actual=dec.frames[index-1]
                 require(got==body,"Frame payload mismatch")
-                if framing=="transparent":
+                if framing=="transparent" or sync:
                     require(actual==wire,"Transparent wire octets changed")
                 result["frames"].append({"direction":label,"index":index,"phase":phase,
                     "body_bytes":len(body),"sha256":hashlib.sha256(body).hexdigest(),"fcs_verified":True})
@@ -255,6 +278,11 @@ def selftest():
                    rejected(b"\x01",True),rejected(b"\x7e\x7d\x7e"),
                    rejected(b"\x7e"+b"x"*4097)])
     for profile,(_,framing,rate) in PROFILES.items():
+        if framing=="v110-sync":
+            log=f"Codec: CLEARMODE\nV.110: {rate} bit/s synchronous on a 38400 bit/s RA0 stream\nV.110: far end's S = X = ON; 107/109 ON, CONNECT {rate}\n"
+            checks.extend([native_evidence(profile,f"CONNECT {rate}",log,3)["verified"],
+                not native_evidence(profile,f"CONNECT {rate}",log.replace("synchronous","async"),3)["verified"]])
+            continue
         name=("clear channel, transparent (one DTE octet per DS0 octet)" if framing=="transparent"
               else "clear channel, PPP in HDLC framing (sync on the line, RFC 1662 async to the DTE)")
         restriction="restricted, bit 8 = 1" if rate==56000 else "unrestricted"
@@ -273,7 +301,7 @@ def selftest():
 
 def main():
     parser=argparse.ArgumentParser(description=__doc__)
-    parser.add_argument("profile",choices=(*PROFILES,"all","selftest"))
+    parser.add_argument("profile",choices=(*PROFILES,"all","sync-all","selftest"))
     args=parser.parse_args()
     if args.profile=="selftest":
         return 0 if selftest() else 1
@@ -287,9 +315,10 @@ def main():
         before=snapshot(repo,"v90modem")
         binary=repo/"sip_v90_modem"
         require(binary.is_file(),"Run ./lab build v90modem first")
-        for profile in PROFILES if args.profile=="all" else (args.profile,):
+        profiles=CLEAR_PROFILES if args.profile=="all" else SYNC_PROFILES if args.profile=="sync-all" else (args.profile,)
+        for profile in profiles:
             result["profiles"][profile]=campaign(config,binary,directory/profile,profile)
-        result["success"]=all(row["success"] for row in result["profiles"].values())
+        result["success"]=set(result["profiles"])==set(profiles) and all(row["success"] for row in result["profiles"].values())
     except KeyboardInterrupt:
         result["interrupted"]=True
     except Exception as exc:

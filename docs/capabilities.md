@@ -121,3 +121,5 @@ protocol transcript campaigns run over the existing native PPP framing.
 - `./lab v80`: native synchronous DTE and recovery profiles, pending CI.
 - `./lab line fax-at`: 24 native fax DTE fixtures, pending CI.
 - `--library-option`, `--bin-mnp-class`, `--compression`: additional scoped native controls; consult qualification before selecting combinations.
+
+For synchronous V.110, use `./lab v90-clear sync-all` or `./lab v90-clear v110-sync-RATE`. The native continuous stream includes 0xff idle; the dedicated fixture distinguishes framed data from idle without filtering payload. Generic raw echo remains a separate observation. Pending CI.

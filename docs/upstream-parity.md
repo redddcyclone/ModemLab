@@ -65,3 +65,5 @@ reply observations and matching cross-layer counters with zero bad FCS.
 This is not independent pppd or hardware certification. No release tag
 until the latest integration checks, pending campaigns and evidence
 classification are reviewed. Historical failures are preserved.
+
+Stage 6C1: V.110 synchronous generic binary echo is not a valid continuous DTE test: the frozen upstream explicitly delivers idle 0xff octets to the DTE. Dedicated framed test fixture now covers all 12 synchronous rates, retaining exact octets (including 0xff inside frames), FCS, native S/X/rate and carrier release. No data filtering inside frames. Generic echo historical failures remain; the dedicated fixture is pending CI. This does not add a modem protocol or claim foreign TA alignment interoperability.
