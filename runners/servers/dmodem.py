@@ -173,13 +173,13 @@ def at_command(port, command, transcript, timeout=5):
     raise RuntimeError(f"{command}: timeout")
 
 
-def wait_device(process, device, timeout=15):
+def wait_device(process, device, timeout=15, backend="D-Modem"):
     deadline = time.monotonic() + timeout
 
     while time.monotonic() < deadline:
         if process.poll() is not None:
             raise RuntimeError(
-                "D-Modem stopped before creating PTY"
+                f"{backend} stopped before creating PTY (rc={process.poll()})"
             )
 
         if device.exists():

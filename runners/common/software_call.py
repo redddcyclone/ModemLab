@@ -5,6 +5,7 @@ import json
 import math
 import os
 import signal
+import socket
 import sys
 import time
 
@@ -33,12 +34,33 @@ from roundtrip import transfer, parse_size, parse_rate
 sys.path.insert(0, str(ROOT / "runners/servers"))
 sys.path.insert(0, str(ROOT / "runners/clients"))
 
-from dmodem import free_udp_port
 from dmodem_caller import DModemCaller
 from v90modem_caller import V90ModemCaller
 from binmodem_caller import BinModemCaller
 from libv90modem_caller import LibV90Caller
 from binmodem_echo import binary_for
+
+
+def free_sip_port(exclude=()):
+    """Choose a loopback port available for BOTH native SIP transports.
+
+    v90modem opens TCP as well as UDP. Hold the candidate TCP socket
+    while checking UDP. Native children bind their own sockets, so
+    a small unavoidable handoff race remains; startup errors stay fatal.
+    """
+    for _ in range(64):
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp:
+            tcp.bind(("127.0.0.1", 0))
+            port = tcp.getsockname()[1]
+            if port in exclude:
+                continue
+            with socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                try:
+                    udp.bind(("127.0.0.1", port))
+                except OSError:
+                    continue
+                return port
+    raise RuntimeError("Could not allocate a free TCP/UDP SIP port")
 
 
 CALLER_BINARIES = {
@@ -557,7 +579,7 @@ def supervise_software(config, plan, directory, child_factory):
 
     handshake = plan["handshake_timeout"]
 
-    answerer_port = free_udp_port()
+    answerer_port = free_sip_port()
 
     answerer_config = make_direct_config(
         directory, config,
@@ -765,7 +787,7 @@ def supervise_software(config, plan, directory, child_factory):
             flush=True,
         )
 
-        caller_port = free_udp_port()
+        caller_port = free_sip_port(exclude=(answerer_port,))
 
         result["caller_port"] = caller_port
 

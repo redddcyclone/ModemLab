@@ -135,8 +135,8 @@ class V90ModemCaller:
             start_new_session=True,
         )
 
-        wait_device(self.process, self.control_path)
-        wait_device(self.process, self.data_path)
+        wait_device(self.process, self.control_path, backend="v90modem")
+        wait_device(self.process, self.data_path, backend="v90modem")
 
         self.control = open_pty(self.control_path)
         self.port = open_pty(self.data_path)

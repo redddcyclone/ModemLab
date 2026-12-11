@@ -85,6 +85,31 @@ class SoftwareTests(unittest.TestCase):
         self.assertEqual(V90ModemCaller(ROOT / "unused", ROOT, 15060, 90, 15061,
                                        mode="v91").mode, "v91")
 
+    def test_sip_port_available_on_both_transports(self):
+        from software_call import free_sip_port
+        with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as busy:
+            busy.bind(("127.0.0.1", 0))
+            busy.listen(1)
+            occupied = busy.getsockname()[1]
+            port = free_sip_port(exclude=(occupied,))
+            self.assertNotEqual(port, occupied)
+            with socket.socket(socket.AF_INET, socket.SOCK_STREAM) as tcp, socket.socket(socket.AF_INET, socket.SOCK_DGRAM) as udp:
+                tcp.bind(("127.0.0.1", port))
+                tcp.listen(1)
+                udp.bind(("127.0.0.1", port))
+                other = free_sip_port(exclude=(port, occupied))
+                self.assertNotIn(other, (port, occupied))
+        # Deterministically exercise UDP rejection and excluded candidates.
+        fake_tcp = Mock()
+        fake_udp = Mock()
+        fake_tcp.getsockname.side_effect = [("127.0.0.1", 40001), ("127.0.0.1", 40002), ("127.0.0.1", 40003)]
+        fake_udp.bind.side_effect = [OSError("busy UDP"), None]
+        from contextlib import nullcontext
+        with patch("software_call.socket.socket", side_effect=[
+            nullcontext(fake_tcp), nullcontext(fake_tcp), nullcontext(fake_udp),
+            nullcontext(fake_tcp), nullcontext(fake_udp)]):
+            self.assertEqual(free_sip_port(exclude=(40001,)), 40003)
+
     def test_classification(self):
         self.assertEqual(originator_kind(config(), "courier"), "physical")
         self.assertEqual(originator_kind(config(), "manual"), "manual")
