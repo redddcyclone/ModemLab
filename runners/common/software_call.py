@@ -12,7 +12,7 @@ from pathlib import Path
 from types import SimpleNamespace
 
 from configuration import ROOT, project_path
-from isdn_profiles import ISDN_PROFILES, validate_isdn_policy
+from isdn_profiles import ISDN_PROFILES, validate_isdn_policy, validate_auto_rate
 from compression import (
     validate_compression, verify_compression,
 )
@@ -164,6 +164,10 @@ def build_software_plan(config, args):
     if args.mode in ISDN_PROFILES:
         validate_isdn_policy(args.mode, policy)
 
+    isdn_auto_rate = validate_auto_rate(
+        getattr(args, "isdn_auto_rate", False), args.mode, *pair
+    )
+
     compression = validate_compression(
         getattr(args, "compression", "auto"),
         args.modem, args.server, args.mode, policy,
@@ -237,6 +241,7 @@ def build_software_plan(config, args):
         "v92_training": training,
         "srtp": srtp,
         "sip_media": media,
+        "isdn_auto_rate": isdn_auto_rate,
         "size": parse_size(setting("size", "roundtrip_bytes", 65536)),
         "rate_bps": parse_rate(setting("rate", "roundtrip_rate_bps", 0)),
         "timeout": positive(setting("timeout", "data_timeout", 3600)),
@@ -654,6 +659,12 @@ def supervise_software(config, plan, directory, child_factory):
         if srtp:
             command.append("--srtp")
 
+        if plan.get("isdn_auto_rate"):
+            command.append("--isdn-auto-rate")
+
+        if media.get("SIP_L16") == "yes":
+            command.append("--sip-l16")
+
         for key, option in (
             ("SIP_RED", "--sip-red"),
             ("SIP_JITTER", "--sip-jitter"),
@@ -996,6 +1007,15 @@ def supervise_software(config, plan, directory, child_factory):
             caller_native_log = (
                 directory / "caller.log"
             ).read_text(errors="replace")
+
+            if plan.get("sip_media", {}).get("SIP_L16") == "yes":
+                result["caller_l16"] = srtp_policy.observe_l16(caller_native_log)
+                result["l16_verified"] = bool(
+                    result["caller_l16"]["verified"]
+                    and answer.get("l16", {}).get("verified")
+                )
+                if not result["l16_verified"]:
+                    result["l16_error"] = "Bilateral L16 media evidence missing"
 
             if "SIP_RED" in plan.get("sip_media", {}):
                 result["caller_red"] = srtp_policy.observe_red(

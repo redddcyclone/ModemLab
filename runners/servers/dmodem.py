@@ -25,7 +25,8 @@ sys.path.insert(
 from configuration import ROOT, load_config, project_path
 from isdn_profiles import (
     ISDN_PROFILES, validate_isdn_policy,
-    configure_isdn, verify_isdn_connect,
+    configure_isdn, verify_isdn_connect, validate_auto_rate,
+    add_option as add_isdn_option,
 )
 from etc_profiles import (
     add_etc_option, validate_etc, factory_command,
@@ -573,6 +574,11 @@ def run(args):
             "Explicit compression currently requires direct SIP"
         )
 
+    if getattr(args, "isdn_auto_rate", False):
+        validate_auto_rate(True, args.mode, "dmodem", "dmodem")
+        if not server.get("direct_sip", False) or args.smoke:
+            raise ValueError("Automatic V.110 rate detection requires a bounded direct SIP call")
+
     if args.mode in ISDN_PROFILES:
         if not server.get("direct_sip", False):
             raise ValueError(
@@ -880,6 +886,7 @@ def run(args):
                         lambda text: at_command(
                             port, text, transcript
                         ),
+                        auto_rate=args.isdn_auto_rate,
                     )
 
                     result["clear_b2"] = result["isdn_profile"]["b2"]
@@ -1052,6 +1059,15 @@ def run(args):
         finally:
             live.stop()
 
+        if media.get("SIP_L16") == "yes" and result.get("success"):
+            result["l16"] = srtp_policy.observe_l16(
+                (directory / "server.log").read_text(errors="replace")
+            )
+            if not result["l16"]["verified"]:
+                result["l16_error"] = "Native L16 media evidence missing"
+                result["success"] = False
+                status = 1
+
         if "SIP_RED" in media and result.get("success"):
             result["red"] = srtp_policy.observe_red(
                 (directory / "server.log").read_text(errors="replace")
@@ -1214,6 +1230,7 @@ def main():
     add_etc_option(parser)
     v92p.add_option(parser)
     srtp_policy.add_option(parser)
+    add_isdn_option(parser)
 
     args = parser.parse_args()
 

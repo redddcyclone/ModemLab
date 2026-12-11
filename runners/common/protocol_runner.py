@@ -24,6 +24,8 @@ PROFILES = {
     "srtp": ("clearmode_test.py", ("--srtp",)),
     "v152-red": ("clearmode_test.py", ("--red",)),
     "v152-ptime10": ("clearmode_test.py", ("--ptime10",)),
+    "l16": ("l16_test.py", ()),
+    "sip-tcp": ("sip_tcp_test.py", ()),
 }
 
 
@@ -35,6 +37,27 @@ def evidence(profile, output):
     lines = output.splitlines()
     outgoing = [line for line in lines if line.startswith("out: ")]
     incoming = [line for line in lines if line.startswith("in: ")]
+
+    if profile == "sip-tcp":
+        matches = re.findall(
+            r"^sip_tcp_test: an INVITE of (\d+) octets over TCP; over UDP when TCP is refused$",
+            output, re.M,
+        )
+        valid = len(matches) == 1 and int(matches[0]) > 1300
+        return {"invite_bytes": int(matches[0]) if len(matches) == 1 else None,
+                "tcp_invite_and_udp_fallback_verified": valid,
+                "verified": valid}
+
+    if profile == "l16":
+        packets = re.findall(r"^out: L16 offered first, (\d+) packets of 320 octets$", output, re.M)
+        tones = re.findall(r"^in: answered in L16, its answer tone at (\d+) Hz$", output, re.M)
+        valid = (lines.count("PASS") == 1
+                 and not any(line.startswith("FAIL:") for line in lines)
+                 and len(packets) == len(tones) == 1
+                 and int(packets[0]) >= 20 and 1900 <= int(tones[0]) <= 2300)
+        return {"outgoing_packets": int(packets[0]) if len(packets) == 1 else None,
+                "incoming_tone_hz": int(tones[0]) if len(tones) == 1 else None,
+                "verified": valid}
 
     marker = {
         "v150": "modem relay",
@@ -130,7 +153,7 @@ def run_profile(config, repository, binary, profile, directory):
     }
 
     capture = PacketCapture(
-        config, directory, loopback=True
+        config, directory, loopback=True, include_tcp=(profile == "sip-tcp")
     )
 
     process = None
@@ -252,7 +275,17 @@ def selftest():
         "out: CONNECT 64000 in CLEARMODE over SRTP, data both ways\n"
         "in: answered in CLEARMODE over SRTP, CONNECT 64000, data both ways\nPASS\n"
     )
+    l16 = ("out: L16 offered first, 99 packets of 320 octets\n"
+           "in: answered in L16, its answer tone at 2100 Hz\nPASS\n")
+    tcp = "sip_tcp_test: an INVITE of 1500 octets over TCP; over UDP when TCP is refused\n"
     checks = (
+        evidence("l16", l16)["verified"],
+        not evidence("l16", l16.replace("320 octets", "160 octets"))["verified"],
+        not evidence("l16", l16.replace("2100 Hz", "1000 Hz"))["verified"],
+        not evidence("l16", l16.replace("PASS", "FAIL"))["verified"],
+        evidence("sip-tcp", tcp)["verified"],
+        not evidence("sip-tcp", tcp.replace("1500", "1300"))["verified"],
+        not evidence("sip-tcp", tcp.replace("over UDP", "over TCP"))["verified"],
         evidence("srtp", srtp)["verified"],
         not evidence("srtp", srtp.replace("over SRTP", "over RTP", 1))["verified"],
         not evidence("srtp", "SKIP: no SRTP in this build\n")["verified"],

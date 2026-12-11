@@ -49,8 +49,32 @@ def validate_isdn_policy(mode, policy):
         )
 
 
-def configure_isdn(mode, command):
+# These rates have an unambiguous framed V.110 rate indication.
+AUTO_RATE_MODES = frozenset(
+    f"v110-{rate}" for rate in (1200, 2400, 4800, 9600, 19200, 38400)
+)
+
+
+def add_option(parser):
+    parser.add_argument(
+        "--isdn-auto-rate", action="store_true",
+        help="Let a direct D-Modem answerer detect the framed V.110 rate",
+    )
+
+
+def validate_auto_rate(enabled, mode, caller, answerer):
+    if enabled and ((caller, answerer) != ("dmodem", "dmodem")
+                    or mode not in AUTO_RATE_MODES):
+        raise ValueError("Automatic V.110 rate detection requires an unambiguous framed V.110 D-Modem self-pair")
+    return bool(enabled)
+
+
+def configure_isdn(mode, command, *, auto_rate=False):
     rate, speed, bearer, b2, link = ISDN_PROFILES[mode]
+
+    if auto_rate:
+        validate_auto_rate(True, mode, "dmodem", "dmodem")
+        speed = 0
 
     for name, value in (
         ("B2", str(b2)),
@@ -78,6 +102,7 @@ def configure_isdn(mode, command):
         "cbst": [speed, bearer, 0],
         "link": link,
         "configuration_verified": True,
+        "automatic_rate": auto_rate,
     }
 
     print(

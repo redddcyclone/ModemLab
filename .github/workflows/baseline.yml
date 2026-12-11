@@ -15,6 +15,7 @@ on:
       - .github/workflows/baseline.yml
       - .github/scripts/qualification-evidence.py
       - .github/scripts/modulation-qualification.py
+      - .github/scripts/bearer-qualification.py
   workflow_dispatch:
 permissions:
   contents: read
@@ -121,6 +122,9 @@ jobs:
       - name: New modulation qualification
         if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
         run: .venv/bin/python .github/scripts/modulation-qualification.py
+      - name: Digital bearer and transport qualification
+        if: ${{ !cancelled() && steps.builds.outcome == 'success' }}
+        run: .venv/bin/python .github/scripts/bearer-qualification.py
       - name: Preserve qualification evidence
         if: always()
         uses: actions/upload-artifact@v4

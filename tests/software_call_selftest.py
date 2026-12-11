@@ -1641,6 +1641,37 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 verify_compression(name, connect)
 
+    def test_stage1b_media_and_auto_rate(self):
+        from isdn_profiles import AUTO_RATE_MODES, configure_isdn
+        from srtp_policy import observe_l16
+
+        for mode in AUTO_RATE_MODES:
+            plan = build_software_plan(config(), args(
+                modem="dmodem", server="dmodem", mode=mode,
+                error_control="raw", isdn_auto_rate=True))
+            self.assertTrue(plan["isdn_auto_rate"])
+            def command(text):
+                return {"+B2": ["+B2:7"], "+CBST": ["+CBST:0,0,0"]}.get(
+                    text[2:-1], ["OK"])
+            result = configure_isdn(mode, command, auto_rate=True)
+            self.assertEqual(result["cbst"], [0, 0, 0])
+            self.assertTrue(result["automatic_rate"])
+        for mode in ("clear", "v110-300", "v110-14400", "v110-28800", "v110-56000"):
+            with self.assertRaises(ValueError):
+                build_software_plan(config(), args(
+                    modem="dmodem", server="dmodem", mode=mode,
+                    error_control="lapm", isdn_auto_rate=True))
+        plan = build_software_plan(config(), args(
+            modem="dmodem", server="dmodem", mode="varc", sip_l16=True))
+        self.assertEqual(plan["sip_media"], {"SIP_L16": "yes"})
+        with self.assertRaises(ValueError):
+            build_software_plan(config(), args(
+                modem="dmodem", server="binmodem", mode="varc", sip_l16=True))
+        self.assertTrue(observe_l16("call 1: media up (early media), L16, to peer")["verified"])
+        self.assertFalse(observe_l16("call 1: media up, PCMA, to peer")["verified"])
+        self.assertFalse(observe_l16("")["verified"])
+        self.assertFalse(observe_l16("media up, L16\nmedia up, PCMU")["verified"])
+
     def test_isdn_profile_planning(self):
         from isdn_profiles import ISDN_PROFILES
 

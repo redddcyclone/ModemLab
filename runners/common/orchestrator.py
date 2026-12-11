@@ -18,7 +18,7 @@ from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
-from isdn_profiles import ISDN_PROFILES
+from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
 import v92_profiles as v92p
 import srtp_policy
@@ -465,7 +465,10 @@ def positive(value):
 
 
 def build_plan(config, args):
-    if getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None:
+    if getattr(args, "isdn_auto_rate", False):
+        raise ValueError("Automatic V.110 rate detection requires direct software calls")
+    if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
+            or getattr(args, "sip_l16", False)):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):
@@ -695,7 +698,10 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
-    if getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None:
+    if getattr(args, "isdn_auto_rate", False):
+        raise ValueError("Automatic V.110 rate detection requires direct software calls")
+    if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
+            or getattr(args, "sip_l16", False)):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):
@@ -1258,6 +1264,7 @@ def main():
     add_etc_option(parser)
     v92p.add_option(parser)
     srtp_policy.add_option(parser)
+    add_isdn_option(parser)
     add_peer_option(parser)
 
     args = parser.parse_args()

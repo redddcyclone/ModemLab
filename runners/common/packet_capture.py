@@ -102,12 +102,14 @@ class PacketCapture:
         server=None,
         smoke=False,
         loopback=False,
+        include_tcp=False,
     ):
         self.config = config
         self.directory = Path(directory)
         self.server = server
         self.smoke = smoke
         self.loopback = loopback
+        self.include_tcp = include_tcp
 
         self.process = None
         self.finished = False
@@ -181,7 +183,8 @@ class PacketCapture:
 
             interface, peer = self.capture_settings()
 
-            expression = f"udp and host {peer}"
+            protocol = "(udp or tcp)" if self.include_tcp else "udp"
+            expression = f"{protocol} and host {peer}"
 
             command = [
                 binary,

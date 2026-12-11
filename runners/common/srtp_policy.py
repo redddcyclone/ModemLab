@@ -5,6 +5,10 @@ import re
 
 def add_option(parser):
     parser.add_argument(
+        "--sip-l16", action="store_true",
+        help="Prefer and require verified L16/8000 on a direct D-Modem V.ARC self-pair",
+    )
+    parser.add_argument(
         "--sip-red", type=int, choices=range(4), default=0,
         help="Number of RFC 2198 redundant audio blocks",
     )
@@ -56,6 +60,10 @@ def media_options(args, caller, answerer, mode, policy):
         validate(True, caller, answerer, mode, policy)
 
     settings = {}
+    if getattr(args, "sip_l16", False):
+        if (caller, answerer, mode, policy) != ("dmodem", "dmodem", "varc", "auto"):
+            raise ValueError("L16 requires a direct D-Modem V.ARC self-pair with automatic link policy")
+        settings["SIP_L16"] = "yes"
 
     if red:
         settings["SIP_RED"] = str(red)
@@ -85,3 +93,9 @@ def observe_red(log):
         "counters": counters,
         "verified": any(c["sent"] > 0 for c in counters),
     }
+
+def observe_l16(log):
+    formats = re.findall(
+        r"\bmedia up(?: \(early media\))?, (PCMU|PCMA|L16|CLEARMODE)\b", log
+    )
+    return {"formats": formats, "verified": bool(formats) and set(formats) == {"L16"}}

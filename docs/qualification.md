@@ -21,6 +21,8 @@ infrastructure tests, without rebuilding all upstreams.
 ./lab protocol v152-red
 ./lab protocol v152-ptime10
 ./lab protocol srtp
+./lab protocol l16
+./lab protocol sip-tcp
 ./lab protocol all
 ./lab protocol selftest
 ```
@@ -28,7 +30,11 @@ infrastructure tests, without rebuilding all upstreams.
 D-Modem exercises outgoing and incoming calls against native reference
 peers. V.150.1 verifies relay and cleardown; V.152 verifies redundancy
 recovery or 10 ms packetization; SRTP verifies encrypted media and data
-delivery. Protocol subprocess timeout is 150 seconds. This is not
+delivery. L16 verifies RTP payload length and network byte order via
+the outgoing packets and incoming answer tone; SIP/TCP verifies the
+oversized INVITE transport and UDP fallback when TCP is refused. Neither
+of these two tests claims a completed modem data call. TCP is included
+in the capture for the signaling test. Protocol subprocess timeout is 150 seconds. This is not
 arbitrary payload benchmarking or physical gateway qualification.
 
 ## D-Modem line simulation
@@ -98,3 +104,18 @@ Qualification checks upstream source and production binary identity
 without rebuilding production executables. Read [security](security.md)
 before sharing artifacts, especially SRTP captures. Detailed original
 results and retests remain in the [campaign record](history/v1.1.0-campaign.md).
+
+## Candidate digital bearer and media controls
+
+```sh
+./lab run dmodem dmodem --mode v110-9600 --error-control raw --isdn-auto-rate
+./lab run dmodem dmodem --mode varc --sip-l16
+```
+
+The first option sets CBST=0 on the answerer only, reads it back and
+still requires the expected CONNECT rate on both ends. The framed
+1200, 2400, 4800, 9600, 19200 and 38400 bit/s rates are eligible;
+300, 14400, 28800 and 56000 cannot be detected unambiguously by this
+upstream interface. The second option requests L16 first at both ends
+and requires bilateral native media evidence in addition to normal
+payload and teardown checks. It does not prove V.ARC carrier selection.
