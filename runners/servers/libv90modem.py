@@ -1,4 +1,4 @@
-"""Single-call SIP/PCMU laboratory adapter for libv90modem."""
+"""Single-call SIP/G.711 laboratory adapter for libv90modem."""
 
 import argparse
 import json
@@ -25,6 +25,7 @@ sys.path.insert(
 from configuration import ROOT, load_config, project_path
 from compression import add_compression_option, validate_compression, observe_library_compression
 import library_recovery
+import sip_audio
 from error_control import (
     add_option, select_policy, policy_fields,
     observe, validate_server_policy,
@@ -44,6 +45,11 @@ MODES = (
 FRAME = 160
 PERIOD = 0.020
 SILENCE = b"\xff" * FRAME
+G711_PAYLOAD = {"ulaw": 0, "alaw": 8}
+
+
+def silence_for(law):
+    return {"ulaw": SILENCE, "alaw": b"\xd5" * FRAME}[law]
 
 
 def token():
@@ -130,7 +136,7 @@ def make_response(headers, status, tag, contact=None, body=""):
     return ("\r\n".join(lines) + "\r\n\r\n" + body).encode()
 
 
-def read_sdp(body, peer_ip):
+def read_sdp(body, peer_ip, law="ulaw"):
     audio = re.search(
         r"^m=audio\s+(\d+)\s+RTP/AVP\s+([^\r\n]+)",
         body, re.MULTILINE,
@@ -144,8 +150,13 @@ def read_sdp(body, peer_ip):
     if not audio or not address:
         raise ValueError("Unsupported SDP")
 
-    if "0" not in audio.group(2).split():
-        raise ValueError("PCMU not offered")
+    pt = G711_PAYLOAD[law]
+    codec = sip_audio.LAWS[law]
+    if str(pt) not in audio.group(2).split():
+        raise ValueError(f"{codec} not offered")
+    mappings = re.findall(rf"^a=rtpmap:{pt}\s+([^\r\n]+)", body, re.M | re.I)
+    if any(value.strip().upper() != f"{codec}/8000" for value in mappings):
+        raise ValueError("Conflicting static RTP payload mapping")
 
     ip = socket.gethostbyname(address.group(1))
 
@@ -162,7 +173,8 @@ def read_sdp(body, peer_ip):
     return ip, port
 
 
-def make_sdp(ip, port):
+def make_sdp(ip, port, law="ulaw"):
+    pt = G711_PAYLOAD[law]
     sid = secrets.randbelow(2**31)
 
     return "\r\n".join([
@@ -171,25 +183,25 @@ def make_sdp(ip, port):
         "s=ModemLab",
         f"c=IN IP4 {ip}",
         "t=0 0",
-        f"m=audio {port} RTP/AVP 0",
-        "a=rtpmap:0 PCMU/8000",
+        f"m=audio {port} RTP/AVP {pt}",
+        f"a=rtpmap:{pt} {sip_audio.LAWS[law]}/8000",
         "a=ptime:20",
         "a=sendrecv",
         "",
     ])
 
 
-def pack_rtp(payload, seq, timestamp, ssrc):
+def pack_rtp(payload, seq, timestamp, ssrc, law="ulaw"):
     return struct.pack(
         "!BBHII",
-        0x80, 0,
+        0x80, G711_PAYLOAD[law],
         seq & 0xffff,
         timestamp & 0xffffffff,
         ssrc,
     ) + payload
 
 
-def unpack_rtp(packet):
+def unpack_rtp(packet, law="ulaw"):
     if len(packet) < 12:
         return None
 
@@ -197,7 +209,7 @@ def unpack_rtp(packet):
         "!BBHII", packet[:12]
     )
 
-    if a >> 6 != 2 or (b & 127) != 0:
+    if a >> 6 != 2 or (b & 127) != G711_PAYLOAD[law]:
         return None
 
     offset = 12 + (a & 15) * 4
@@ -317,7 +329,7 @@ def stop_dsp(process):
     process.stdout.close()
 
 
-def synthetic_caller(server_port, result):
+def synthetic_caller(server_port, result, law="ulaw"):
     """Exercise SIP and RTP without a PBX or physical modem."""
 
     try:
@@ -377,7 +389,7 @@ def synthetic_caller(server_port, result):
                 "INVITE", 1,
                 make_sdp(
                     "127.0.0.1",
-                    media.getsockname()[1],
+                    media.getsockname()[1], law,
                 ),
             )
 
@@ -387,7 +399,7 @@ def synthetic_caller(server_port, result):
 
                 if status.startswith("SIP/2.0 200"):
                     to_value = header(headers, "to")
-                    remote = read_sdp(body, "127.0.0.1")
+                    remote = read_sdp(body, "127.0.0.1", law)
                     break
 
                 if not status.startswith("SIP/2.0 1"):
@@ -403,10 +415,10 @@ def synthetic_caller(server_port, result):
             for index in range(35):
                 media.sendto(
                     pack_rtp(
-                        SILENCE,
+                        silence_for(law),
                         index,
                         index * FRAME,
-                        ssrc,
+                        ssrc, law,
                     ),
                     remote,
                 )
@@ -427,7 +439,7 @@ def synthetic_caller(server_port, result):
 
                     packet, _ = media.recvfrom(65535)
 
-                    if unpack_rtp(packet):
+                    if unpack_rtp(packet, law):
                         received += 1
 
             result["rtp_received"] = received
@@ -457,6 +469,9 @@ def synthetic_caller(server_port, result):
 
 def run(args):
     config = load_config()
+    law = getattr(args, "sip_law", None) or "ulaw"
+    if law not in G711_PAYLOAD:
+        raise ValueError("Unsupported G.711 law")
 
     args.error_control = validate_server_policy(
         "libv90modem",
@@ -656,18 +671,18 @@ def run(args):
             log = (directory / "server.log").open("wb")
 
             if config.get("capture", {}).get("audio", True):
-                rx_log = (directory / "rx.ulaw").open("wb")
-                tx_log = (directory / "tx.ulaw").open("wb")
+                rx_log = (directory / f"rx.{law}").open("wb")
+                tx_log = (directory / f"tx.{law}").open("wb")
 
             event(f"libv90modem mode={args.mode}")
             event(f"SIP {bind_ip}:{sip_port}")
-            event(f"RTP {bind_ip}:{media_port} PCMU")
+            event(f"RTP {bind_ip}:{media_port} {sip_audio.LAWS[law]}")
             event(f"Accepting calls from {allowed_ip}")
 
             if args.smoke:
                 worker = threading.Thread(
                     target=synthetic_caller,
-                    args=(sip_port, smoke),
+                    args=(sip_port, smoke, law),
                     daemon=True,
                 )
                 worker.start()
@@ -774,7 +789,7 @@ def run(args):
 
                         try:
                             rtp_peer = read_sdp(
-                                body, sender[0]
+                                body, sender[0], law
                             )
 
                         except ValueError as exc:
@@ -794,12 +809,13 @@ def run(args):
                         peer_headers = headers
 
                         result["invite_received"] = True
+                        result["negotiated_law"] = law
 
                         answer = make_response(
                             headers, "200 OK", tag,
                             contact=contact,
                             body=make_sdp(
-                                bind_ip, media_port
+                                bind_ip, media_port, law
                             ),
                         )
 
@@ -819,7 +835,8 @@ def run(args):
                                 [str(bridge), args.mode, args.error_control],
                                 env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
                                          MODEMLAB_LIB_RECOVERY=recovery,
-                                         MODEMLAB_V23_BYTES=str(v23_bytes)),
+                                         MODEMLAB_V23_BYTES=str(v23_bytes),
+                                         MODEMLAB_LIB_G711=law),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -887,7 +904,7 @@ def run(args):
                         if sender != rtp_peer:
                             continue
 
-                        decoded = unpack_rtp(packet)
+                        decoded = unpack_rtp(packet, law)
 
                         if decoded is None:
                             result["rtp_invalid"] += 1
@@ -963,7 +980,7 @@ def run(args):
                     ) & 0xffffffff
 
                 if payload is None:
-                    payload = SILENCE
+                    payload = silence_for(law)
                     result["silence_frames"] += 1
 
                 try:
@@ -978,7 +995,7 @@ def run(args):
 
                 media.sendto(
                     pack_rtp(
-                        tx, sequence, timestamp, ssrc
+                        tx, sequence, timestamp, ssrc, law
                     ),
                     rtp_peer,
                 )
@@ -1171,6 +1188,11 @@ def run(args):
                     result["compression_error"] = "Native library compression evidence missing"
                     result["success"] = False
 
+            result["sip_audio"] = sip_audio.observe_library(text, result, args.mode, smoke=args.smoke)
+            if getattr(args, "sip_law", None) and not sip_audio.verified({"law": law}, result["sip_audio"]):
+                result["sip_audio_error"] = "Missing native G.711 or carrier evidence"
+                result["success"] = False
+
             if not result["dsp_ready"]:
                 result["success"] = False
 
@@ -1200,7 +1222,7 @@ def run(args):
 
 def main():
     parser = argparse.ArgumentParser(
-        description="libv90modem SIP/PCMU runner"
+        description="libv90modem SIP/G.711 runner"
     )
 
     parser.add_argument(
@@ -1220,6 +1242,7 @@ def main():
         "--smoke", action="store_true"
     )
 
+    parser.add_argument("--sip-law", choices=tuple(G711_PAYLOAD), default=None)
     add_option(parser)
     add_compression_option(parser)
     library_recovery.add_option(parser)

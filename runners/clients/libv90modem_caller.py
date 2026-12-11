@@ -22,7 +22,7 @@ from error_control import (
 from socket_dte import SocketDTE
 
 from libv90modem import (
-    FRAME, PERIOD, SILENCE,
+    FRAME, PERIOD, silence_for,
     token, parse_sip, header, contact_uri,
     make_response, make_sdp, read_sdp,
     pack_rtp, unpack_rtp,
@@ -53,6 +53,7 @@ class LibV90Caller:
             )
 
         self.mode = mode
+        self.sip_law = "ulaw"
         self.ec_policy = "auto"
         self.compression = "auto"
         self.native_cleardown = False
@@ -254,6 +255,7 @@ class LibV90Caller:
 
     def session(self, uri, remote_port):
         remote = ("127.0.0.1", remote_port)
+        law = self.sip_law
 
         with socket.socket(
             socket.AF_INET, socket.SOCK_DGRAM
@@ -322,7 +324,7 @@ class LibV90Caller:
                 "INVITE", 1, uri,
                 make_sdp(
                     "127.0.0.1",
-                    media.getsockname()[1],
+                    media.getsockname()[1], law,
                 ),
             )
 
@@ -384,7 +386,8 @@ class LibV90Caller:
                     or uri
                 )
 
-                rtp_peer = read_sdp(body, remote[0])
+                rtp_peer = read_sdp(body, remote[0], law)
+                self.state["negotiated_law"] = law
 
                 self.state["invite_ok"] = True
 
@@ -441,8 +444,8 @@ class LibV90Caller:
 
                 with (
                     (self.directory / "caller.log").open("wb") as log,
-                    (self.directory / "caller-rx.ulaw").open("wb") as rx_log,
-                    (self.directory / "caller-tx.ulaw").open("wb") as tx_log,
+                    (self.directory / f"caller-rx.{law}").open("wb") as rx_log,
+                    (self.directory / f"caller-tx.{law}").open("wb") as tx_log,
                 ):
                     self.process = subprocess.Popen(
                         command,
@@ -453,6 +456,7 @@ class LibV90Caller:
                         env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=self.compression,
                                  MODEMLAB_LIB_RECOVERY="off",
                                  MODEMLAB_V23_BYTES=str(self.v23_bytes),
+                                 MODEMLAB_LIB_G711=law,
                                  MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0"),
                         pass_fds=(fd,),
                         start_new_session=True,
@@ -542,7 +546,7 @@ class LibV90Caller:
                                 if sender != rtp_peer:
                                     continue
 
-                                decoded = unpack_rtp(packet)
+                                decoded = unpack_rtp(packet, law)
 
                                 if decoded is None:
                                     self.state["rtp_invalid"] += 1
@@ -611,11 +615,11 @@ class LibV90Caller:
                             ) & 0xffffffff
 
                         if data is None:
-                            data = SILENCE
+                            data = silence_for(law)
                             self.state["silence_frames"] += 1
 
                         if native_ended:
-                            output = SILENCE
+                            output = silence_for(law)
                         else:
                             try:
                                 output = exchange_dsp(self.process, data)
@@ -624,12 +628,12 @@ class LibV90Caller:
                                         and self.process.wait(timeout=2) == 0):
                                     raise
                                 native_ended = True
-                                output = SILENCE
+                                output = silence_for(law)
 
                         media.sendto(
                             pack_rtp(
                                 output, sequence,
-                                timestamp, ssrc,
+                                timestamp, ssrc, law,
                             ),
                             rtp_peer,
                         )

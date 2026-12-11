@@ -744,3 +744,22 @@ at each endpoint. Require bilateral CONNECT rx/tx banners with 600/75,
 600 follows the same pinned V.23 plan's forward-rate selection; it is
 a candidate pending live tests, not a previously observed native pair.
 No mixed backend routes are added. Pending CI.
+
+## Stage 6B4d: libv90modem G.711 A-law
+
+```sh
+./lab run libv90modem libv90modem --mode v90 --sip-law alaw --size 4K
+./lab run libv90modem libv90modem --mode x2 --sip-law alaw --size 4K
+./lab run libv90modem libv90modem --mode k56 --sip-law alaw --size 4K
+```
+
+Both endpoints select static RTP payload type 8 (PCMA) or 0 (PCMU),
+validate the SDP mapping, reject the opposite RTP payload type, and use
+law-appropriate silence and capture suffixes. The native cfg.alaw and
+x2/K56 A-law options are set explicitly. The V.90/V.92 originator's
+linear receive path decodes the actual negotiated law; proprietary PCM
+clients receive original codewords. Explicit law requires positive
+bilateral native configuration and received/sent RTP; x2/K56 also
+require native final negotiation fields and matching carrier. CI adds
+10 self-pair cases (five modes, two laws). Fixed 20 ms; default PCMU,
+no new mixed-backend routes and no analogue x2/K56 claims. Pending CI.

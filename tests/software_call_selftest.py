@@ -1745,6 +1745,40 @@ class SoftwareTests(unittest.TestCase):
             with self.assertRaises(RuntimeError):
                 verify_compression(name, connect)
 
+    def test_library_g711_law(self):
+        from libv90modem import make_sdp, read_sdp, pack_rtp, unpack_rtp, silence_for
+        import sip_audio
+        for law, pt, value in (("ulaw",0,255),("alaw",8,213)):
+            other = "alaw" if law == "ulaw" else "ulaw"
+            for mode in ("v34","v90","v92","x2","k56"):
+                plan = build_software_plan(config(), args(modem="libv90modem",
+                    server="libv90modem",mode=mode,sip_law=law))
+                self.assertEqual(plan["sip_audio"], {"law":law})
+            sdp = make_sdp("127.0.0.1", 40000, law)
+            self.assertEqual(read_sdp(sdp,"127.0.0.1",law),("127.0.0.1",40000))
+            with self.assertRaises(ValueError):
+                read_sdp(sdp,"127.0.0.1",other)
+            with self.assertRaises(ValueError):
+                read_sdp(sdp.replace(sip_audio.LAWS[law],sip_audio.LAWS[other]),"127.0.0.1",law)
+            payload = bytes(range(160))
+            packet = pack_rtp(payload,1,160,3,law)
+            self.assertEqual(packet[1],pt)
+            self.assertEqual(unpack_rtp(packet,law),(1,160,3,payload))
+            self.assertIsNone(unpack_rtp(packet,other))
+            self.assertEqual(silence_for(law),bytes([value])*160)
+            state = {"negotiated_law":law,"rtp_received":1,"rtp_sent":1}
+            log = f"MODEMLAB_G711_LAW {law}\n"
+            self.assertTrue(sip_audio.verified({"law":law},sip_audio.observe_library(log,state,"v34")))
+            self.assertFalse(sip_audio.observe_library(log,state,"x2")["native_verified"])
+            self.assertFalse(sip_audio.observe_library(log,dict(state,rtp_received=0),"v34")["native_verified"])
+            x2 = log+f"CONNECT 28800/32000 x2\nMODEMLAB_X2_FINAL law={int(law=='alaw')} marker=77 asked=1 up=28800\n"
+            self.assertTrue(sip_audio.observe_library(x2,state,"x2")["native_verified"])
+            k56 = log+f"CONNECT 28800/56000 K56flex\nMODEMLAB_K56_FINAL law={int(law=='alaw')} agreed=1 chosen=2\n"
+            self.assertTrue(sip_audio.observe_library(k56,state,"k56")["native_verified"])
+            self.assertFalse(sip_audio.observe_library(k56.replace("agreed=1","agreed=0"),state,"k56")["native_verified"])
+        with self.assertRaises(ValueError):
+            build_software_plan(config(),args(modem="libv90modem",server="libv90modem",sip_ptime=10))
+
     def test_native_g711_and_ptime(self):
         import sip_audio
         for law in ("alaw", "ulaw"):

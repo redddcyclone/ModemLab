@@ -707,6 +707,9 @@ def supervise_software(config, plan, directory, child_factory):
             if key in media:
                 command.extend([option, media[key]])
 
+        if answerer_name == "libv90modem" and "law" in audio:
+            command.extend(["--sip-law", audio["law"]])
+
         if answerer_name == "binmodem":
             if "law" in audio:
                 command.extend(["--sip-law", audio["law"]])
@@ -810,6 +813,8 @@ def supervise_software(config, plan, directory, child_factory):
 
         if caller_name == "binmodem":
             originator.sip_audio = audio
+        elif caller_name == "libv90modem":
+            originator.sip_law = audio.get("law", "ulaw")
 
         device = originator.start()
 
@@ -1119,9 +1124,13 @@ def supervise_software(config, plan, directory, child_factory):
                     result["compression_error"] = "Bilateral native library compression evidence missing"
 
             if audio:
-                observe_audio = (sip_audio.observe_binmodem if caller_name == "binmodem"
-                                 else sip_audio.observe_dmodem)
-                result["caller_sip_audio"] = observe_audio(caller_native_log)
+                if caller_name == "libv90modem":
+                    result["caller_sip_audio"] = sip_audio.observe_library(
+                        caller_native_log, result.get("caller_sip", {}), plan["client_mode"])
+                else:
+                    observe_audio = (sip_audio.observe_binmodem if caller_name == "binmodem"
+                                     else sip_audio.observe_dmodem)
+                    result["caller_sip_audio"] = observe_audio(caller_native_log)
                 result["sip_audio_verified"] = (
                     sip_audio.verified(audio, result["caller_sip_audio"])
                     and sip_audio.verified(audio, answer.get("sip_audio", {}))

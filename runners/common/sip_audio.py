@@ -8,7 +8,7 @@ PTIMES = (10, 20, 30, 40)
 
 def add_option(parser):
     parser.add_argument("--sip-law", choices=tuple(LAWS), default=None,
-                        help="Require G.711 law on a direct call with BinModem")
+                        help="Require G.711 law on a supported direct software call")
     parser.add_argument("--sip-ptime", type=int, choices=PTIMES, default=None,
                         help="Require negotiated RTP packetization on a BinModem self-pair")
 
@@ -16,10 +16,10 @@ def add_option(parser):
 def settings(args, caller, answerer):
     law = getattr(args, "sip_law", None)
     ptime = getattr(args, "sip_ptime", None)
-    if law is not None and (law not in LAWS or
-            "binmodem" not in (caller, answerer) or
-            not {caller, answerer} <= {"binmodem", "dmodem"}):
-        raise ValueError("Explicit G.711 law requires BinModem with BinModem or D-Modem")
+    library_pair = caller == answerer == "libv90modem"
+    bin_pair = "binmodem" in (caller, answerer) and {caller, answerer} <= {"binmodem", "dmodem"}
+    if law is not None and (law not in LAWS or not (library_pair or bin_pair)):
+        raise ValueError("Explicit G.711 law requires a library self-pair or BinModem with BinModem/D-Modem")
     if ptime is not None and (ptime not in PTIMES or
                              (caller, answerer) != ("binmodem", "binmodem")):
         raise ValueError("Explicit RTP packetization requires a BinModem self-pair (10/20/30/40 ms)")
@@ -44,6 +44,24 @@ def observe_binmodem(log):
 def observe_dmodem(log):
     rows = re.findall(r"\bmedia up(?: \(early media\))?, (PCMU|PCMA|L16|CLEARMODE)\b", log)
     return {"negotiated": [{"codec": codec} for codec in rows]}
+
+
+def observe_library(log, state, mode, smoke=False):
+    law = state.get("negotiated_law")
+    markers = re.findall(r"^MODEMLAB_G711_LAW (ulaw|alaw)$", log, re.M)
+    good = (law in LAWS and markers == [law] and
+            state.get("rtp_received", 0) > 0 and state.get("rtp_sent", 0) > 0)
+    if good and not smoke and mode == "x2":
+        rows = re.findall(r"^MODEMLAB_X2_FINAL law=(\d+) marker=(-?\d+) asked=(\d+) up=(\d+)$", log, re.M)
+        good = (len(rows) == 1 and int(rows[0][0]) == int(law == "alaw")
+                and int(rows[0][1]) >= 0 and int(rows[0][2]) > 0 and int(rows[0][3]) > 0
+                and bool(re.search(r"^CONNECT \d+/\d+ x2$", log, re.M | re.I)))
+    if good and not smoke and mode == "k56":
+        rows = re.findall(r"^MODEMLAB_K56_FINAL law=(\d+) agreed=(\d+) chosen=(\d+)$", log, re.M)
+        good = (len(rows) == 1 and rows[0] == (str(int(law == "alaw")), "1", "2")
+                and bool(re.search(r"^CONNECT \d+/\d+ k56(?:flex)?$", log, re.M | re.I)))
+    return {"negotiated": [{"codec": LAWS[law], "ptime_ms": 20}] if good else [],
+            "native_law_markers": markers, "native_verified": bool(good)}
 
 
 def verified(options, evidence):

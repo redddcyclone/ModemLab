@@ -758,7 +758,12 @@ int main(int argc, char **argv)
     cfg.role = originator
         ? V90M_ROLE_ORIGINATE
         : V90M_ROLE_ANSWER;
-    cfg.alaw = 0;
+    const char *law = getenv("MODEMLAB_LIB_G711");
+    if (law && strcmp(law, "ulaw") && strcmp(law, "alaw")) {
+        fprintf(stderr, "Invalid G.711 law\n");
+        return 2;
+    }
+    cfg.alaw = law && !strcmp(law, "alaw");
     cfg.max_down_bps = 56000;
     cfg.max_up_bps = 33600;
 
@@ -770,6 +775,11 @@ int main(int argc, char **argv)
         fprintf(stderr, "Unsupported mode: %s\n", mode);
         return 2;
     }
+
+    if (cfg.alaw && !strcmp(mode, "x2"))
+        cfg.options |= V90M_OPT_X2_ALAW;
+    if (cfg.alaw && !strcmp(mode, "k56"))
+        cfg.options |= V90M_OPT_K56_ALAW;
 
     /* x2/K56 test peers consume the original G.711 octets, unlike
      * the analogue V.90/V.92 receiver. Keep them on process_g711. */
@@ -789,7 +799,7 @@ int main(int argc, char **argv)
             cfg.modulations |= V90M_MOD_V92;
 
         fprintf(stderr,
-                "MODEMLAB_PCM_RX linear-decoded-pcmu\n");
+                "MODEMLAB_PCM_RX linear-decoded-%s\n", cfg.alaw ? "pcma" : "pcmu");
     }
 
     v90m_ec_cfg_default(&ecc, originator);
@@ -879,6 +889,7 @@ int main(int argc, char **argv)
     fprintf(stderr, "MODEMLAB_EC_POLICY %s\n",
             ec_policy);
 
+    fprintf(stderr, "MODEMLAB_G711_LAW %s\n", cfg.alaw ? "alaw" : "ulaw");
     fprintf(stderr,
             "READY libv90modem=%s mode=%s mask=0x%x\n",
             v90m_version(), mode, cfg.modulations);
@@ -888,7 +899,7 @@ int main(int argc, char **argv)
             int16_t linear_rx[BLOCK];
 
             for (size_t i = 0; i < BLOCK; ++i)
-                linear_rx[i] = v90m_g711_decode(0, rx[i]);
+                linear_rx[i] = v90m_g711_decode(cfg.alaw, rx[i]);
 
             err = v90m_process_lin_rx(
                 modem, linear_rx, tx, BLOCK
@@ -1135,6 +1146,18 @@ int main(int argc, char **argv)
         fprintf(stderr,
                 "MODEMLAB_ASYNC_FRAME_ERRORS %lu\n",
                 v90m_async_frame_errors(async_dte));
+
+    if (!strcmp(mode, "x2")) {
+        v90m_x2 x;
+        v90m_get_x2(modem, &x);
+        fprintf(stderr, "MODEMLAB_X2_FINAL law=%d marker=%d asked=%d up=%d\n",
+                x.law, x.marker, x.asked_index, x.up_bps);
+    } else if (!strcmp(mode, "k56")) {
+        v90m_k56 k;
+        v90m_get_k56(modem, &k);
+        fprintf(stderr, "MODEMLAB_K56_FINAL law=%d agreed=%d chosen=%d\n",
+                k.law, k.agreed, k.chosen);
+    }
 
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
