@@ -93,8 +93,8 @@ Docker access also carries significant host privileges.
 
 ## Dependencies
 
-Use trusted package sources and retain the pinned upstream
-revisions for reproducibility.
+Use trusted package sources and record the actual upstream revisions
+for reproducibility. Updating them does not require certification.
 
 The native Asterisk source download uses HTTPS and verifies
 the published SHA-256 checksum.

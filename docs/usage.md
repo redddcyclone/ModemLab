@@ -399,7 +399,7 @@ See [qualification](qualification.md) for native tests and prerequisites,
 [troubleshooting](troubleshooting.md) for failures, and [security](security.md)
 before sharing diagnostic artifacts.
 
-## Version 2 operational and qualification reference
+## Native operational and experiment reference
 
 Use `./lab help` for the complete dispatcher and `./lab capabilities`
 for the exact accepted direct route list. The following are independent
@@ -440,4 +440,4 @@ Frontend arguments after `--` are passed to the original program:
 review its upstream help and security implications before using external
 accounts or hardware. Consult [qualification](qualification.md) for
 exact options, positive evidence and prerequisites, and
-[release status](release-status.md) for observed results.
+[historical results](release-status.md) for observed results.

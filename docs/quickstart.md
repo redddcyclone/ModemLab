@@ -2,7 +2,7 @@
 
 [Back to ModemLab](../README.md) | [Operational manual](usage.md) | [Capabilities](capabilities.md)
 
-Install and configure the pinned backends using [installation](installation.md).
+Install and configure the backends using [installation](installation.md).
 The laboratory does not guarantee every combination of mode and backend.
 
 ```sh
@@ -45,7 +45,7 @@ case; the network suite intentionally does not hide it.
 
 Read [security](security.md) before sharing diagnostic archives.
 
-## Version 2 campaign examples
+## Native experiment examples
 
 ```sh
 ./lab run binmodem binmodem --mode v34 --error-control lapm --compression v44 --size 4K
@@ -57,4 +57,4 @@ Read [security](security.md) before sharing diagnostic archives.
 
 The last four are dedicated native qualification or discovery commands,
 not generic binary benchmarks. Consult [usage](usage.md) for operational
-options and [release status](release-status.md) for actual CI evidence.
+options and [historical results](release-status.md) for actual CI evidence.
