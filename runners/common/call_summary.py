@@ -1,0 +1,211 @@
+"""Human-readable call results; never infer a negotiated rate from throughput."""
+import re
+
+
+def mapping(value):
+    return value if isinstance(value, dict) else {}
+
+
+def rate(value):
+    return value if type(value) is int and value > 0 else None
+
+
+def report_lines(lines):
+    return [line.strip() for line in lines if isinstance(line, str)
+            and re.match(r"^(?:\+(?:MCR|MRR|ER|DR):|Modulation:|TxRate:)", line.strip(), re.I)]
+
+
+def enable_reporting(command):
+    # These V.250 switches only enable unsolicited result codes.
+    # Older upstream revisions may reject them; reporting is optional.
+    for name in ("MR", "ER", "DR"):
+        try:
+            command("AT+" + name + "=1")
+        except RuntimeError as exc:
+            print(f"[WARNING] Optional +{name} reporting unavailable: {exc}", flush=True)
+
+
+def endpoint(native, backend):
+    native = mapping(native)
+    banner = str(native.get("connect") or "").strip()
+    lines = report_lines(native.get("connect_reports") or [])
+    tx = rx = None
+    carrier = None
+    ec = native.get("error_control_observed")
+    if ec in (None, "", "unknown"):
+        ec = None
+    compression = native.get("compression_observed")
+    for line in lines:
+        m = re.fullmatch(r"\+MRR:\s*(\d+)(?:\s*,\s*(\d+))?", line, re.I)
+        if m:
+            tx = rate(int(m[1]))
+            if m[2] is not None:
+                rx = rate(int(m[2]))
+        m = re.fullmatch(r"TxRate:\s*(\d+)", line, re.I)
+        if m:
+            tx = rate(int(m[1]))
+        m = re.fullmatch(r"(?:\+MCR|Modulation):\s*(.+)", line, re.I)
+        if m:
+            carrier = m[1]
+        m = re.fullmatch(r"\+ER:\s*(.+)", line, re.I)
+        if m and not ec:
+            ec = {"NONE": "raw", "ALT": "mnp"}.get(m[1].upper(), m[1])
+        m = re.fullmatch(r"\+DR:\s*(.+)", line, re.I)
+        if m:
+            compression = m[1]
+
+    # These two adapters explicitly emit opposite directional orders.
+    pair = re.fullmatch(r"CONNECT\s+(\d+)/(\d+)\s+(.+)", banner, re.I)
+    if pair and backend in ("binmodem", "libv90modem"):
+        first, second = rate(int(pair[1])), rate(int(pair[2]))
+        if backend == "binmodem":
+            rx, tx = first, second
+        else:
+            tx, rx = first, second
+        carrier = pair[3]
+    # D-Modem's CONNECT explicitly reports the receive rate.
+    if backend == "dmodem" and rx is None:
+        m = re.match(r"^CONNECT\s+(\d+)(?=$|[\s/])", banner, re.I)
+        if m:
+            rx = rate(int(m[1]))
+
+    # Recognize explicit protocol/modulation tokens, never guess from speed.
+    for token in re.split(r"[/\s]+", banner.upper()):
+        if not carrier and re.fullmatch(r"(?:V\.?(?:21|22(?:BIS|B)?|23C?|26(?:BIS|TER)?|32(?:BIS|B|TERBO)?|34|90|91|92|FC)|X2|K56(?:FLEX)?|HST|B103|B212|PEP)", token):
+            carrier = token
+        if not ec and token in ("LAPM", "MNP", "HST", "NONE"):
+            ec = "raw" if token == "NONE" else token
+        if not compression and token in ("V42BIS", "V.42BIS", "V44", "V.44", "MNP5", "MNP7"):
+            compression = token
+    return {"connect": banner or None, "tx_bps": tx, "rx_bps": rx,
+            "carrier": carrier, "error_control": ec, "compression": compression}
+
+
+def details(report, plan):
+    c = mapping(mapping(report.get("client")).get("result"))
+    s = mapping(mapping(report.get("server")).get("result"))
+    software = report.get("kind") == "software"
+    manual = report.get("kind") == "manual"
+    caller = plan.get("modem", "manual" if manual else "unknown")
+    answerer = plan.get("server_name", "unknown")
+    if software:
+        c = dict(c, **{k: report[k] for k in ("connect", "connect_reports", "connected", "roundtrip", "hangup_confirmed") if k in report})
+    own = endpoint(c, caller if software else None)
+    peer = endpoint(s, answerer)
+
+    def direction(a, b):
+        if a is not None and b is not None and a != b:
+            return {"bps": None, "caller_bps": a, "answerer_bps": b}
+        return {"bps": a if a is not None else b,
+                "caller_bps": a, "answerer_bps": b}
+
+    rt = mapping(c.get("roundtrip"))
+    errors = []
+    for obj in (report, c, s, mapping(report.get("client")), mapping(report.get("server")), rt):
+        for key, value in obj.items():
+            if (key == "error" or key.endswith("_error")) and value:
+                msg = str(value)
+                if msg not in errors:
+                    errors.append(msg)
+    if rt.get("status") not in (None, "ok", "running"):
+        errors.append("Transfer: " + str(rt["status"]))
+    return {
+        "caller": caller, "answerer": answerer, "manual": manual,
+        "requested_mode": plan.get("server_mode"), "caller_mode": plan.get("client_mode"),
+        "caller_link": own, "answerer_link": peer,
+        "downstream": direction(own["rx_bps"], peer["tx_bps"]),
+        "upstream": direction(own["tx_bps"], peer["rx_bps"]),
+        "connected": s.get("connected") if manual else c.get("connected"),
+        "success": bool(report.get("success")), "interrupted": bool(report.get("interrupted") or c.get("interrupted")),
+        "elapsed_seconds": report.get("elapsed_seconds"),
+        "requested_bytes": rt.get("requested_bytes", plan.get("size")),
+        "verified_bytes": rt.get("verified_bytes"), "hash_match": rt.get("hash_match"),
+        "upload_bps": rt.get("upload_bps"), "download_bps": rt.get("download_bps"),
+        "server_rx_bytes": s.get("rx_bytes"), "server_tx_bytes": s.get("tx_bytes"),
+        "hangup_confirmed": c.get("hangup_confirmed"),
+        "error_control_requested": plan.get("error_control_policy", "auto"),
+        "capture": mapping(report.get("capture")).get("status"),
+        "errors": errors,
+    }
+
+
+def number(value, suffix=""):
+    return f"{value:,.0f}{suffix}" if isinstance(value, (int, float)) and not isinstance(value, bool) else "not reported"
+
+
+def speed(direction):
+    if direction["bps"] is not None:
+        source = ("both endpoints" if direction["caller_bps"] is not None and direction["answerer_bps"] is not None
+                  else "caller" if direction["caller_bps"] is not None else "answerer")
+        return number(direction["bps"], " bps") + f" ({source})"
+    if direction["caller_bps"] is not None and direction["answerer_bps"] is not None:
+        return (f"conflicting reports: caller {number(direction['caller_bps'], ' bps')}, "
+                f"answerer {number(direction['answerer_bps'], ' bps')}")
+    return "not reported"
+
+
+def status(d, archived):
+    if d["interrupted"]:
+        return "INTERRUPTED"
+    if not d["success"]:
+        return "FAILED"
+    if not archived:
+        return "CALL OK / ARCHIVE FAILED"
+    return "CONNECTED (manual, no verified roundtrip)" if d["manual"] else "PASS"
+
+
+def yes(value):
+    return "yes" if value is True else "no" if value is False else "not reported"
+
+
+def format_call(d, archived, location):
+    lines = ["", "===== CALL SUMMARY =====",
+             f"Result:       {status(d, archived)}",
+             f"Route:        {d['caller']} -> {d['answerer']}",
+             f"Requested:    {d['requested_mode'] or 'unknown'} (caller: {d['caller_mode'] or 'auto'})",
+             f"Connected:    {yes(d['connected'])}"]
+    for name, key in (("Caller", "caller_link"), ("Answerer", "answerer_link")):
+        link = d[key]
+        if link["connect"]:
+            lines.append(f"{name + ' CONNECT:':14}{link['connect']}")
+        if link["carrier"]:
+            lines.append(f"{name + ' carrier:':14}{link['carrier']}")
+    lines.extend([f"Downstream:   {speed(d['downstream'])}",
+                  f"Upstream:     {speed(d['upstream'])}"])
+    for label, key in (("Error control", "error_control"), ("Compression", "compression")):
+        c, s = d["caller_link"][key], d["answerer_link"][key]
+        if key == "error_control" or c or s:
+            lines.append(f"{label + ':':14}caller {c or 'unknown'}; answerer {s or 'unknown'}")
+    if not d["manual"]:
+        lines.extend([f"Data verified: {number(d['verified_bytes'])} / {number(d['requested_bytes'])} bytes",
+                      f"SHA-256 match: {yes(d['hash_match'])}",
+                      f"Payload rate:  down {number(d['download_bps'], ' bps')}; up {number(d['upload_bps'], ' bps')}",
+                      f"Hangup:        {yes(d['hangup_confirmed'])} (confirmed)"])
+    else:
+        lines.append("Data:          manual session; no verified roundtrip")
+    if d["elapsed_seconds"] is not None:
+        lines.append(f"Duration:      {d['elapsed_seconds']:.2f} s")
+    lines.append(f"PCAP:          {d['capture'] or 'not reported'}")
+    for error in d["errors"]:
+        lines.append("Reason:        " + error)
+    lines.append(f"Bundle:        {location} ({'verified' if archived else 'not verified'})")
+    return "\n".join(lines)
+
+
+def format_series(summary, archived, location):
+    lines = ["", "===== CALL SERIES SUMMARY =====",
+             f"Completed: {summary['completed_attempts']}/{summary['requested_attempts']} | "
+             f"Passed: {summary['passed']} | Failed: {summary['failed']} | Not run: {summary['not_executed']}"]
+    for entry in summary["attempts"]:
+        d = entry["display"]
+        lines.append(f"#{entry['attempt']} {status(d, entry['archive_verified'])} | "
+                     f"down {speed(d['downstream'])} | up {speed(d['upstream'])} | "
+                     f"verified {number(d['verified_bytes'])} bytes")
+        if d["errors"]:
+            lines.append("   " + "; ".join(d["errors"]))
+    if summary.get("stop_reason"):
+        lines.append("Stopped: " + summary["stop_reason"])
+    if summary.get("error"):
+        lines.append("Reason: " + summary["error"])
+    lines.append(f"Bundle: {location} ({'verified' if archived else 'not verified'})")
+    return "\n".join(lines)

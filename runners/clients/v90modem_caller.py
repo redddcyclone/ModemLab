@@ -6,6 +6,7 @@ import subprocess
 import time
 
 from pathlib import Path
+from call_summary import enable_reporting, report_lines
 
 from dmodem import (
     at_command,
@@ -170,6 +171,7 @@ class V90ModemCaller:
             )
 
         v90_bearer.configure(self.mode, lambda command: at_command(self.control, command, self.transcript))
+        enable_reporting(lambda command: at_command(self.control, command, self.transcript))
 
     def configure_v21_raw(self):
         """Apply and verify the V.21 native RAW profile."""
@@ -240,10 +242,11 @@ class V90ModemCaller:
             if line is None:
                 break
 
-            if line.startswith("+ER:"):
+            if report_lines([line]):
                 protocol_lines.append(line)
 
             if line.startswith("CONNECT"):
+                self.connect_reports = report_lines(protocol_lines)
                 if self.native_ec is not None:
                     observe_lines(
                         self.native_ec,

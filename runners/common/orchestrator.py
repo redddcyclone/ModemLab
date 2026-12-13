@@ -18,6 +18,7 @@ from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
+from call_summary import details, format_call, format_series
 from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
 from bin_link import add_option as add_bin_link_option
@@ -1029,7 +1030,7 @@ def supervise_manual(
     return report
 
 
-def execute_one(config, plan):
+def execute_one(config, plan, show_json=False):
     manual = plan.get("kind") == "manual"
     software = plan.get("kind") == "software"
 
@@ -1084,20 +1085,15 @@ def execute_one(config, plan):
             report["positive_evidence_error"] = missing
 
     report["plan"] = plan
+    report["display"] = details(report, plan)
 
     (directory / "result.json").write_text(
         json.dumps(report, indent=2) + "\n"
     )
 
-    print(
-        "\n===== CALL RESULT =====",
-        flush=True,
-    )
-
-    print(
-        json.dumps(report, indent=2),
-        flush=True,
-    )
+    if show_json:
+        print("\n===== CALL RESULT =====", flush=True)
+        print(json.dumps(report, indent=2), flush=True)
 
     if any(
         report.get(role, {}).get("forced")
@@ -1109,6 +1105,7 @@ def execute_one(config, plan):
             flush=True,
         )
 
+        print(format_call(report['display'], False, directory), flush=True)
         return report, False, directory
 
     status = archive_bundle(directory)
@@ -1130,10 +1127,11 @@ def execute_one(config, plan):
         else directory
     )
 
+    print(format_call(report['display'], archived, location), flush=True)
     return report, archived, location
 
 
-def execute_series(config, plan, count, delay):
+def execute_series(config, plan, count, delay, show_json=False):
     directory = new_bundle(
         config, "call-series"
     )
@@ -1157,7 +1155,7 @@ def execute_series(config, plan, count, delay):
         )
 
         return execute_one(
-            config, attempt_plan
+            config, attempt_plan, show_json=show_json
         )
 
     summary = repeat_calls(
@@ -1175,25 +1173,15 @@ def execute_series(config, plan, count, delay):
         json.dumps(summary, indent=2) + "\n"
     )
 
-    print(
-        "\n===== CALL SERIES RESULT =====",
-        flush=True,
-    )
-
-    print(
-        json.dumps(summary, indent=2),
-        flush=True,
-    )
-
-    print(
-        f"Passed: {summary['passed']}/"
-        f"{summary['requested_attempts']}",
-        flush=True,
-    )
+    if show_json:
+        print("\n===== CALL SERIES RESULT =====", flush=True)
+        print(json.dumps(summary, indent=2), flush=True)
 
     status = archive_bundle(directory)
 
     archive = Path(str(directory) + ".tgz")
+    archived = status == 0 and archive.is_file()
+    print(format_series(summary, archived, archive if archive.is_file() else directory), flush=True)
 
     return (
         0
@@ -1303,6 +1291,7 @@ def main():
     add_isdn_option(parser)
     add_peer_option(parser)
 
+    parser.add_argument("--json", action="store_true", help="Also print the full JSON report")
     args = parser.parse_args()
 
     try:
@@ -1344,10 +1333,11 @@ def main():
                 plan,
                 args.repeat,
                 args.delay,
+                show_json=args.json,
             )
 
         report, archived, location = execute_one(
-            config, plan
+            config, plan, show_json=args.json
         )
 
         return (

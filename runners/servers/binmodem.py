@@ -409,6 +409,7 @@ def run(args):
 
                 result["error_control_method"] = method
 
+                result["compression_observed"] = native.get("compression")
                 value = native.get("error_control", "")
 
                 observe(

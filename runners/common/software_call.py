@@ -943,6 +943,7 @@ def supervise_software(config, plan, directory, child_factory):
         dial_started = time.monotonic()
 
         result["connect"] = originator.dial(uri)
+        result["connect_reports"] = getattr(originator, "connect_reports", [])
 
         if etc != "off":
             result["caller_etc_connect"] = verify_etc_connect(
@@ -1437,7 +1438,7 @@ def supervise_software(config, plan, directory, child_factory):
         "result": {
             key: result[key]
             for key in (
-                "connected", "connect", "roundtrip",
+                "connected", "connect", "connect_reports", "roundtrip",
                 "data_success", "hangup_requested",
                 "hangup_confirmed", "hangup_error",
                 "interrupted", "error",

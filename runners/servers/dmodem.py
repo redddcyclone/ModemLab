@@ -52,6 +52,7 @@ from error_control import (
     validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+from call_summary import enable_reporting, report_lines
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled, dmodem_visible
 
@@ -320,11 +321,12 @@ def wait_connection(
             transcript.flush()
             port.write(b"ATA\r")
 
-        elif line.startswith("+ER:"):
+        elif report_lines([line]):
             responses.append(line)
 
         elif line.startswith("CONNECT"):
             if result is not None:
+                result["connect_reports"] = report_lines(responses)
                 observe_lines(
                     result, responses + [line]
                 )
@@ -835,6 +837,8 @@ def run(args):
                     at_command(
                         port, command, transcript
                     )
+
+                enable_reporting(lambda command: at_command(port, command, transcript))
 
                 if args.mode == "v34-aux":
                     at_command(port, "AT*S1", transcript)

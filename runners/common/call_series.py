@@ -3,6 +3,8 @@
 import math
 import time
 
+from call_summary import details
+
 
 def stop_reason(report, archived):
     if report.get("interrupted"):
@@ -124,6 +126,7 @@ def attempt_summary(
 
     return {
         "attempt": index,
+        "display": report.get("display") or details(report, report.get("plan", {})),
         "success": bool(
             report.get("success") and archived
         ),

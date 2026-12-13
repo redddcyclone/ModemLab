@@ -441,3 +441,13 @@ review its upstream help and security implications before using external
 accounts or hardware. Consult [qualification](qualification.md) for
 exact options, positive evidence and prerequisites, and
 [historical results](release-status.md) for observed results.
+
+## End-of-call summary
+
+Each automated, manual or repeated call prints a compact summary after archive
+creation, with connection status, native carrier reports, directional line
+rates (caller perspective), verified bytes, payload throughput, hangup and
+capture status. Missing or conflicting rate reports are shown explicitly;
+requested rates and measured payload throughput are not negotiated line rates.
+The complete JSON remains in the diagnostic bundle. To also print it on the
+terminal, use `./lab run courier dmodem --mode v90 --json`.

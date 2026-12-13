@@ -25,6 +25,7 @@ from error_control import (
 )
 from modem_profiles import resolve_modem
 from post_call_diagnostics import collect
+from call_summary import report_lines
 from online_diagnostics import prepare as prepare_online
 from online_diagnostics import capture as capture_online
 from lab_cli import new_bundle, archive_bundle
@@ -460,6 +461,7 @@ def execute_session(
         )
 
         result["connected"] = True
+        result["connect_reports"] = report_lines(session.response_lines)
 
         observe_lines(
             result, session.response_lines

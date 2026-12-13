@@ -10,6 +10,7 @@ import tempfile
 import termios
 import time
 from pathlib import Path
+from call_summary import enable_reporting, report_lines
 
 import serial
 
@@ -262,6 +263,8 @@ class DModemCaller:
         })
 
         env.update(getattr(self, "sip_media", {}))
+        enable_reporting(lambda command: at(self.port, command, self.transcript))
+
         if self.mode == "v34-aux":
             env["DSP_V34_AUX"] = "2"
 
@@ -559,6 +562,8 @@ class DModemCaller:
             connect=True,
             lines=lines,
         )
+
+        self.connect_reports = report_lines(lines)
 
         if self.native_ec is not None:
             observe_lines(

@@ -35,6 +35,7 @@ jobs:
           done
           python tests/maintenance_selftest.py
           python runners/common/call_evidence.py
+          python tests/call_summary_selftest.py
           python .github/scripts/qualification-evidence.py --selftest
           python -O tests/maintenance_selftest.py
           for name in host deps asterisk windows-setup software bridge roundtrip orchestrator; do

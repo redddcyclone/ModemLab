@@ -24,6 +24,7 @@ from error_control import (
     validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+from call_summary import enable_reporting
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
 from dmodem import (
@@ -405,6 +406,7 @@ def run(args):
                     )
 
                 v90_bearer.configure(args.mode, lambda command: at_command(control, command, transcript))
+                enable_reporting(lambda command: at_command(control, command, transcript))
 
                 configure_at(
                     lambda command: at_command(
