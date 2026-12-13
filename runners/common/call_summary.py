@@ -159,37 +159,42 @@ def yes(value):
     return "yes" if value is True else "no" if value is False else "not reported"
 
 
+def summary_field(label, value):
+    """Align summary values, with a separator even for long labels."""
+    return f"{label + ':':<18} {value}"
+
+
 def format_call(d, archived, location):
     lines = ["", "===== CALL SUMMARY =====",
-             f"Result:       {status(d, archived)}",
-             f"Route:        {d['caller']} -> {d['answerer']}",
-             f"Requested:    {d['requested_mode'] or 'unknown'} (caller: {d['caller_mode'] or 'auto'})",
-             f"Connected:    {yes(d['connected'])}"]
+             summary_field("Result", status(d, archived)),
+             summary_field("Route", f"{d['caller']} -> {d['answerer']}"),
+             summary_field("Requested", f"{d['requested_mode'] or 'unknown'} (caller: {d['caller_mode'] or 'auto'})"),
+             summary_field("Connected", yes(d["connected"]))]
     for name, key in (("Caller", "caller_link"), ("Answerer", "answerer_link")):
         link = d[key]
         if link["connect"]:
-            lines.append(f"{name + ' CONNECT:':14}{link['connect']}")
+            lines.append(summary_field(name + " CONNECT", link["connect"]))
         if link["carrier"]:
-            lines.append(f"{name + ' carrier:':14}{link['carrier']}")
-    lines.extend([f"Downstream:   {speed(d['downstream'])}",
-                  f"Upstream:     {speed(d['upstream'])}"])
+            lines.append(summary_field(name + " carrier", link["carrier"]))
+    lines.extend([summary_field("Downstream", speed(d["downstream"])),
+                  summary_field("Upstream", speed(d["upstream"]))])
     for label, key in (("Error control", "error_control"), ("Compression", "compression")):
         c, s = d["caller_link"][key], d["answerer_link"][key]
         if key == "error_control" or c or s:
-            lines.append(f"{label + ':':14}caller {c or 'unknown'}; answerer {s or 'unknown'}")
+            lines.append(summary_field(label, f"caller {c or 'unknown'}; answerer {s or 'unknown'}"))
     if not d["manual"]:
-        lines.extend([f"Data verified: {number(d['verified_bytes'])} / {number(d['requested_bytes'])} bytes",
-                      f"SHA-256 match: {yes(d['hash_match'])}",
-                      f"Payload rate:  down {number(d['download_bps'], ' bps')}; up {number(d['upload_bps'], ' bps')}",
-                      f"Hangup:        {yes(d['hangup_confirmed'])} (confirmed)"])
+        lines.extend([summary_field("Data verified", f"{number(d['verified_bytes'])} / {number(d['requested_bytes'])} bytes"),
+                      summary_field("SHA-256 match", yes(d["hash_match"])),
+                      summary_field("Payload rate", f"down {number(d['download_bps'], ' bps')}; up {number(d['upload_bps'], ' bps')}"),
+                      summary_field("Hangup", f"{yes(d['hangup_confirmed'])} (confirmed)")])
     else:
-        lines.append("Data:          manual session; no verified roundtrip")
+        lines.append(summary_field("Data", "manual session; no verified roundtrip"))
     if d["elapsed_seconds"] is not None:
-        lines.append(f"Duration:      {d['elapsed_seconds']:.2f} s")
-    lines.append(f"PCAP:          {d['capture'] or 'not reported'}")
+        lines.append(summary_field("Duration", f"{d['elapsed_seconds']:.2f} s"))
+    lines.append(summary_field("PCAP", d["capture"] or "not reported"))
     for error in d["errors"]:
-        lines.append("Reason:        " + error)
-    lines.append(f"Bundle:        {location} ({'verified' if archived else 'not verified'})")
+        lines.append(summary_field("Reason", error))
+    lines.append(summary_field("Bundle", f"{location} ({'verified' if archived else 'not verified'})"))
     return "\n".join(lines)
 
 
@@ -205,8 +210,8 @@ def format_series(summary, archived, location):
         if d["errors"]:
             lines.append("   " + "; ".join(d["errors"]))
     if summary.get("stop_reason"):
-        lines.append("Stopped: " + summary["stop_reason"])
+        lines.append(summary_field("Stopped", summary["stop_reason"]))
     if summary.get("error"):
-        lines.append("Reason: " + summary["error"])
-    lines.append(f"Bundle: {location} ({'verified' if archived else 'not verified'})")
+        lines.append(summary_field("Reason", summary["error"]))
+    lines.append(summary_field("Bundle", f"{location} ({'verified' if archived else 'not verified'})"))
     return "\n".join(lines)
