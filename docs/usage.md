@@ -451,3 +451,26 @@ capture status. Missing or conflicting rate reports are shown explicitly;
 requested rates and measured payload throughput are not negotiated line rates.
 The complete JSON remains in the diagnostic bundle. To also print it on the
 terminal, use `./lab run courier dmodem --mode v90 --json`.
+
+### Bundle names and physical V.92 experiments
+
+Call and managed serial bridge bundles identify the caller, answerer and
+requested server modulation (for example,
+`courier-to-v90modem-v92-20261213-131056.tgz`). Names use a timestamp and
+only add a numeric suffix (such as `-02`) if the timestamped name is already
+occupied. Failed attempts use the same naming policy; the requested mode
+is not proof of the negotiated modulation. Non-call bundles keep their
+purpose-specific prefixes.
+
+The v90modem answerer supports an explicit V.92 PCM upstream offer in
+physical and manual calls:
+
+```sh
+./lab run courier v90modem --mode v92 --pcm-upstream
+./lab run manual v90modem --mode v92 --pcm-upstream
+```
+
+Without this switch the existing physical/manual behavior is unchanged.
+The option requests PCM upstream; it does not force the peer to accept it
+or prove that V.92 PCM upstream was negotiated. Inspect the native carrier,
+INFO0/INFO1a, upstream training evidence and CONNECT reports in the bundle.
