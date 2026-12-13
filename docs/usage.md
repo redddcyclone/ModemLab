@@ -451,3 +451,93 @@ capture status. Missing or conflicting rate reports are shown explicitly;
 requested rates and measured payload throughput are not negotiated line rates.
 The complete JSON remains in the diagnostic bundle. To also print it on the
 terminal, use `./lab run courier dmodem --mode v90 --json`.
+
+## Real dial-in PPP service
+
+Unlike the bounded native PPP fixtures, the experimental `--ppp` option
+hands the connected binary DTE to Linux pppd. It uses the existing Asterisk
+extensions and the chosen modem backend. No upstream code is modified.
+
+Prerequisites: Linux with pppd (the distribution's `ppp` package), working
+kernel PPP support and `/dev/ppp`, the normal ModemLab SIP setup, and
+privilege to run pppd. On WSL2 the kernel/device requirement must be checked
+first. Installing the userspace package alone does not add kernel support.
+As a normal user, run `sudo -v` in the same terminal before starting the
+server; only pppd is elevated. The service fails if authorization is missing.
+If a long wait or repeated calls exhaust sudo's credential lifetime, refresh
+it or use an administrator-configured privilege policy. No automatic package
+installation or sudoers changes are made.
+
+For a first isolated lab call, without authentication:
+
+```sh
+sudo -v
+./lab server libv90modem v90 --ppp --ppp-auth none --seconds 600
+```
+
+The remote client uses ordinary dial-up PPP; dial the configured extension.
+The defaults are local IP 10.77.0.1 and peer IP 10.77.0.2. Ping 10.77.0.1
+from the caller once IPCP is established. Do not use unauthenticated mode
+on an externally reachable line or a host with unrestricted forwarding.
+
+All four answerers expose the same interface (select a mode supported by
+the corresponding runner):
+
+```sh
+./lab server dmodem v90 --ppp
+./lab server v90modem v90 --ppp
+./lab server libv90modem v90 --ppp
+./lab server binmodem v34 --ppp
+```
+
+BinModem requires rebuilding its external adapter after this change:
+`./lab build binmodem-echo`. The libv90modem bridge is compiled on invocation.
+The other two use their existing serial data paths.
+
+CHAP is the default; choose PAP with `--ppp-auth pap`. Set up the matching
+root-owned `/etc/ppp/chap-secrets` or `/etc/ppp/pap-secrets` using sudoedit.
+Example entry (replace the password with a dedicated test-only password):
+
+```text
+modemlab-user modemlab "replace-this-test-password" 10.77.0.2
+```
+
+Use that username/password on the dial-up client. Secrets are not passed
+in argv, written by ModemLab, or added to its bundles. The host's existing
+pppd configuration and ip-up/ip-down hooks still apply. Audio/PCAP
+recordings can contain actual PPP traffic and PAP credentials: treat
+them as private. Use separate test credentials and do not publish bundles.
+
+Options:
+
+- `--ppp-local 10.77.0.1 --ppp-peer 10.77.0.2`: point-to-point IPv4 addresses.
+- `--ppp-dns 1.1.1.1 --ppp-dns 8.8.8.8`: optional DNS addresses offered by IPCP.
+- `--seconds 600 --hold 3600`: answer/training and session time limits.
+  BinModem's seconds limit covers the entire native process, including the call.
+- `--ppp-repeat 5`: sequential calls, restarting the selected answerer
+  after each successful session. Stops on failure or interrupt.
+- The original echo/smoke modes remain separate. Only ordinary asynchronous
+  full-duplex modem modes are accepted, not synchronous or half-duplex bearers.
+
+A successful modem CONNECT is not proof that PPP worked. Look for the
+live `[PPP] UP` line, the local/peer IPv4 addresses, interface, pppd exit
+code and archived `pppd.log` and result.json. A session is not reported
+successful without matching IPCP addresses. End reasons are reported
+separately; this is not an automatic end-to-end internet reachability test.
+
+### Internet access and NAT
+
+The PPP link provides real kernel IP connectivity; it does not automatically
+change the default route, forwarding, firewall or NAT configuration.
+For internet access, the Linux host must route traffic from the PPP peer
+to an upstream network, with a return route or source NAT, and allow
+the corresponding traffic in its firewall. Configure this explicitly
+for your local network and firewall, limiting access to the intended
+peer and using authenticated dial-in. Avoid opening the LAN indiscriminately.
+WSL networking adds its own Windows-side routing constraints.
+
+The automated selftest (`python tests/ppp_server_selftest.py`) verifies
+configuration, evidence parsing and the bidirectional binary descriptor
+handoff using a stand-in process. It does not validate real kernel PPP or
+physical modem interoperability. Test actual IPCP, ping and disconnect
+with the selected answerer before relying on it.
