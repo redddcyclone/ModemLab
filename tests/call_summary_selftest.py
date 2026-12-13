@@ -25,6 +25,23 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("45,333 bps (answerer)", out)
         self.assertIn("26,400 bps (answerer)", out)
 
+    def test_summary_columns(self):
+        plan = {"modem": "courier", "server_name": "libv90modem", "server_mode": "v90"}
+        report = {"success": True, "elapsed_seconds": 51.86, "error": "example",
+                  "client": {"result": {"connected": True, "connect": "CONNECT 45333/ARQ/V90/LAPM/V42BIS"}},
+                  "server": {"result": {"connect": "45333/26400 V.90"}}}
+        out = format_call(details(report, plan), True, "call.tgz")
+        fields = [line for line in out.splitlines() if line and not line.startswith("=")]
+        self.assertIn("Answerer CONNECT:  45333/26400 V.90", fields)
+        self.assertEqual(len(fields), 19)
+        for line in fields:
+            label, value = line.split(":", 1)
+            self.assertTrue(value.startswith(" "), line)
+            self.assertEqual(len(label) + 1 + len(value) - len(value.lstrip(" ")), 19, line)
+        manual = {"kind": "manual", "success": True, "server": {"result": {"connected": True}}}
+        out = format_call(details(manual, plan), True, "call.tgz")
+        self.assertIn("Data:              manual session; no verified roundtrip", out)
+
     def test_physical_to_dmodem(self):
         plan = {"modem": "courier", "server_name": "dmodem", "server_mode": "v90", "size": 4096}
         report = {"success": True, "elapsed_seconds": 31.2,
