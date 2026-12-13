@@ -749,7 +749,8 @@ int main(int argc, char **argv)
         char *end;
         long fd;
 
-        if (argc != 5 || strcmp(argv[3], "--originate")) {
+        if (argc != 5 || (strcmp(argv[3], "--originate") &&
+                          strcmp(argv[3], "--answer-dte"))) {
             fprintf(stderr, "Invalid originator arguments\n");
             return 2;
         }
@@ -761,7 +762,7 @@ int main(int argc, char **argv)
             return 2;
         }
 
-        originator = 1;
+        originator = !strcmp(argv[3], "--originate");
         dte_fd = (int)fd;
     }
 
@@ -1144,8 +1145,9 @@ int main(int argc, char **argv)
                 }
             }
 
-            if (originator) {
-                if ((!hst_xid || hst_link_ready) && pump_originator() != 0) {
+            if (dte_fd >= 0) {
+                if ((originator ? (!hst_xid || hst_link_ready) : (!hst_requested || hst_link_ready)) &&
+                    pump_originator() != 0) {
                     status = 1;
                     break;
                 }
@@ -1292,8 +1294,8 @@ int main(int argc, char **argv)
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
 
-    if (originator) {
-        if (pending_length)
+    if (dte_fd >= 0) {
+        if (originator && pending_length)
             status = 1;
 
         close(dte_fd);
