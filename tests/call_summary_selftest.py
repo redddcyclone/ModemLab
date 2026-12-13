@@ -13,6 +13,18 @@ class SummaryTests(unittest.TestCase):
         self.assertEqual(endpoint({"connect": "CONNECT 31200/49333 V.90"}, "libv90modem")["tx_bps"], 31200)
         self.assertEqual(endpoint({"connect": "CONNECT 31200/49333 V.90"}, "binmodem")["tx_bps"], 49333)
 
+    def test_physical_to_libv90modem_prefixless_banner(self):
+        plan = {"modem": "courier", "server_name": "libv90modem", "server_mode": "v90"}
+        report = {"success": True,
+                  "client": {"result": {"connected": True, "connect": "CONNECT 45333/ARQ/V90/LAPM/V42BIS"}},
+                  "server": {"result": {"connect": "45333/26400 V.90"}}}
+        d = details(report, plan)
+        self.assertEqual(d["downstream"]["bps"], 45333)
+        self.assertEqual(d["upstream"]["bps"], 26400)
+        out = format_call(d, True, "call.tgz")
+        self.assertIn("45,333 bps (answerer)", out)
+        self.assertIn("26,400 bps (answerer)", out)
+
     def test_physical_to_dmodem(self):
         plan = {"modem": "courier", "server_name": "dmodem", "server_mode": "v90", "size": 4096}
         report = {"success": True, "elapsed_seconds": 31.2,
