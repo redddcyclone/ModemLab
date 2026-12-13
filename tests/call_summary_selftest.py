@@ -33,7 +33,7 @@ class SummaryTests(unittest.TestCase):
         out = format_call(details(report, plan), True, "call.tgz")
         fields = [line for line in out.splitlines() if line and not line.startswith("=")]
         self.assertIn("Answerer CONNECT:  45333/26400 V.90", fields)
-        self.assertEqual(len(fields), 19)
+        self.assertEqual(len(fields), 20)
         for line in fields:
             label, value = line.split(":", 1)
             self.assertTrue(value.startswith(" "), line)
