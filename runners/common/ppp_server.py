@@ -71,12 +71,13 @@ def executable():
     sudo = shutil.which("sudo")
     if not sudo:
         raise RuntimeError("pppd requires privilege; run sudo -v before starting ModemLab")
+    subprocess.run([sudo, "-n", "-v"], check=True)
     return [sudo, "-n", "--", path]
 
 
 def evidence(text, args):
-    local = re.findall(r"^local\s+IP address\s+(\S+)", text, re.M)
-    remote = re.findall(r"^remote\s+IP address\s+(\S+)", text, re.M)
+    local = re.findall(r"^\s*local\s+IP address\s+(\S+)", text, re.M)
+    remote = re.findall(r"^\s*remote\s+IP address\s+(\S+)", text, re.M)
     interface = re.findall(r"Using interface (ppp\d+)", text)
     return {"established": bool(local and remote and local[-1] == args.ppp_local
                                  and remote[-1] == args.ppp_peer),
@@ -110,7 +111,7 @@ class Session:
             fd = self.parent.fileno()
         with self.path.open("wb") as log:
             self.process = subprocess.Popen(self.command, stdin=fd, stdout=fd,
-                                            stderr=log, start_new_session=True)
+                                            stderr=log)
         self.started = time.monotonic()
         print("[OK] PPP service started; waiting for IPCP", flush=True)
 
@@ -171,7 +172,7 @@ def run_calls(args, run):
     args.ppp_command = executable()
     for index in range(args.ppp_repeat):
         print(f"[PPP] Call {index + 1}/{args.ppp_repeat}", flush=True)
-        status = run(args)
+        status = run(argparse.Namespace(**vars(args)))
         if status != 0:
             return status
     return 0
