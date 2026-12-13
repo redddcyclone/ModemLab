@@ -33,6 +33,7 @@ from error_control import (
     observe, validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+import ppp_server
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
 
@@ -552,6 +553,8 @@ def run(args):
     }
 
     process = None
+    ppp = ppp_server.Session(args, directory, args.ppp_command) if args.ppp else None
+    ppp_reason = "carrier_lost"
     sip = None
     media = None
     worker = None
@@ -738,6 +741,9 @@ def run(args):
 
             while time.monotonic() < deadline:
                 now = time.monotonic()
+                if ppp and ppp.poll():
+                    ppp_reason = "pppd_exited"
+                    break
 
                 if answer and not established:
                     if now - answer_at > 32:
@@ -842,8 +848,15 @@ def run(args):
                             established = True
                             result["ack_received"] = True
 
+                            command = [str(bridge), args.mode, args.error_control]
+                            pass_fds = ()
+                            if ppp:
+                                fd = ppp.socket_pair()
+                                command += ["--answer-dte", str(fd)]
+                                pass_fds = (fd,)
                             process = subprocess.Popen(
-                                [str(bridge), args.mode, args.error_control],
+                                command,
+                                pass_fds=pass_fds,
                                 env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
                                          MODEMLAB_LIB_RECOVERY=recovery,
                                          MODEMLAB_LIB_OPTIONS=format(library_options.mask(options,"answerer"),"x"),
@@ -855,6 +868,8 @@ def run(args):
                                 bufsize=0,
                             )
 
+                            if ppp:
+                                ppp.close_child()
                             next_tick = (
                                 time.monotonic() + PERIOD
                             )
@@ -1023,7 +1038,7 @@ def run(args):
                     rx_log.write(payload)
                     tx_log.write(tx)
 
-                if connect_at is None:
+                if connect_at is None or (ppp and ppp.process is None):
                     text = (
                         directory / "server.log"
                     ).read_text(errors="replace")
@@ -1033,7 +1048,7 @@ def run(args):
                         text, re.MULTILINE,
                     )
 
-                    if match:
+                    if match and connect_at is None:
                         connect_at = now
 
                         result["connected"] = True
@@ -1044,6 +1059,10 @@ def run(args):
                         event(
                             "CONNECT " + match.group(1)
                         )
+                    if ppp and ppp.process is None and "MODEMLAB_DTE_READY" in text.splitlines():
+                        ppp.start()
+            else:
+                ppp_reason = "hold_timeout" if connect_at is not None else "call_timeout"
 
             if args.smoke and worker is not None:
                 worker.join(timeout=4)
@@ -1058,10 +1077,12 @@ def run(args):
             )
 
     except KeyboardInterrupt:
+        ppp_reason = "interrupted"
         result["interrupted"] = True
         event("Interrupted")
 
     except Exception as exc:
+        ppp_reason = "error"
         result["error"] = str(exc)
         result["success"] = False
         event(f"ERROR: {exc}")
@@ -1100,6 +1121,9 @@ def run(args):
                     pass
 
         stop_dsp(process)
+        if ppp:
+            result["ppp"] = ppp.finish(ppp_reason)
+            result["success"] = result["success"] and result["ppp"]["success"]
 
         if process is not None:
             result["returncode"] = process.returncode
@@ -1135,7 +1159,7 @@ def run(args):
                 result["rx_bytes"] = int(rx)
                 result["tx_bytes"] = int(tx)
 
-                if rx != tx:
+                if rx != tx and not args.ppp:
                     result["success"] = False
 
             evidence = re.findall(
@@ -1271,13 +1295,15 @@ def main():
     library_options.add_option(parser)
     library_recovery.add_option(parser)
 
+    ppp_server.add_options(parser)
     args = parser.parse_args()
+    ppp_server.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")
 
     try:
-        return run(args)
+        return ppp_server.run_calls(args, run)
 
     except Exception as exc:
         print(f"[ERROR] {exc}")
