@@ -209,7 +209,8 @@ def run(args):
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
-        "echo_enabled": args.echo,
+        "echo_enabled": args.echo and not args.ppp,
+        "ppp_enabled": args.ppp,
         "sip_audio_requested": audio_options,
         "echo_ready_seen": False,
         "sip_socket_observed": False,
@@ -536,10 +537,17 @@ def run(args):
         if ppp_listener is not None:
             ppp_listener.close()
         if ppp:
-            if result.get("termination") == "hold_timeout":
-                ppp_reason = "hold_timeout"
+            if ppp_reason == "carrier_lost" and result.get("termination") in ("hold_timeout", "runtime_timeout"):
+                ppp_reason = result["termination"]
             result["ppp"] = ppp.finish(ppp_reason)
-            result["success"] = result["ppp"]["success"] and not interrupted and "error" not in result and result.get("connected", False)
+            native = result.get("native_echo", {})
+            native_ok = native.get("success") or (
+                native.get("connected") and native.get("termination") in ("hold_timeout", "runtime_timeout")
+                and process is not None and process.returncode == 1
+            )
+            result["success"] = bool(result["ppp"]["success"] and native_ok and not interrupted
+                                     and "error" not in result and result.get("connected")
+                                     and (args.error_control == "auto" or result.get("error_control_verified") is True))
         result["interrupted"] = interrupted
 
         result["capture"] = packet_capture.stop()
