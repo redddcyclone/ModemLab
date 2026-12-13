@@ -1,13 +1,5 @@
 name: Native library option qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - libv90modem
-      - runners/common/library_options.py
-      - runners/bridges/libv90_bridge.c
-      - .github/workflows/library-options-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

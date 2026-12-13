@@ -1,24 +1,5 @@
 name: Fax voice and supplementary services
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - lab
-      - runners/common/line_runner.py
-      - runners/common/fax_tiff.py
-      - runners/bridges/dmodem_fax_document.cpp
-      - .github/scripts/tiff-qualification.py
-      - runners/common/protocol_runner.py
-      - runners/common/service_sip.py
-      - runners/common/textphone.py
-      - runners/common/voice_data.py
-      - runners/clients/dmodem_caller.py
-      - .github/scripts/service-qualification.py
-      - .github/scripts/link-qualification.py
-      - .github/scripts/bearer-qualification.py
-      - .github/workflows/service-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

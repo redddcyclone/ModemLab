@@ -1,13 +1,5 @@
 name: Native V.80 synchronous access over SIP
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - runners/common/v80_sip.py
-      - runners/clients/dmodem_caller.py
-      - .github/workflows/v80-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

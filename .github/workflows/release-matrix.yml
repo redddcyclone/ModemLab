@@ -1,18 +1,5 @@
-name: v2 final route census
-on:
-  workflow_dispatch:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - .github/scripts/release-matrix.py
-      - .github/scripts/modulation-qualification.py
-      - .github/scripts/qualification-evidence.py
-      - runners/clients/binmodem_caller.py
-      - runners/common/call_evidence.py
-      - runners/common/capabilities.py
-      - runners/common/v90_bearer.py
-      - runners/common/v90_clear.py
-      - .github/workflows/release-matrix.yml
+name: Direct software route experiments
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

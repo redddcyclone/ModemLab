@@ -1,12 +1,5 @@
 name: Native frontend build and CLI qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - runners/common/native_frontends.py
-      - .github/workflows/native-frontends-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

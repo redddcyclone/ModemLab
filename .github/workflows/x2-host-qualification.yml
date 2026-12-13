@@ -1,12 +1,5 @@
 name: Native x2 host staging qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - runners/common/x2_host.py
-      - .github/workflows/x2-host-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

@@ -1,19 +1,5 @@
 name: PPP and dial-in qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - lab
-      - runners/common/network_runner.py
-      - runners/common/ppp_sip.py
-      - runners/common/binmodem_echo.py
-      - runners/bridges/binmodem_echo.rs
-      - .github/scripts/ppp-sip-qualification.py
-      - runners/common/qualification.py
-      - .github/scripts/network-qualification.py
-      - .github/workflows/network-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

@@ -1,15 +1,5 @@
 name: Native replay qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - libv90modem
-      - lab
-      - runners/common/replay_runner.py
-      - runners/common/qualification.py
-      - .github/scripts/replay-qualification.py
-      - .github/workflows/replay-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

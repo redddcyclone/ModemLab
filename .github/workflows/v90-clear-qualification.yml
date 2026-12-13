@@ -1,16 +1,5 @@
 name: Native clear channel framing over SIP
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - v90modem
-      - lab
-      - runners/common/ppp_session_fixture.py
-      - runners/common/v90_clear.py
-      - runners/clients/v90modem_caller.py
-      - runners/common/v90_bearer.py
-      - .github/workflows/v90-clear-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

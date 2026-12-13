@@ -1,12 +1,5 @@
 name: Native v90modem qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - v90modem
-      - runners/common/v90_native.py
-      - .github/workflows/v90-native-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

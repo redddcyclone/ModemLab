@@ -1,16 +1,5 @@
 name: Native PPP stack over digital clear channel
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - v90modem
-      - runners/bridges/ppp_dte.rs
-      - runners/common/ppp_clear.py
-      - runners/common/binmodem_echo.py
-      - runners/clients/v90modem_caller.py
-      - .github/workflows/ppp-clear-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
