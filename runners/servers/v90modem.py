@@ -24,6 +24,7 @@ from error_control import (
     validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+import ppp_server
 from call_summary import enable_reporting
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -463,20 +464,28 @@ def run(args):
                     result["connected"] = True
                     require_match(result)
 
-                    binary_echo(
-                        control,
-                        data,
-                        process,
-                        args.hold,
-                        transcript,
-                        result, mode=args.mode,
-                    )
-
-                    result["success"] = (
-                        result["rx_bytes"]
-                        == result["tx_bytes"]
-                        and process.poll() in (None, 0)
-                    )
+                    if args.ppp:
+                        session = ppp_server.Session(args, directory, args.ppp_command)
+                        buffer = bytearray()
+                        def carrier_lost():
+                            return any(line.startswith("NO CARRIER") for line in
+                                       control_events(control, buffer, transcript))
+                        result["ppp"] = session.serve_serial(data, process, args.hold, carrier_lost)
+                        result["success"] = result["ppp"]["success"]
+                    else:
+                        binary_echo(
+                            control,
+                            data,
+                            process,
+                            args.hold,
+                            transcript,
+                            result, mode=args.mode,
+                        )
+                        result["success"] = (
+                            result["rx_bytes"]
+                            == result["tx_bytes"]
+                            and process.poll() in (None, 0)
+                        )
 
     except KeyboardInterrupt:
         result["interrupted"] = True
@@ -540,6 +549,8 @@ def run(args):
             if (
                 process.returncode != 0
                 and not expected_smoke_stop
+                and not (args.ppp and result.get("ppp", {}).get("success")
+                         and stop_requested and process.returncode == -signal.SIGTERM)
             ):
                 result["success"] = False
                 result["native_process_error"] = (
@@ -633,13 +644,15 @@ def main():
 
     add_option(parser)
 
+    ppp_server.add_options(parser)
     args = parser.parse_args()
+    ppp_server.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")
 
     try:
-        return run(args)
+        return ppp_server.run_calls(args, run)
 
     except Exception as exc:
         print(f"[ERROR] {exc}")
