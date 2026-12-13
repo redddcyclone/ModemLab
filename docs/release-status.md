@@ -1,13 +1,11 @@
-# Version 2 release scope and qualification status
+# Historical experiment results (December 2026)
 
-[Home](../README.md) | [Usage](usage.md) | [Capabilities](capabilities.md) | [Qualification](qualification.md) | [Parity ledger](upstream-parity.md) | [Changelog](../CHANGELOG.md)
+[Home](../README.md) | [Usage](usage.md) | [Capabilities](capabilities.md) | [Native experiments](qualification.md) | [Upstream gaps](upstream-parity.md) | [Changelog](../CHANGELOG.md)
 
-This is the final v2.0.0 release evidence snapshot, reviewed on 2026-12-11
-at candidate `5708213`. It records a bounded release, not complete
-upstream operational parity.
-The scope is fixed at four pinned engines and 327 planner-accepted direct
-routes across 16 ordered pairs. Native campaigns are additional and are
-not added to the route total.
+This page preserves the December 2026 campaign at commit `5708213`.
+It is not a release requirement or a statement about current upstream
+revisions. The historical experiment exercised 327 planner-accepted
+direct routes across 16 ordered pairs, with separate native campaigns.
 
 ## Pinned source revisions
 
@@ -18,7 +16,7 @@ not added to the route total.
 | libv90modem | `1078843fb7cf902b5b8ff89a15389e81de60d905` |
 | v90modem | `d65c2a8c086351a8aed81afa359f77eee1eb762b` |
 
-No upstream DSP edits. Pin changes require a new qualification decision.
+No upstream DSP edits. These commits identify the historical experiment only; updates are unrestricted.
 
 ## Observed Actions results
 
@@ -124,7 +122,7 @@ from dedicated operational integration. Native analogue library x2/K56
 origination is not implemented at the pinned upstream; digital self-pairs
 are test peers. No additional DSP implementation is in scope.
 
-## Release decision
+## Historical scope
 
 The release is a bounded integration milestone, not a claim of complete
 upstream operational parity. The remaining controls in the outstanding
@@ -133,12 +131,10 @@ Native frontends and fixtures do not substitute for dedicated operational
 controls or physical interoperability. No additional DSP or upstream pin
 changes are included.
 
-The publication manifest records all 22 successful run IDs and their exact
-revisions. The publication workflow checks these, candidate ancestry and
-unchanged production code before tagging the documentation-only release
-commit. The final census has zero integration/evidence failures. The
-qualification failures and deferred controls are accepted as explicit
-limitations for this bounded release, not reclassified as passes.
+The historical census recorded zero integration/evidence failures.
+Negative outcomes remain negative outcomes. The former publication
+manifest and release gate have been retired. No campaign is required
+before updating upstreams or committing laboratory changes.
 
 
 ### First census: library originator negative outcomes

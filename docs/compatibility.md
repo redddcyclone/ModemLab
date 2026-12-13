@@ -13,7 +13,7 @@ and laboratory conditions, not universal compatibility.
 ## Historical reference upstream revisions (v1.0/1.1)
 
 These pins apply to the historical physical measurements below, not the
-version 2 release. The current four pins are listed in [release status](release-status.md).
+December 2026 campaign. Its four reference revisions are listed in [historical results](release-status.md). Use `git submodule status` or `./lab provenance` for current revisions.
 
 | Backend | Revision |
 | --- | --- |
@@ -177,7 +177,7 @@ Confirmed revision-specific evidence includes 35/35 BinModem link cases,
 13/13 V.80 cases, 4/4 digital native PPP sessions and two read-only x2
 host fixtures. The full route census and other campaigns have separate
 status; do not treat the route count as successful calls. See
-[release status](release-status.md) for exact runs, pins, final census evidence
+[historical results](release-status.md) for exact runs, pins, final census evidence
 and limitations. The earlier physical measurements are not requalified
 at the v2 pins by these software tests.
 

@@ -1,10 +1,10 @@
 # Upstream parity: current integration gaps
 
-[Home](../README.md) | [Capabilities](capabilities.md) | [Release evidence](release-status.md) | [Historical development ledger](history/v2.0.0-parity-development.md)
+[Home](../README.md) | [Capabilities](capabilities.md) | [Historical results](release-status.md) | [Historical development ledger](history/v2.0.0-parity-development.md)
 
-This audit is against the four frozen v2.0.0 pins, not the moving upstream
-heads. The release is stable but does not provide complete operational
-parity. No new modem DSP or invented features are proposed.
+This audit describes the four upstream revisions examined in December 2026,
+not the moving upstream heads. It records integration gaps, not a release
+checklist. Update it as native controls and adapters change. No new modem DSP or invented features are proposed.
 
 **Definitions:** dedicated = a ModemLab operational control or runner;
 fixture = a bounded native simulation or SIP qualification; native access

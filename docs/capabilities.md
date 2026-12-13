@@ -1,8 +1,8 @@
 # Capabilities and accepted routes
 
-[Home](../README.md) | [Usage](usage.md) | [Qualification](qualification.md) | [Release evidence](release-status.md) | [Upstream gaps](upstream-parity.md)
+[Home](../README.md) | [Usage](usage.md) | [Qualification](qualification.md) | [Historical results](release-status.md) | [Upstream gaps](upstream-parity.md)
 
-ModemLab 2.0.0 accepts 327 direct software routes across 16 ordered backend
+The planner accepts 327 direct software routes across 16 ordered backend
 pairs. The live planner inventory is `./lab capabilities`. The table is
 the exact inventory exercised by the [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071)
 at 5708213, not a list of guaranteed connections.
@@ -56,7 +56,7 @@ V.110 routes are exercised using the dedicated framed DTE fixture.
 | **Total** | | **61** | **225** | **41** |
 
 Zero integration/evidence failures. A payload pass does not independently
-prove the requested carrier. See [release status](release-status.md) for
+prove the requested carrier. See [historical results](release-status.md) for
 negative modes, exact run IDs and scope. Earlier results are in
 [history](history/v2.0.0-baseline.md).
 

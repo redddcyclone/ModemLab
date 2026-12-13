@@ -16,11 +16,10 @@ Docker and Windows are optional.
 
 ## Initial setup
 
-Use a published tag for reproducible stable installation. The main branch
-may contain maintenance changes after the tag. GitHub's
-source ZIP does not populate Git submodules; clone with Git instead.
+Use the main branch for the current laboratory. GitHub's source ZIP does
+not populate Git submodules; clone with Git instead.
 
-    git clone --recurse-submodules --branch v2.0.0 https://github.com/redddcyclone/ModemLab.git
+    git clone --recurse-submodules https://github.com/redddcyclone/ModemLab.git
     cd ModemLab
     ./lab setup
 
@@ -104,12 +103,31 @@ MODEMLAB_JOBS controls build parallelism where applicable.
 
 Build logs are stored under logs/build/.
 
-Existing upstream revisions are not automatically replaced. To update an
-existing clean checkout to its selected release/branch, fetch and switch
-explicitly, then run `git submodule update --init --recursive`, `./lab setup`,
-`./lab deps check all` and `./lab build all`. Preserve local changes and
-configuration before switching; do not use `git submodule update --remote`.
-See [release status](release-status.md) for the four frozen v2 pins.
+Builds do not automatically change upstream revisions. To update the lab
+and use the recorded commits:
+
+    git pull --ff-only
+    git submodule sync --recursive
+    git submodule update --init --recursive
+    ./lab setup
+    ./lab deps check all
+    ./lab build all
+
+To test the latest upstream default branches:
+
+    git submodule update --remote -- D-Modem BinModem libv90modem v90modem
+    git submodule update --init --recursive
+    git diff --submodule=log
+    ./lab build all
+    ./lab provenance
+
+Preserve local source changes before updating. Maintainers can commit
+the four changed gitlinks and push to main without a release or modem
+qualification requirement. Dependency and native API changes may require
+adapter maintenance; the actual build and call results are experimental
+observations. See [historical results](release-status.md) for older
+reference revisions, not a required pin list.
+
 Native frontend builds are separate: `./lab native-frontends list` shows
 available programs. For the seven Cargo programs, `./lab native-frontends build PROGRAM`
 prepares an isolated executable. For dmodemd and sip_v90_modem use

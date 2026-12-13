@@ -1,6 +1,8 @@
 # Changelog
 
-## Unreleased
+## Rolling development
+
+- Retired formal releases and publication gates. Main tracks the laboratory; upstream revisions may be updated freely. Automatic CI checks infrastructure, while native campaigns are optional experiments.
 
 - Reconciled the operational manual and complete 327-route capability table with the released code and census.
 - Archived historical parity planning; documented concrete remaining upstream interfaces separately from qualification failures.

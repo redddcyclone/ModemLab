@@ -1,5 +1,5 @@
 # SPDX-License-Identifier: MIT
-"""Frozen v2 planner, campaign inventory and CI entry point checks."""
+"""Planner, campaign inventory and CI entry point checks."""
 import json
 from pathlib import Path
 import subprocess
@@ -14,20 +14,17 @@ from library_options import OPTIONS
 from bin_link import MODES, validate
 from line_runner import LEASED_GROUPS, ALL_PROFILES, PROFILES
 
-PINS={
-    "D-Modem":"eca65efb557680bd723bb46d3124465fc7dd9d9b",
-    "BinModem":"147ca40cab6ace0f09f6ce5868423a54fc8b486c",
-    "libv90modem":"1078843fb7cf902b5b8ff89a15389e81de60d905",
-    "v90modem":"d65c2a8c086351a8aed81afa359f77eee1eb762b",
-}
+BACKENDS = ("D-Modem", "BinModem", "libv90modem", "v90modem")
 
 class Inventory(unittest.TestCase):
-    def test_frozen_tree(self):
+    def test_submodule_tree(self):
         def entry(path):
             return subprocess.check_output(["git","ls-tree","HEAD","--",path],cwd=ROOT,text=True).split()
         self.assertEqual(entry("lab")[0],"100755")
-        for path,pin in PINS.items():
-            self.assertEqual(entry(path)[:3],["160000","commit",pin])
+        for path in BACKENDS:
+            item = entry(path)
+            self.assertEqual(item[:2], ["160000", "commit"])
+            self.assertRegex(item[2], r"^[0-9a-f]{40}$")
 
     def test_route_inventory(self):
         data=report()

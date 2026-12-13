@@ -1,13 +1,11 @@
-# Qualification
+# Native experiments
 
-The [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071) completed all 327 routes at `5708213`. All four shards passed the execution/evidence gate. This is **286 routes with verified payload or dedicated positive framing evidence, including 61 strict passes**, not 327 successful modem connections. The 41 negative outcomes remain visible. The V.26bis BinModem-to-D-Modem natural-finalization fix was exercised in this run: the call remains a qualification failure but its complete native evidence was preserved.
-
-For the final v2.0.0 evidence snapshot, exact pins and outstanding
-scope see [release status](release-status.md). This manual retains detailed
-campaign commands and revision-specific historical observations. The commands and scope below are retained from development. Current
-workflow outcomes are in the release status; historical observations
-are not assertions of current failure or success. Native tests and live SIP fixtures do not
-constitute general physical interoperability certification.
+Use these commands to exercise upstream modem features and collect
+evidence. Experiments are optional; successful calls are not a release
+or update requirement. A failed handshake or data mismatch is a valid
+test result. Infrastructure errors should be distinguished from modem
+behavior. Historical observations refer only to the revisions tested;
+see [historical results](release-status.md) for the December 2026 campaign.
 
 [Home](../README.md) | [Usage](usage.md) | [Compatibility](compatibility.md)
 
