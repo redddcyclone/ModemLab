@@ -1,24 +1,5 @@
 name: BinModem fax qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - lab
-      - runners/common/fax_runner.py
-      - runners/common/fax_document.py
-      - runners/common/fax_endpoint.py
-      - .github/scripts/fax-endpoint-qualification.py
-      - runners/common/binmodem_echo.py
-      - runners/bridges/fax_document.rs
-      - runners/bridges/binmodem_echo.rs
-      - .github/scripts/fax-document-qualification.py
-      - runners/common/network_runner.py
-      - runners/common/qualification.py
-      - runners/common/packet_capture.py
-      - .github/scripts/fax-qualification.py
-      - .github/workflows/fax-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

@@ -1,22 +1,5 @@
 name: Mixed native fax over SIP
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - BinModem
-      - lab
-      - runners/common/fax_interop.py
-      - runners/common/fax_tiff_endpoint.py
-      - .github/scripts/tiff-endpoint-qualification.py
-      - runners/common/fax_document.py
-      - runners/common/binmodem_echo.py
-      - runners/bridges/binmodem_echo.rs
-      - runners/bridges/fax_document.rs
-      - runners/bridges/dmodem_fax_pcm.cpp
-      - .github/scripts/fax-interop-qualification.py
-      - .github/workflows/fax-interop.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

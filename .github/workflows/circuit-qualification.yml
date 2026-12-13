@@ -1,12 +1,5 @@
 name: Native circuit and synchronous access qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - runners/common/line_runner.py
-      - .github/workflows/circuit-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

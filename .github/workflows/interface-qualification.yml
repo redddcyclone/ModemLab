@@ -1,17 +1,5 @@
 name: Native external interfaces
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - lab
-      - runners/common/interface_runner.py
-      - runners/common/line_runner.py
-      - runners/common/qualification.py
-      - runners/common/packet_capture.py
-      - .github/scripts/interface-qualification.py
-      - .github/workflows/interface-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

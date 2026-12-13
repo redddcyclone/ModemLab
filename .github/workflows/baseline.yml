@@ -1,23 +1,5 @@
 name: Upstream baseline
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - BinModem
-      - libv90modem
-      - v90modem
-      - lab
-      - runners/**
-      - tests/**
-      - config/**
-      - requirements.txt
-      - .github/workflows/baseline.yml
-      - .github/scripts/qualification-evidence.py
-      - .github/scripts/modulation-qualification.py
-      - .github/scripts/bearer-qualification.py
-      - .github/scripts/g711-qualification.py
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

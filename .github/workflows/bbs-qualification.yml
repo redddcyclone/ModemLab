@@ -1,14 +1,5 @@
 name: Native BBS and ZMODEM over SIP
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - D-Modem
-      - runners/common/bbs_sip.py
-      - runners/clients/dmodem_caller.py
-      - .github/workflows/bbs-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

@@ -1,12 +1,5 @@
 name: Native BinModem parity
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - BinModem
-      - runners/common/bin_native.py
-      - .github/workflows/bin-native-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:

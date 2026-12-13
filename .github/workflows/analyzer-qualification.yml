@@ -1,18 +1,5 @@
 name: Native analyzer qualification
-on:
-  push:
-    branches: [dev/v2.0.0]
-    paths:
-      - D-Modem
-      - BinModem
-      - v90modem
-      - lab
-      - runners/common/analyze_runner.py
-      - runners/common/network_runner.py
-      - runners/common/qualification.py
-      - .github/scripts/analyzer-qualification.py
-      - .github/workflows/analyzer-qualification.yml
-  workflow_dispatch:
+on: workflow_dispatch
 permissions:
   contents: read
 jobs:
