@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from configuration import ROOT, load_config, modem_config, dial_number, originator_kind
-from lab_cli import new_bundle, archive_bundle
+from lab_cli import new_bundle, archive_bundle, route_prefix
 from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
@@ -1034,12 +1034,10 @@ def execute_one(config, plan, show_json=False):
     manual = plan.get("kind") == "manual"
     software = plan.get("kind") == "software"
 
-    prefix = (
-        "sip-call-selftest" if plan.get("selftest")
-        else "software-call" if software
-        else "manual-call" if manual
-        else "call"
-    )
+    prefix = route_prefix(plan.get("modem", "manual" if manual else "unknown"),
+                          plan.get("server_name"), plan.get("server_mode"))
+    if plan.get("selftest"):
+        prefix = "sip-call-selftest-" + prefix
 
     directory = new_bundle(config, prefix)
 
@@ -1133,7 +1131,8 @@ def execute_one(config, plan, show_json=False):
 
 def execute_series(config, plan, count, delay, show_json=False):
     directory = new_bundle(
-        config, "call-series"
+        config, "series-" + route_prefix(plan.get("modem", "manual"),
+                                          plan.get("server_name"), plan.get("server_mode"))
     )
 
     series_plan = {
