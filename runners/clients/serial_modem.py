@@ -28,7 +28,7 @@ from post_call_diagnostics import collect
 from call_summary import report_lines
 from online_diagnostics import prepare as prepare_online
 from online_diagnostics import capture as capture_online
-from lab_cli import new_bundle, archive_bundle
+from lab_cli import new_bundle, archive_bundle, route_prefix
 from roundtrip import transfer, parse_size, parse_rate
 
 
@@ -679,7 +679,7 @@ def run(args):
 
     directory = new_bundle(
         config,
-        f"serial-client-{args.modem}",
+        "serial-client-" + route_prefix(args.modem, args.server),
     )
 
     result = {
