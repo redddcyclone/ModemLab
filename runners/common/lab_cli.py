@@ -7,7 +7,6 @@ import re
 import shutil
 import subprocess
 import sys
-import tempfile
 import time
 
 from datetime import datetime
@@ -37,6 +36,18 @@ def run_command(args, timeout=20):
         return f"{exc}\n"
 
 
+def bundle_component(value):
+    # Keep arbitrary caller/profile labels out of filesystem paths.
+    return re.sub(r"[^a-zA-Z0-9._-]+", "-", str(value or "unknown")).strip(".-")[:80] or "unknown"
+
+
+def route_prefix(caller, answerer, mode=None):
+    parts = [bundle_component(caller), "to", bundle_component(answerer)]
+    if mode:
+        parts.append(bundle_component(mode))
+    return "-".join(parts)
+
+
 def new_bundle(config, prefix):
     base = artifact_dir(config)
     base.mkdir(parents=True, exist_ok=True)
@@ -45,12 +56,28 @@ def new_bundle(config, prefix):
         "%Y%m%d-%H%M%S"
     )
 
-    directory = Path(tempfile.mkdtemp(
-        prefix=f"{prefix}-{stamp}-",
-        dir=base,
-    ))
-    (directory / ".modemlab-bundle").write_text("ModemLab bundle v1\n")
-    return directory
+    prefix = bundle_component(prefix)
+    # mkdir reserves the name atomically; preserve existing archives and
+    # partial files, including when multiple calls start in the same second.
+    index = 1
+    while True:
+        suffix = "" if index == 1 else f"-{index:02d}"
+        directory = base / f"{prefix}-{stamp}{suffix}"
+        archive = directory.with_name(directory.name + ".tgz")
+        if archive.exists() or archive.is_symlink():
+            index += 1
+            continue
+        try:
+            directory.mkdir(mode=0o700)
+        except FileExistsError:
+            index += 1
+            continue
+        if archive.exists() or archive.is_symlink():
+            directory.rmdir()
+            index += 1
+            continue
+        (directory / ".modemlab-bundle").write_text("ModemLab bundle v1\n")
+        return directory
 
 
 def archive_bundle(directory):
