@@ -55,7 +55,8 @@ def endpoint(native, backend):
             compression = m[1]
 
     # These two adapters explicitly emit opposite directional orders.
-    pair = re.fullmatch(r"CONNECT\s+(\d+)/(\d+)\s+(.+)", banner, re.I)
+    # The libv90modem server stores the banner without its CONNECT prefix.
+    pair = re.fullmatch(r"(?:CONNECT\s+)?(\d+)/(\d+)\s+(.+)", banner, re.I)
     if pair and backend in ("binmodem", "libv90modem"):
         first, second = rate(int(pair[1])), rate(int(pair[2]))
         if backend == "binmodem":
