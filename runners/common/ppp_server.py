@@ -29,7 +29,7 @@ def arguments(args):
     ):
         raise ValueError("Invalid PPP IPv4 addresses (distinct local/peer and at most two DNS)")
     command = ["notty", "nodetach", "nopersist", "local", "logfd", "2",
-               "name", "modemlab", "nodefaultroute", "noipdefault",
+               "name", "modemlab", "nodefaultroute", "noproxyarp", "noktune", "noipdefault",
                "noipv6", "lcp-echo-interval", "15", "lcp-echo-failure", "3",
                str(local) + ":" + str(peer)]
     if args.ppp_auth == "none":
@@ -94,6 +94,8 @@ class Session:
         self.process = None
         self.parent = self.child = None
         self.started = None
+        self.next_report = 0.0
+        self.reported_up = False
 
     def socket_pair(self):
         self.parent, self.child = socket.socketpair()
@@ -116,7 +118,16 @@ class Session:
         print("[OK] PPP service started; waiting for IPCP", flush=True)
 
     def poll(self):
-        return self.process is not None and self.process.poll() is not None
+        if self.process is None:
+            return False
+        now = time.monotonic()
+        if not self.reported_up and now >= self.next_report:
+            self.next_report = now + 0.5
+            info = evidence(self.path.read_text(errors="replace"), self.args)
+            if info["established"]:
+                self.reported_up = True
+                print(f"[PPP] UP {info['interface']}: {info['local_ip']} <-> {info['peer_ip']}", flush=True)
+        return self.process.poll() is not None
 
     def finish(self, reason):
         self.close_child()
