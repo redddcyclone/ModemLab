@@ -53,7 +53,6 @@ The native API determines whether reports are applicable. An approximate
 zero hint denotes unknown displacement. The bridge also reports its real
 LAPM/MNP counters to native decision diagnostics during calls.
 
-
 ## Public libv90modem DSP configuration
 
 ```sh
@@ -83,7 +82,6 @@ library role; their real-world direction reverses on a software caller.
 Actual applicability and clipping are defined by the upstream, not guaranteed
 by the CLI. Native configuration is recorded in the bridge log. The G.711
 adapter does not claim to bypass quantization.
-
 
 ## Fine-grained native libv90modem error-control configuration
 
@@ -152,7 +150,6 @@ connection rather than lost when the EC endpoint is reset. The existing
 `--library-option decision-events` also drains native decision records into
 call logs (including shadow decisions, which are not actual actions).
 
-
 ## Library options on mixed software pairs
 
 ```sh
@@ -165,9 +162,6 @@ answerer-only setting requires that role. Self-pair behavior is unchanged.
 Configuration/carrier evidence is collected from the actual library
 endpoint(s), not from a different implementation's logs. Native acceptance
 is not proof that the far modem negotiated the requested behavior.
-
-For BinModem's native switched-carrier V.23 mode 1 (600 bit/s), use the
-
 
 ## Native library live diagnostics and startup spectrum
 

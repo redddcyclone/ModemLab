@@ -65,7 +65,6 @@ Only caller-grant recovered DATA in the original four-profile MOH
 campaign. FPE does not establish actual rate shifts or persistent learned
 parameters across calls.
 
-
 ## Digital bearers
 
 ```sh
@@ -80,12 +79,10 @@ parameters across calls.
 
 CLEARMODE and asynchronous V.110 require explicit RAW or LAPM;
 56000 requires LAPM. X.75 and V.120 use auto. V.110 rates:
-300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 56000 bit/s. Physical ISDN is not included in these profiles. See the dedicated PPP
-commands below for bounded live sessions, not host network routing.
-
+300, 1200, 2400, 4800, 9600, 14400, 19200, 28800, 38400, 56000 bit/s. Physical ISDN is not included in these profiles. For host PPP dial-in, see
+[interactive services](services.md#real-dial-in-ppp-service).
 
 ## SIP transport and media
-
 
 ```sh
 ./lab run dmodem dmodem --mode v34 --error-control lapm --srtp
@@ -99,10 +96,7 @@ Plain RTP is the default transport. SRTP uses SDES; SDP and captures
 may expose media keys. Read [security](security.md) before sharing.
 Jitter configuration is not a measurement of end-to-end latency.
 
-For native G.711 law and packetization profiles, use e.g.
-
-```sh
-
+For native G.711 law and packetization, use:
 
 ```sh
 ./lab run binmodem binmodem --mode v34 --sip-law alaw --sip-ptime 10
@@ -136,7 +130,6 @@ The peer/PBX must support the requested protocol. Enabling a listener
 transport does not force the peer or outbound URI to select it. This
 does not provision a gateway or claim that modem relay was negotiated.
 
-
 ## Quick Connect with physical modems
 
 ```sh
@@ -167,11 +160,11 @@ BinModem and libv90modem support full/quick (disable or accept Quick
 Connect; no separate short-phase-2-only control is claimed). BinModem
 uses BINMODEM_V92_QC, libv90modem uses its public NO_QC option for full.
 The latter is an opt-out of QC, not a guarantee about every later phase.
-v90modem has no verified explicit Quick Connect control in this integration.
+v90modem provides native AT controls; the managed answerer-training selector
+does not claim an independently verified v90modem QC mode.
 The strict `--v92-training` profiles remain reserved for software
 self-pairs. Support for a specific training offer does not guarantee that
 the peer requests it or that a carrier will be established.
-
 
 For v90modem, native `--answer-at 'AT+PQC=0'` is also available; this
 does not establish that short training occurs. The v90modem V.92 answerer
@@ -218,7 +211,6 @@ appropriate to the hardware, and avoid storing settings with AT&W unless
 intended. Commands and responses are included in diagnostic bundles.
 G.711 law and packetization settings apply to the answerer SIP leg; the
 SIP peer (for example Asterisk) also needs compatible media configuration.
-
 
 ## BinModem PCM upstream and software AT commands
 
@@ -275,7 +267,6 @@ The selected settings are stored in the plan or server result.
 The v90modem compression controls set +DS, +DS44 and +MNP5; the native AT
 readback is logged. Library NO_V8 and HST options are the public native
 flags, not a different HST implementation. Use compatible peers.
-
 
 ## Digital and proprietary profiles
 

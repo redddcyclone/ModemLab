@@ -1,0 +1,217 @@
+# Infrastructure, transport and link experiments
+
+[Experiment index](README.md) | [Operating guides](../usage.md)
+
+Use these commands to exercise upstream modem features and collect
+evidence. Experiments are optional; successful calls are not a release
+or update requirement. A failed handshake or data mismatch is a valid
+test result. Infrastructure errors should be distinguished from modem
+behavior. Historical observations refer only to the revisions tested;
+see [historical results](results.md) for the December 2026 campaign.
+
+[Home](../../README.md) | [Usage](../usage.md) | [Compatibility](compatibility.md)
+
+## Infrastructure
+
+```sh
+./lab batch --name checkpoint --suite
+./lab selftest maintenance
+```
+
+The 1.1.1 checkpoint passed 30/30 commands, including dependency checks
+and seven startup smokes. It is not a rerun of the interoperability matrix.
+Linux (Python 3.9 and 3.13) and Windows (Python 3.13) CI check selected
+infrastructure tests, without rebuilding all upstreams.
+
+## Live SIP reference peers
+
+```sh
+./lab protocol v150
+./lab protocol v152-red
+./lab protocol v152-ptime10
+./lab protocol srtp
+./lab protocol l16
+./lab protocol sip-tcp
+./lab protocol all
+./lab protocol selftest
+```
+
+D-Modem exercises outgoing and incoming calls against native reference
+peers. V.150.1 verifies relay and cleardown; V.152 verifies redundancy
+recovery or 10 ms packetization; SRTP verifies encrypted media and data
+delivery. L16 verifies RTP payload length and network byte order via
+the outgoing packets and incoming answer tone; SIP/TCP verifies the
+oversized INVITE transport and UDP fallback when TCP is refused. Neither
+of these two tests claims a completed modem data call. TCP is included
+in the capture for the signaling test. Protocol subprocess timeout is 150 seconds. This is not
+arbitrary payload benchmarking or physical gateway qualification.
+
+## D-Modem line simulation
+
+```sh
+./lab line all
+./lab line voice --target dsvd_audio_test
+./lab line ppp-sync --allow-fetch
+./lab line selftest
+```
+
+| Profile | Recorded native tests passed |
+| --- | ---: |
+| leased | 52 |
+| wideband | 15 |
+| v52 | 2 |
+| fax | 68 |
+| ppp-sync | 1 |
+| services | 41 |
+| voice | 32 |
+| Total | 211 |
+
+The runner verifies the GoogleTest inventory against XML, rejecting
+missing, unexpected, failed and skipped tests. Named profiles support
+`--target`; combined results use profile-qualified keys. Parallel
+build jobs default to four (`--jobs`).
+
+GoogleTest must be available locally by default. Explicit `--allow-fetch`
+allows the pinned upstream CMake to obtain missing test dependencies
+(GoogleTest v1.14.0) in its temporary build directory, without installing
+system packages. These simulations do not qualify physical line
+hardware or live fax, voice and PPP services.
+
+## BinModem network simulation
+
+```sh
+./lab network ppp
+./lab network proxy
+./lab network calls
+./lab network all
+./lab network selftest
+```
+
+| Native suite | Recorded result |
+| --- | ---: |
+| PPP | 140/140 |
+| Proxy unit and integration tests | 28/29 |
+| PPP and HTTP modem calls | 6/6 |
+| Total | 174/175 |
+
+Cargo uses locked offline dependencies and isolated build output.
+A production build may not have cached all test dependencies.
+The proxy unit test `client::tests::a_browser_waits_while_the_route_is_found_out`
+failed twice. All 15 proxy integration tests passed. The cause is
+unconfirmed; the failure remains enabled and makes the suite fail.
+Expected counts are enforced and ignored tests are rejected.
+Native simulated calls do not provide live SIP PPP or OS routing.
+
+## Timeouts and evidence
+
+Line and network accept `--timeout SECONDS` (default 1800 per native
+command). A timed-out command returns 124. Cancellation terminates the
+process group and preserves reports when cleanup permits. Forced host
+termination cannot guarantee archive creation.
+
+Qualification checks upstream source and production binary identity
+without rebuilding production executables. Read [security](../security.md)
+before sharing artifacts, especially SRTP captures. Detailed original
+results and retests remain in the [campaign record](../history/v1.1.0-campaign.md).
+
+## Digital bearer and media controls
+
+```sh
+./lab run dmodem dmodem --mode v110-9600 --error-control raw --isdn-auto-rate
+./lab run dmodem dmodem --mode varc --sip-l16
+```
+
+The first option sets CBST=0 on the answerer only, reads it back and
+still requires the expected CONNECT rate on both ends. The framed
+1200, 2400, 4800, 9600, 19200 and 38400 bit/s rates are eligible;
+300, 14400, 28800 and 56000 cannot be detected unambiguously by this
+upstream interface. The second option requests L16 first at both ends
+and requires bilateral native media evidence in addition to normal
+payload and teardown checks. It does not prove V.ARC carrier selection.
+
+### G.711 and RTP packetization
+
+```sh
+./lab run binmodem binmodem --mode v34 --sip-law alaw --sip-ptime 10
+./lab run binmodem dmodem --mode v34 --sip-law alaw
+./lab run dmodem binmodem --mode v34 --sip-law ulaw
+```
+
+Explicit G.711 law is supported through BinModem's native account
+configuration (single offered/accepted law); the peer must actually
+negotiate that law. Packetization of 10, 20, 30 or 40 ms is exposed
+for BinModem self-pairs only. Both endpoints must report the requested
+media settings before a strict payload result can pass. Packetization
+evidence is the native negotiated interval, not a packet-level
+loss/jitter measurement. Unspecified options retain the previous
+mu-law/20 ms account defaults. No A-law support is inferred for the
+libv90modem SIP adapter or v90modem.
+
+## Link and recovery qualification
+
+```sh
+./lab run dmodem dmodem --mode v34 --error-control mnp --compression mnp7
+./lab line link --allow-fetch
+./lab line recovery --allow-fetch
+```
+
+At the frozen upstream pin, D-Modem's %C1 offers MNP5 and MNP7 and
+prefers MNP7 when both peers support it. Both profiles request this
+native setting, but require their own exact CONNECT compression token.
+MNP5-only selection is not exposed by this upstream control; a
+D-Modem self-pair that selects MNP7 does not qualify MNP5.
+
+The new native profiles target 63 link tests and nine recovery tests,
+including MNP7 firmware-derived vectors, MNP10 cellular link behavior,
+V.42/V.42bis/V.44, LAPM recovery and flow control, retrain requests,
+V.34 cleardown, and B1 transitions. These are expected inventories at
+the frozen pin, not measured pass counts. MNP10EC data-pump changes are
+explicitly not implemented by D-Modem. The separate link campaign CI
+preserves strict command status and native test failures.
+
+### libv90modem native compression
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --error-control lapm --compression v44
+./lab run libv90modem libv90modem --mode v90 --error-control lapm --compression v42bis
+```
+
+The explicit LAPM policy and none/V.42bis/V.44 profiles are accepted
+for library self-pairs in V.34, V.90 and V.92. The bridge applies native
+v90m_ec_cfg flags at creation and at the negotiated carrier's EC reset.
+Both CONNECTED native EC states must report the requested algorithm
+and both compression directions, with LAPM and a successful payload.
+This verifies negotiation, not the compression ratio of the random
+payload. The native V.42 test suite runs separately in isolated build
+output on CI, preserving each executable's logs and status.
+
+### Active library recovery
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --error-control lapm --size 8192 --library-recovery retrain
+./lab run libv90modem libv90modem --mode v92 --error-control lapm --size 8192 --library-recovery renegotiate
+```
+
+One host request is made by the answerer after receiving at least 1024
+user octets, using the upstream API on its normal DSP processing thread.
+The call requires LAPM, a minimum of 8192 octets, ordered stop/resume
+events, at least another 1024 received octets after resume, and the
+existing exact payload and teardown checks. Both endpoints must report
+recovery events. Default calls do not request recovery. The native
+campaign also executes eight isolated retrain, renegotiation, end-state,
+line-event and bearer tests. This does not implement active host
+cleardown through the SIP bridge; existing SIP BYE behavior is unchanged.
+
+### Native library cleardown
+
+```sh
+./lab run libv90modem libv90modem --mode v90 --error-control lapm --library-cleardown
+```
+
+Opt-in caller release after an exact roundtrip. The caller half-closes
+its private DATA socket, leaving the RTP sample path active. The bridge
+waits for acknowledged data, releases LAPM, waits for the endpoint to
+disconnect and drain, then calls v90m_cleardown. The test requires the
+local native end event, the remote native cleardown reason, and the
+remote SIP BYE, with no caller SIP BYE shortcut. A bounded timeout
+retains failure evidence. Default SIP hangup is unchanged.

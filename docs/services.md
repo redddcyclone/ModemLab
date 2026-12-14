@@ -68,7 +68,6 @@ telephone line. Native hardware sessions do not run a SIP capture. The bundle
 retains native logs and any recordings produced upstream. `--at` remains
 available for arbitrary native modulation, framing and service controls.
 
-
 ## Persistent native v90modem profiles
 
 ```sh
@@ -126,7 +125,6 @@ For the V.91-specific loop 3 on a connected V.91 call, the native &T3 and
 &T0 controls request activation/deactivation; the native implementation
 can refuse them. Remote digital and generic analogue loops are not claimed.
 
-
 ## V.80 operational DTE
 
 ```sh
@@ -140,7 +138,6 @@ transparent SYN/hunt, framed HDLC and in-band rate/retrain/control codes.
 +ESA accepts eight native values, +ITF three; the modem validates supported
 combinations. The session starts transparent; the external DTE switches
 sub-mode using upstream V.80 codes. No fixed frames or payload required.
-
 
 ## Real dial-in PPP service
 
@@ -226,10 +223,6 @@ for your local network and firewall, limiting access to the intended
 peer and using authenticated dial-in. Avoid opening the LAN indiscriminately.
 WSL networking adds its own Windows-side routing constraints.
 
-
-PPP uses the host's kernel routing, not a built-in NAT/router. Configure
-forwarding and firewall rules explicitly if needed.
-
 ## External DTE applications (all four answerers)
 
 ```sh
@@ -251,7 +244,6 @@ only after DATA; success requires a clean application exit and native
 session completion. Carrier loss and interruption are reported.
 This is a one-call asynchronous byte-stream service, not a V.80/fax
 control channel or an interactive AT terminal.
-
 
 ## Native multiline v90modem service
 
@@ -291,7 +283,6 @@ not access control: do not publish the listener to an untrusted network.
 It is an alternative to echo, pppd and external DTE commands. Native
 `--answer-at`, DSP, G.711 and packetization controls can still be used;
 explicit ModemLab link/echo qualification profiles are not used in BBS mode.
-
 
 ## Standalone fax document endpoints
 
