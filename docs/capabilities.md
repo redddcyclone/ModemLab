@@ -1,9 +1,11 @@
 # Capabilities and accepted routes
 
-[Home](../README.md) | [Usage](usage.md) | [Qualification](qualification.md) | [Historical results](release-status.md) | [Upstream gaps](upstream-parity.md)
+[Home](../README.md) | [Usage](usage.md) | [Qualification](qualification.md) | [Historical results](release-status.md) | [Operational upstream parity](upstream-parity.md)
 
 The planner accepts 327 direct software routes across 16 ordered backend
-pairs. The live planner inventory is `./lab capabilities`. The table is
+pairs. Native console, hardware, stream, PBX and offline interfaces are
+additional operational entry points; their availability is not counted
+in this route matrix. The live planner inventory is `./lab capabilities`. The table is
 the exact inventory exercised by the [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071)
 at 5708213, not a list of guaranteed connections.
 
@@ -79,5 +81,6 @@ negative modes, exact run IDs and scope. Earlier results are in
 
 Use [usage](usage.md) for commands and restrictions and [qualification](qualification.md)
 for fixture prerequisites. Native test access is not equivalent to a
-dedicated operational adapter. See [upstream gaps](upstream-parity.md) for
-features that are still not exposed or only partially exposed.
+dedicated operational adapter. See [operational upstream parity](upstream-parity.md) for
+the current integration inventory, commands, native-only access and remaining
+boundaries. The campaign table above is historical, not the full CLI surface.

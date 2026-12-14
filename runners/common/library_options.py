@@ -35,12 +35,18 @@ def validate(values, caller, answerer, mode):
     values=tuple(values or ())
     if not values:
         return []
-    if caller != answerer or caller != "libv90modem":
-        raise ValueError("Native options require a library self-pair")
+    roles = {role for role, backend in (("caller", caller), ("answerer", answerer))
+             if backend == "libv90modem"}
+    if not roles:
+        raise ValueError("Native options require a libv90modem endpoint")
     if len(set(values)) != len(values):
         raise ValueError("Duplicate library option")
     if any(v not in OPTIONS or mode not in OPTIONS[v][2] for v in values):
         raise ValueError("Library option not applicable to modulation")
+    for value in values:
+        target = OPTIONS[value][1]
+        if target != "both" and target not in roles:
+            raise ValueError(f"Native option {value} requires libv90modem as {target}")
     if "k56-v1" in values and "k56-v1-no-trn1b" in values:
         raise ValueError("No-TRN1b already includes version-1 acceptance")
     return sorted(values)

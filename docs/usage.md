@@ -1317,3 +1317,21 @@ Existing `lab analyze` and `lab replay` file operations also follow the
 checked-out clean revision, retaining their existing bundles and input
 checks; legacy explicitly requested fixture campaigns retain their frozen
 revision constraints. No new upstream test runner has been added.
+
+### Library options on mixed software pairs
+
+```sh
+./lab run binmodem libv90modem --mode v92 --library-option no-qc
+./lab run libv90modem dmodem --mode v90 --library-option click-reneg
+```
+
+The option is delivered only to a libv90modem endpoint; a caller-only or
+answerer-only setting requires that role. Self-pair behavior is unchanged.
+Configuration/carrier evidence is collected from the actual library
+endpoint(s), not from a different implementation's logs. Native acceptance
+is not proof that the far modem negotiated the requested behavior.
+
+For BinModem's native switched-carrier V.23 mode 1 (600 bit/s), use the
+native AT interface, for example `AT+MS=V23S,0,0,600` in the audio terminal
+or as `--at` on the native SIP/GUI frontend. It is not a separate managed
+software-call route; the external application owns the half-duplex session.

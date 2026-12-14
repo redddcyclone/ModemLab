@@ -1739,8 +1739,14 @@ class SoftwareTests(unittest.TestCase):
                             (["k56-v1","k56-v1-no-trn1b"],"k56")):
             with self.assertRaises(ValueError):
                 lo.validate(values,"libv90modem","libv90modem",mode)
+        # Mixed calls can configure the actual library endpoint, but never
+        # send a library-only switch to a different modem implementation.
+        self.assertEqual(lo.validate(["no-qc"],"binmodem","libv90modem","v92"),["no-qc"])
+        self.assertEqual(lo.validate(["click-reneg"],"libv90modem","binmodem","v90"),["click-reneg"])
         with self.assertRaises(ValueError):
-            lo.validate(["no-qc"],"binmodem","libv90modem","v92")
+            lo.validate(["no-qc"],"libv90modem","binmodem","v92")
+        with self.assertRaises(ValueError):
+            lo.validate(["decision-events"],"binmodem","dmodem","v34")
 
     def test_library_compression_profiles(self):
         from compression import observe_library_compression

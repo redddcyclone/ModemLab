@@ -758,8 +758,9 @@ def supervise_software(config, plan, directory, child_factory):
         command.extend(native_controls.dsp_argv(plan.get("answer_dsp", {}), "--answer-dsp"))
         for text in plan.get("answer_at", []):
             command.extend(["--answer-at", text])
-        for option in options:
-            command.extend(["--library-option", option])
+        if answerer_name == "libv90modem":
+            for option in options:
+                command.extend(["--library-option", option])
 
         if compression != "auto":
             command.extend(["--compression", compression])
@@ -1162,10 +1163,16 @@ def supervise_software(config, plan, directory, child_factory):
             ).read_text(errors="replace")
 
             if options:
-                result["caller_library_options"] = library_options.observe(options,"caller",caller_native_log,plan["client_mode"])
-                result["library_options_verified"] = bool(result["caller_library_options"]["verified"] and answer.get("library_options",{}).get("verified"))
+                observed = []
+                if caller_name == "libv90modem":
+                    result["caller_library_options"] = library_options.observe(
+                        options, "caller", caller_native_log, plan["client_mode"])
+                    observed.append(result["caller_library_options"]["verified"])
+                if answerer_name == "libv90modem":
+                    observed.append(answer.get("library_options", {}).get("verified"))
+                result["library_options_verified"] = bool(observed and all(observed))
                 if not result["library_options_verified"]:
-                    result["library_options_error"] = "Bilateral native option or carrier evidence missing"
+                    result["library_options_error"] = "Native library option or carrier evidence missing"
 
             import library_legacy
             if library_legacy.required(plan):
