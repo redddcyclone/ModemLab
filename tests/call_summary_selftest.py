@@ -117,6 +117,17 @@ class SummaryTests(unittest.TestCase):
         self.assertIn("16.50 s (dial to CONNECT)", out)
         self.assertIn("fallback to V.90", out)
 
+    def test_native_library_and_binmodem_quick_connect(self):
+        lib = v92_evidence(["MODEMLAB_V92_QC heard=1 accepted=1 toneq_ms=147 fallback=0 short2=1"], "libv90modem")
+        self.assertEqual(lib["quick_connect"], "observed")
+        self.assertEqual(lib["short_phase2"], "observed")
+        lib = v92_evidence(["MODEMLAB_V92_QC heard=1 accepted=1 toneq_ms=0 fallback=1 short2=2"], "libv90modem")
+        self.assertEqual(lib["quick_connect"], "fallback observed")
+        self.assertEqual(lib["short_phase2"], "fallback to full")
+        binmodem = v92_evidence(["MODEMLAB_V92_TRAINING quick=1 short2=1"], "binmodem")
+        self.assertEqual(binmodem["quick_connect"], "observed")
+        self.assertEqual(binmodem["short_phase2"], "observed")
+
     def test_reporting_rejection_is_optional(self):
         calls = []
         def command(cmd):

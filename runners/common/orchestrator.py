@@ -217,7 +217,7 @@ class Child:
 
                 with stream.extractfile(matches[0]) as source:
                     payload = json.load(source)
-                if isinstance(payload, dict) and payload.get("server") in ("dmodem", "v90modem"):
+                if isinstance(payload, dict) and payload.get("server") in ("dmodem", "v90modem", "binmodem", "libv90modem"):
                     logs = [m for m in stream.getmembers() if m.isfile() and Path(m.name).name == "server.log"]
                     if len(logs) == 1:
                         with stream.extractfile(logs[0]) as source:

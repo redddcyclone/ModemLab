@@ -103,6 +103,29 @@ def v92_evidence(lines, backend, role="answerer"):
             ):
                 if marker in line:
                     record(key, line)
+        elif backend == "binmodem":
+            if "V.92 quick connect: QC1a" in line and "short Phase 1" in line:
+                record("bin_qc", line)
+            if "V.92 quick connect:" in line and ("no TONEq" in line or "full start-up" in line):
+                record("qc_fallback", line)
+            match = re.search(r"MODEMLAB_V92_TRAINING quick=([01]) short2=([01])", line)
+            if match:
+                record("bin_native", line)
+                if match[1] == "1":
+                    record("bin_qc", line)
+                record("short2" if match[2] == "1" else "long2", line)
+        elif backend == "libv90modem":
+            match = re.search(r"MODEMLAB_V92_QC heard=([01]) accepted=([01]) toneq_ms=(\d+) fallback=([01]) short2=([012])", line)
+            if match:
+                record("library_qc", line)
+                if match[2] == "1" and int(match[3]) > 0:
+                    record("lib_qc_completed", line)
+                if match[4] == "1":
+                    record("qc_fallback", line)
+                if match[5] == "1":
+                    record("short2", line)
+                elif match[5] == "2":
+                    record("short2_fallback", line)
         elif backend == "v90modem":
             for key, marker in (
                 ("mutual_info0", "V.92 INFO0 confirmed mutually"),
@@ -113,9 +136,10 @@ def v92_evidence(lines, backend, role="answerer"):
                     record(key, line)
     quick = (("toneq_heard" in found and "toneq_ended" in found) if role == "answerer"
              else ("qca" in found and "anspcm" in found))
+    quick = quick or "bin_qc" in found or "lib_qc_completed" in found
     return {
-        "quick_connect": "observed" if quick else "not reported",
-        "short_phase2": ("observed" if "short2" in found else
+        "quick_connect": ("fallback observed" if "qc_fallback" in found else "observed" if quick else "not reported"),
+        "short_phase2": ("fallback to full" if "short2_fallback" in found else "observed" if "short2" in found else
                          "long selected" if "long2" in found else "not reported"),
         "pcm_upstream": ("connected" if "pcm_connected" in found else
                          "fallback to V.90" if "demoted" in found else

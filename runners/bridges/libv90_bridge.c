@@ -1291,6 +1291,12 @@ int main(int argc, char **argv)
                     k.offered, k.profile, k.trn1b, k.js_words);
         }
     }
+    if (!originator && !strcmp(mode, "v92")) {
+        v90m_qc qc;
+        v90m_get_qc(modem, &qc);
+        fprintf(stderr, "MODEMLAB_V92_QC heard=%d accepted=%d toneq_ms=%d fallback=%d short2=%d\n",
+                qc.heard, qc.accepted, qc.toneq_ms, qc.fallback, qc.short_p2);
+    }
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
 

@@ -22,6 +22,7 @@ from compression import add_compression_option
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import v92_profiles as v92p
 from packet_capture import PacketCapture
 from live_log import live_log_enabled
 from binmodem_echo import binary_for, read_native
@@ -123,6 +124,10 @@ def revision(repository):
 
 def run(args):
     config = load_config()
+    training = v92p.answer_training("binmodem", args.mode, getattr(args, "v92_answer_training", "auto"))
+    if training != "auto" and args.smoke:
+        raise ValueError("Answerer training requires a data call")
+    training_env = {} if training == "auto" else {"BINMODEM_V92_QC": "0" if training == "full" else "always"}
     if args.ppp:
         args.echo = True  # use the external native adapter, not upstream modem-sip
 
@@ -206,6 +211,8 @@ def run(args):
         "peer_raw_confirmed": args.peer_raw,
         "revision": revision(repository),
         "mode_requested": args.mode,
+        "v92_answer_training_requested": training,
+        "v92_environment": training_env,
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
@@ -311,6 +318,7 @@ def run(args):
                         MODEMLAB_BIN_LINK_COMPRESSION=compression,
                         MODEMLAB_BIN_LINK_CLASS=str(args.bin_mnp_class or 0),
                         MODEMLAB_PPP_DATA_SOCKET=ppp_socket,
+                        **training_env,
                     ),
                     stdout=writer,
                     stderr=subprocess.STDOUT,
@@ -601,6 +609,7 @@ def main():
     add_peer_option(parser)
     sip_audio.add_option(parser)
 
+    v92p.add_answer_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

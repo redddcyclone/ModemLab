@@ -33,12 +33,17 @@ CLIENT_QC = ("auto", "full", "phase1", "quick")
 
 def add_answer_option(parser):
     parser.add_argument("--v92-answer-training", choices=ANSWER_TRAINING, default="auto",
-                        help="D-Modem answerer training offer, not a required outcome")
+                        help="Native answerer training policy: D-Modem full/short/quick, BinModem/libv90modem full/quick")
 
 
 def answer_training(server, mode, requested):
-    if requested not in ANSWER_TRAINING or (requested != "auto" and (server, mode) != ("dmodem", "v92")):
-        raise ValueError("Explicit answerer training requires D-Modem V.92")
+    if requested == "auto":
+        return requested
+    supported = {"dmodem": ("full", "short", "quick"),
+                 "binmodem": ("full", "quick"),
+                 "libv90modem": ("full", "quick")}
+    if mode != "v92" or requested not in supported.get(server, ()):
+        raise ValueError("Unsupported explicit V.92 answerer training policy")
     return requested
 
 

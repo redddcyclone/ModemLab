@@ -34,6 +34,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import v92_profiles as v92p
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
 
@@ -491,6 +492,12 @@ def run(args):
     options = library_options.validate(getattr(args, "library_option", []), "libv90modem", "libv90modem", args.mode)
     if options and args.smoke:
         raise ValueError("Native library options require a data call")
+    training = v92p.answer_training("libv90modem", args.mode, getattr(args, "v92_answer_training", "auto"))
+    if training != "auto" and (args.smoke or options):
+        raise ValueError("Explicit answerer training requires a data call without --library-option")
+    option_mask = library_options.mask(options, "answerer")
+    if training == "full":
+        option_mask |= library_options.mask(["no-qc"], "answerer")
     recovery = library_recovery.validate(getattr(args, "library_recovery", "off"),
         "libv90modem", "libv90modem", args.mode, args.error_control)
     if recovery != "off" and args.smoke:
@@ -533,6 +540,8 @@ def run(args):
         "server": "libv90modem",
         **policy_fields(args.error_control),
         "mode_requested": args.mode,
+        "v92_answer_training_requested": training,
+        "v92_answerer_option_mask": option_mask,
         "compression_requested": compression,
         "library_recovery_requested": recovery,
         "extension": server["extension"],
@@ -859,7 +868,7 @@ def run(args):
                                 pass_fds=pass_fds,
                                 env=dict(os.environ, MODEMLAB_LIB_COMPRESSION=compression,
                                          MODEMLAB_LIB_RECOVERY=recovery,
-                                         MODEMLAB_LIB_OPTIONS=format(library_options.mask(options,"answerer"),"x"),
+                                         MODEMLAB_LIB_OPTIONS=format(option_mask,"x"),
                                          MODEMLAB_V23_BYTES=str(v23_bytes),
                                          MODEMLAB_LIB_G711=law),
                                 stdin=subprocess.PIPE,
@@ -1295,6 +1304,7 @@ def main():
     library_options.add_option(parser)
     library_recovery.add_option(parser)
 
+    v92p.add_answer_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

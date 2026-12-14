@@ -1168,6 +1168,11 @@ fn run(
                 );
 
                 note(&connect);
+                if mode == "V92" {
+                    eprintln!("MODEMLAB_V92_TRAINING quick={} short2={}",
+                              u8::from(modem.quick_connected().is_some()),
+                              u8::from(modem.short_phase2()));
+                }
 
                 if modem.varc_wanted().is_some() {
                     note(&format!(

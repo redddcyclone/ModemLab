@@ -475,8 +475,8 @@ a comparison with conventional upstream:
 The offer does not force the peer to accept it or prove that PCM upstream
 was negotiated. The call summary reports dial-to-CONNECT time (or time
 until failed dial), carrier disagreements and observed V.92 stages.
-Explicit native markers are currently recognized for D-Modem and selected
-v90modem fallback/long-training events; unrecognized events remain
+Explicit native markers are recognized for D-Modem, BinModem, libv90modem
+and selected v90modem fallback/long-training events; unrecognized events remain
 "not reported" rather than being guessed. A failed data call can still
 have positive Quick Connect or short Phase 2 evidence.
 
@@ -503,9 +503,14 @@ manual table 122 documents both +PQC=2 and +PQC=3 as disabling short
 training; a short-phase-2-only caller preset is therefore not offered.
 Other physical modem profiles retain native defaults.
 
-D-Modem's independent `--v92-answer-training full|short|quick`
-option configures the existing native answerer switches for a physical,
-manual or PPP V.92 call, without imposing a successful training outcome.
+The independent `--v92-answer-training` option configures native
+answerer switches for physical, manual or PPP V.92 calls, without imposing
+a successful training outcome. D-Modem supports full/short/quick;
+BinModem and libv90modem support full/quick (disable or accept Quick
+Connect; no separate short-phase-2-only control is claimed). BinModem
+uses BINMODEM_V92_QC, libv90modem uses its public NO_QC option for full.
+The latter is an opt-out of QC, not a guarantee about every later phase.
+v90modem has no verified explicit Quick Connect control in this integration.
 The strict `--v92-training` profiles remain reserved for software
 self-pairs. Support for a specific training offer does not guarantee that
 the peer requests it or that a carrier will be established.

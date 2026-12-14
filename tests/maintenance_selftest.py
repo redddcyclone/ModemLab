@@ -141,8 +141,10 @@ class Maintenance(unittest.TestCase):
         with self.assertRaises(ValueError):
             client_qc_commands("courier", "quick")
         self.assertEqual(answer_training("dmodem", "v92", "short"), "short")
+        self.assertEqual(answer_training("binmodem", "v92", "quick"), "quick")
+        self.assertEqual(answer_training("libv90modem", "v92", "full"), "full")
         with self.assertRaises(ValueError):
-            answer_training("binmodem", "v92", "quick")
+            answer_training("binmodem", "v92", "short")
         parser = argparse.ArgumentParser()
         add_pcm_option(parser)
         self.assertIsNone(parser.parse_args([]).pcm_upstream)
