@@ -6,6 +6,7 @@ from pathlib import Path
 import re
 import shutil
 import socket
+import stat
 import subprocess
 import time
 
@@ -64,8 +65,9 @@ def executable():
                  if os.path.isfile(p) and os.access(p, os.X_OK)), None)
     if path is None:
         raise RuntimeError("pppd unavailable; install the distribution's ppp package")
-    if not Path("/dev/ppp").exists():
-        raise RuntimeError("/dev/ppp missing; Linux kernel PPP support is required (including WSL)")
+    device = Path("/dev/ppp")
+    if not device.exists() or not stat.S_ISCHR(device.stat().st_mode):
+        raise RuntimeError("/dev/ppp missing or not a character device; Linux kernel PPP support is required (including WSL)")
     if os.geteuid() == 0:
         return [path]
     sudo = shutil.which("sudo")
@@ -96,6 +98,7 @@ class Session:
         self.started = None
         self.next_report = 0.0
         self.reported_up = False
+        self.final_result = None
 
     def socket_pair(self):
         self.parent, self.child = socket.socketpair()
@@ -130,6 +133,9 @@ class Session:
         return self.process.poll() is not None
 
     def finish(self, reason):
+        if self.final_result is not None:
+            return self.final_result
+        forced = False
         self.close_child()
         if self.parent is not None:
             self.parent.close()
@@ -139,15 +145,17 @@ class Session:
             try:
                 self.process.wait(timeout=8)
             except subprocess.TimeoutExpired:
+                forced = True
                 self.process.kill()
                 self.process.wait(timeout=5)
         text = self.path.read_text(errors="replace") if self.path.exists() else ""
         result = evidence(text, self.args)
         result.update({"auth_policy": self.args.ppp_auth, "end_reason": reason,
                        "returncode": self.process.returncode if self.process else None,
-                       "started": self.process is not None})
+                       "started": self.process is not None, "forced_cleanup": forced})
         result["success"] = (result["established"] and result["returncode"] in (0, 5, 16)
-                             and reason not in ("error", "interrupted"))
+                             and not forced and reason not in ("error", "interrupted"))
+        self.final_result = result
         print("[PPP] IPCP: " + ("UP" if result["established"] else "not established")
               + "; interface: " + str(result["interface"])
               + "; local: " + str(result["local_ip"]) + "; peer: " + str(result["peer_ip"])
@@ -171,7 +179,6 @@ class Session:
                 reason = "hold_timeout"
         except KeyboardInterrupt:
             reason = "interrupted"
-            raise
         finally:
             result = self.finish(reason)
         return result

@@ -82,6 +82,21 @@ class PPPTests(unittest.TestCase):
                 result = session.finish("pppd_exited")
             self.assertTrue(result["success"])
 
+    def test_exit_without_ipcp_is_not_success(self):
+        a = options("--ppp")
+        with tempfile.TemporaryDirectory() as path:
+            session = ppp_server.Session(a, Path(path), [sys.executable, "-c", "pass"])
+            session.socket_pair()
+            try:
+                session.start()
+                session.process.wait(timeout=5)
+                result = session.finish("pppd_exited")
+                self.assertFalse(result["success"])
+                self.assertFalse(result["established"])
+                self.assertEqual(session.finish("error"), result)
+            finally:
+                session.close_child()
+
     def test_repeat_arguments_are_isolated_and_failure_stops(self):
         a = options("--ppp", "--ppp-repeat", "3")
         calls = []

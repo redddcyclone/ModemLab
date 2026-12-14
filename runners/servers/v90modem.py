@@ -472,6 +472,8 @@ def run(args):
                             return any(line.startswith("NO CARRIER") for line in
                                        control_events(control, buffer, transcript))
                         result["ppp"] = session.serve_serial(data, process, args.hold, carrier_lost)
+                        if result["ppp"]["end_reason"] == "interrupted":
+                            result["interrupted"] = True
                         result["success"] = result["ppp"]["success"]
                     else:
                         binary_echo(

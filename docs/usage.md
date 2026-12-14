@@ -462,18 +462,53 @@ occupied. Failed attempts use the same naming policy; the requested mode
 is not proof of the negotiated modulation. Non-call bundles keep their
 purpose-specific prefixes.
 
-The v90modem answerer supports an explicit V.92 PCM upstream offer in
-physical and manual calls:
+The v90modem answerer offers PCM upstream by default in V.92 mode
+for direct, physical, manual and PPP calls. Explicitly disable it for
+a comparison with conventional upstream:
 
 ```sh
-./lab run courier v90modem --mode v92 --pcm-upstream
-./lab run manual v90modem --mode v92 --pcm-upstream
+./lab run courier v90modem --mode v92
+./lab run courier v90modem --mode v92 --no-pcm-upstream
+./lab run manual v90modem --mode v92 --no-pcm-upstream
 ```
 
-Without this switch the existing physical/manual behavior is unchanged.
-The option requests PCM upstream; it does not force the peer to accept it
-or prove that V.92 PCM upstream was negotiated. Inspect the native carrier,
-INFO0/INFO1a, upstream training evidence and CONNECT reports in the bundle.
+The offer does not force the peer to accept it or prove that PCM upstream
+was negotiated. The call summary reports dial-to-CONNECT time (or time
+until failed dial), carrier disagreements and observed V.92 stages.
+Explicit native markers are currently recognized for D-Modem and selected
+v90modem fallback/long-training events; unrecognized events remain
+"not reported" rather than being guessed. A failed data call can still
+have positive Quick Connect or short Phase 2 evidence.
+
+### Quick Connect with physical modems
+
+```sh
+./lab run agere dmodem --mode v92 --client-mode v92 --client-v92-qc quick --repeat 3 --preserve-training
+./lab run agere dmodem --mode v92 --client-mode v92 --client-v92-qc full --v92-answer-training full
+./lab run agere dmodem --mode v92 --no-factory-reset
+```
+
+The default is still a factory reset on each physical call. With
+`--preserve-training` (requires repetition), the first call resets and
+later attempts skip the factory-reset command list while reapplying
+other initialization. `--no-factory-reset` skips that list on every
+attempt, including the first. The serial connection is reopened and the
+answerer process restarted per call; cache retention depends on firmware.
+No AT&W or persistent firmware settings are written by these controls.
+
+For the Agere controller-based profile, `--client-v92-qc` selects
+`auto` (no change), `full` (+PQC=3), `phase1` (+PQC=1), or
+`quick` (+PQC=0), followed by +PSS=0. The controller-based reference
+manual table 122 documents both +PQC=2 and +PQC=3 as disabling short
+training; a short-phase-2-only caller preset is therefore not offered.
+Other physical modem profiles retain native defaults.
+
+D-Modem's independent `--v92-answer-training full|short|quick`
+option configures the existing native answerer switches for a physical,
+manual or PPP V.92 call, without imposing a successful training outcome.
+The strict `--v92-training` profiles remain reserved for software
+self-pairs. Support for a specific training offer does not guarantee that
+the peer requests it or that a carrier will be established.
 
 ## Real dial-in PPP service
 
@@ -561,6 +596,9 @@ WSL networking adds its own Windows-side routing constraints.
 
 The automated selftest (`python tests/ppp_server_selftest.py`) verifies
 configuration, evidence parsing and the bidirectional binary descriptor
-handoff using a stand-in process. It does not validate real kernel PPP or
-physical modem interoperability. Test actual IPCP, ping and disconnect
-with the selected answerer before relying on it.
+handoff using a stand-in process. The separate PPP adapter experiment
+workflow compiles the C and Rust adapters and runs an actual pppd-to-pppd
+IPCP/ping test in isolated Linux network namespaces when the runner has
+kernel PPP support. That kernel test does not validate physical modem
+interoperability. Test actual IPCP, ping and disconnect with the selected
+answerer before relying on it.

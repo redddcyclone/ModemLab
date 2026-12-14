@@ -255,7 +255,7 @@ def format_call(d, archived, location):
         canonical_carrier(d[key].get("carrier")) == "V92" for key in ("caller_link", "answerer_link")
     ):
         if d.get("pcm_offer") is not None:
-            lines.append(summary_field("PCM upstream offer", yes(d["pcm_offer"])))
+            lines.append(summary_field("PCM offer", yes(d["pcm_offer"])))
         for label, key in (("Quick Connect", "quick_connect"), ("Short Phase 2", "short_phase2"),
                            ("PCM upstream", "pcm_upstream")):
             answer = d.get("v92_observed", {}).get(key, "not reported")

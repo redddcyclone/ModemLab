@@ -1056,6 +1056,8 @@ def run(args):
                     if args.ppp:
                         session = ppp_server.Session(args, directory, args.ppp_command)
                         result["ppp"] = session.serve_serial(port, process, args.hold)
+                        if result["ppp"]["end_reason"] == "interrupted":
+                            result["interrupted"] = True
                     elif args.expected_bytes is None:
                         echo_data(
                             port, process,

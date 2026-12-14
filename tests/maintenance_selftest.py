@@ -122,6 +122,32 @@ class Maintenance(unittest.TestCase):
                 self.assertEqual(build("dmodem", root), 1)
             self.assertFalse(receipt.exists())
 
+    def test_v92_physical_controls(self):
+        from v92_profiles import pcm_offer, client_qc_commands, answer_training, add_pcm_option
+        import argparse
+        self.assertTrue(pcm_offer("v90modem", "v92"))
+        self.assertFalse(pcm_offer("v90modem", "v92", False))
+        self.assertFalse(pcm_offer("dmodem", "v92"))
+        self.assertFalse(pcm_offer("v90modem", "v90"))
+        with self.assertRaises(ValueError):
+            pcm_offer("dmodem", "v92", True)
+        with self.assertRaises(ValueError):
+            pcm_offer("v90modem", "v90", False)
+        self.assertEqual(client_qc_commands("agere", "quick"), ["AT+PQC=0", "AT+PSS=0"])
+        self.assertEqual(client_qc_commands("agere", "phase1"), ["AT+PQC=1", "AT+PSS=0"])
+        self.assertEqual(client_qc_commands("agere", "full"), ["AT+PQC=3", "AT+PSS=0"])
+        with self.assertRaises(ValueError):
+            client_qc_commands("agere", "short")
+        with self.assertRaises(ValueError):
+            client_qc_commands("courier", "quick")
+        self.assertEqual(answer_training("dmodem", "v92", "short"), "short")
+        with self.assertRaises(ValueError):
+            answer_training("binmodem", "v92", "quick")
+        parser = argparse.ArgumentParser()
+        add_pcm_option(parser)
+        self.assertIsNone(parser.parse_args([]).pcm_upstream)
+        self.assertFalse(parser.parse_args(["--no-pcm-upstream"]).pcm_upstream)
+
     def test_readable_bundle_names(self):
         from datetime import datetime
         from lab_cli import route_prefix
