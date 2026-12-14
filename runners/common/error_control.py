@@ -73,6 +73,7 @@ def validate_server_policy(server, policy, mode=None):
     if policy == "mnp" and (
         not (server == "dmodem" and mode == "v34")
         and not (server == "binmodem" and mode in ("v22-1200","v22bis","v32","v32bis","v34"))
+        and not (server == "v90modem" and mode in ("v22bis","v32","v32bis","v34","v90","v92"))
     ):
         raise ValueError("Explicit MNP requires a supported D-Modem or BinModem mode")
 

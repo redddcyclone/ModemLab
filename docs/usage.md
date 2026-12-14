@@ -722,3 +722,16 @@ capture paths. Explicit overrides take precedence over named DSP settings;
 use documented upstream keys and inspect the native log. A forwarded setting
 does not imply that the upstream recognizes it or that negotiation succeeded.
 The selected settings are stored in the plan or server result.
+
+### Additional native v90modem and HST controls
+
+```sh
+./lab run agere v90modem --mode v34 --error-control mnp --compression mnp5
+./lab run courier v90modem --mode v90 --error-control lapm --compression v42bis
+./lab run courier libv90modem --mode hst --library-option no-v8 --library-option hst-adapt
+./lab server libv90modem hst --library-option hst-fwd-full --library-option hst-full-level
+```
+
+The v90modem compression controls set +DS, +DS44 and +MNP5; the native AT
+readback is logged. Library NO_V8 and HST options are the public native
+flags, not a different HST implementation. Use compatible peers.

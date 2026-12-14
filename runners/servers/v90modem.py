@@ -27,6 +27,7 @@ from error_control import (
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
 import native_controls
+from compression import add_compression_option, validate_compression
 from call_summary import enable_reporting
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -205,6 +206,7 @@ def run(args):
         args.mode,
     )
 
+    compression = validate_compression(getattr(args, "compression", "auto"), "v90modem", "v90modem", args.mode, args.error_control)
     server = config["servers"]["v90modem"]
 
     pcm_upstream = v92p.pcm_offer("v90modem", args.mode, getattr(args, "pcm_upstream", None))
@@ -423,6 +425,8 @@ def run(args):
                     result,
                 )
 
+                result["compression_configuration"] = native_controls.v90_compression(compression, args.error_control, args.mode, lambda text: at_command(control, text, transcript))
+                result["compression_requested"] = compression
                 result["answer_at"] = native_controls.at_commands(getattr(args, "answer_at", []))
                 for text in result["answer_at"]:
                     at_command(control, text, transcript)
@@ -651,6 +655,7 @@ def main():
 
     add_option(parser)
 
+    add_compression_option(parser)
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
     ppp_server.add_options(parser)

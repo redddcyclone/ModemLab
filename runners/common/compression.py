@@ -48,6 +48,17 @@ def validate_compression(profile, caller, answerer, mode, policy):
     if profile not in CHOICES:
         raise ValueError("Unknown compression profile")
 
+    if caller == answerer == "v90modem":
+        if profile == "auto":
+            return profile
+        if mode not in ("v22bis", "v32", "v32bis", "v34", "v90", "v92") or (
+            (policy == "lapm" and profile not in ("none", "v42bis", "v44")) or
+            (policy == "mnp" and profile not in ("none", "mnp5")) or
+            policy not in ("lapm", "mnp")
+        ):
+            raise ValueError("Unsupported v90modem compression/link profile")
+        return profile
+
     if caller == answerer == "binmodem":
         if profile == "auto" and policy in ("auto", "raw"):
             return profile

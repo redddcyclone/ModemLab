@@ -2386,7 +2386,7 @@ class SoftwareTests(unittest.TestCase):
                     [
                         "AT", "ATE0Q0V1", "ATX3",
                         selection, "AT+MS?",
-                        "ATS0=0", "ATS7=90",
+                        "ATS0=0", "ATS7=90", "AT+MR=1", "AT+ER=1", "AT+DR=1",
                         "ATS117=2", "ATS117?",
                     ],
                 )
@@ -2468,7 +2468,7 @@ class SoftwareTests(unittest.TestCase):
                         expected,
                         "AT+MS?",
                         "ATS0=0",
-                        "ATS7=90",
+                        "ATS7=90", "AT+MR=1", "AT+ER=1", "AT+DR=1",
                     ],
                 )
 
@@ -4408,7 +4408,7 @@ class SoftwareTests(unittest.TestCase):
                 [
                     "AT", "ATE0Q0V1", "ATX3",
                     "AT+MS=" + selection,
-                    "AT+MS?", "ATS0=0", "ATS7=90",
+                    "AT+MS?", "ATS0=0", "ATS7=90", "AT+MR=1", "AT+ER=1", "AT+DR=1",
                     "ATS49=1", "ATS49?",
                 ],
             )
@@ -4801,7 +4801,7 @@ class SoftwareTests(unittest.TestCase):
             [
                 "AT", "ATE0Q0V1", "ATX3",
                 "AT+MS=34,1", "AT+MS?",
-                "ATS0=0", "ATS7=90",
+                "ATS0=0", "ATS7=90", "AT+MR=1", "AT+ER=1", "AT+DR=1",
                 "AT+A8E=1,1,,1+DSVD=1",
                 "AT+A8E?", "AT+DSVD?",
             ],

@@ -58,6 +58,24 @@ def dsp_argv(values, flag):
     return [part for key, value in values.items() for part in (flag, f"{key}={value}")]
 
 
+def v90_compression(profile, policy, mode, command):
+    validate_compression(profile, "v90modem", "v90modem", mode, policy)
+    if profile == "auto":
+        return {}
+    ds, ds44, mnp5 = {
+        "none": (0, 0, 0), "v42bis": (3, 0, 0),
+        "v44": (0, 3, 0), "mnp5": (0, 0, 1),
+    }[profile]
+    settings = {"DS": f"{ds},0,2048,34",
+                "DS44": f"{ds44},0,0,4096,4096,255,255,12288,12288",
+                "MNP5": str(mnp5)}
+    for key, value in settings.items():
+        command(f"AT+{key}={value}")
+        # Retain actual native readback; do not require a presentation format.
+        command(f"AT+{key}?")
+    return settings
+
+
 def endpoint_at(values, backend, role):
     commands = at_commands(values)
     if commands and backend not in ("dmodem", "v90modem", "binmodem"):
@@ -115,7 +133,7 @@ def external_options(args, policy, size=None):
     commands = endpoint_at(getattr(args, "answer_at", []), backend, "answerer")
     out = library_tuning.argv(library_tuning.settings(getattr(args, "library_answer", []), backend, mode, "answerer"), "--library-answer")
     if compression != "auto" or policy == "mnp":
-        if backend not in ("dmodem", "binmodem", "libv90modem"):
+        if backend not in ("dmodem", "binmodem", "libv90modem", "v90modem"):
             raise ValueError("Explicit compression/MNP is not implemented for this answerer")
         validate_compression(compression, backend, backend, mode, policy)
         if compression != "auto":

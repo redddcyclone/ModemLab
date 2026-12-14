@@ -20,6 +20,10 @@ OPTIONS = {
     "click-reneg": (0x8, "caller", ("v90", "v92",)),
     "vfc-courier-training": (0x1, "answerer", ("vfc",)),
     "v23-early": (0x10, "answerer", ("v23c",)),
+    "no-v8": (0x8000, "answerer", ("v21", "b103", "v22bis", "v22-1200", "v32", "v32bis", "v23c", "hst")),
+    "hst-fwd-full": (0x4000, "both", ("hst", "hst-xid")),
+    "hst-full-level": (0x800, "both", ("hst", "hst-xid")),
+    "hst-adapt": (0x80, "both", ("hst", "hst-xid")),
     "decision-events": (0x2000, "both", ("v34", "v90", "v92",)),
 }
 
@@ -58,7 +62,11 @@ def observe(values, role, log, mode):
     banners=re.findall(r"^CONNECT ([0-9]+)/([0-9]+) (.+)$",log,re.M)
     names={"v34":"v34","v90":"v90","v92":"v92","x2":"x2","k56":"k56flex","vfc":"vfc",
            "v32bis":"v32bis","v32terbo":"v32terbo","v23c":"v23"}
-    accepted={names[mode]}
+    accepted={names.get(mode, mode)}
+    if mode == "hst-xid":
+        accepted = {"hst"}
+    if mode == "v22-1200":
+        accepted = {"v22", "v22bis"}
     if mode=="k56":
         accepted.add("k56")
     if mode=="v32terbo":

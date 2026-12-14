@@ -922,7 +922,8 @@ int main(int argc, char **argv)
         V90M_OPT_CLICK_RENEG |
         V90M_OPT_NO_VFC_WEBTV_T1 |
         V90M_OPT_V23_EARLY |
-        V90M_OPT_DECISION_EVENTS;
+        V90M_OPT_DECISION_EVENTS | V90M_OPT_NO_V8 |
+        V90M_OPT_HST_FWD_FULL | V90M_OPT_HST_FULL_LEVEL | V90M_OPT_HST_ADAPT;
         if (errno || end == option_text || *end || n > UINT32_MAX ||
             (n & ~(unsigned long)allowed)) {
             fprintf(stderr, "Invalid native option mask\n");
