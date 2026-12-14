@@ -303,6 +303,7 @@ def build_software_plan(config, args):
         "mnp10": mnp10,
         "etc": etc,
         "v92_training": training,
+        "pcm_upstream_requested": v92p.pcm_offer(args.server, args.mode, getattr(args, "pcm_upstream", None)),
         "srtp": srtp,
         "sip_media": media,
         "sip_audio": audio,
@@ -631,7 +632,7 @@ def supervise_software(config, plan, directory, child_factory):
         ),
         "mode_requested": plan["server_mode"],
         "caller_mode_requested": plan["client_mode"],
-        "pcm_upstream_requested": plan["server_mode"] == "v92",
+        "pcm_upstream_requested": plan.get("pcm_upstream_requested", answerer_name == "v90modem" and plan["server_mode"] == "v92"),
         "answerer_port": answerer_port,
         "requested_bytes": args.size,
         "requested_rate_bps": args.rate,
@@ -788,7 +789,7 @@ def supervise_software(config, plan, directory, child_factory):
             answerer_name == "v90modem"
             and plan["server_mode"] == "v92"
         ):
-            command.append("--pcm-upstream")
+            command.append("--pcm-upstream" if result["pcm_upstream_requested"] else "--no-pcm-upstream")
 
         server = child_factory(
             directory,

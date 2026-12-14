@@ -537,6 +537,10 @@ def run(args):
         args.error_control, compression, mnp10, etc,
     )
 
+    answer_training = v92p.answer_training("dmodem", args.mode, getattr(args, "v92_answer_training", "auto"))
+    if answer_training != "auto" and (training != "auto" or args.smoke):
+        raise ValueError("Answerer training cannot be combined with strict training or smoke")
+
     srtp = srtp_policy.validate(
         getattr(args, "srtp", False),
         "dmodem", "dmodem", args.mode, args.error_control,
@@ -709,6 +713,9 @@ def run(args):
             env = direct_environment(env)
             env["SIP_SRTP"] = "require" if srtp else "no"
 
+        if answer_training != "auto":
+            result["v92_answer_training_requested"] = answer_training
+            result["v92_environment"] = v92p.configure(answer_training, "answerer", env)
         if training != "auto":
             result["v92_environment"] = v92p.configure(
                 training, "answerer", env
@@ -1268,6 +1275,7 @@ def main():
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)
+    v92p.add_answer_option(parser)
     srtp_policy.add_option(parser)
     add_isdn_option(parser)
 

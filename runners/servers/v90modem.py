@@ -18,6 +18,7 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 import v90_bearer
+import v92_profiles as v92p
 from error_control import (
     add_option, select_policy, policy_fields,
     configure_at, require_match,
@@ -205,7 +206,7 @@ def run(args):
 
     server = config["servers"]["v90modem"]
 
-    pcm_upstream = getattr(args, "pcm_upstream", False)
+    pcm_upstream = v92p.pcm_offer("v90modem", args.mode, getattr(args, "pcm_upstream", None))
 
     if pcm_upstream and args.mode != "v92":
         raise ValueError("PCM upstream requires V.92")
@@ -636,11 +637,7 @@ def main():
         action="store_true",
     )
 
-    parser.add_argument(
-        "--pcm-upstream",
-        action="store_true",
-        help="Explicitly offer V.92 PCM upstream",
-    )
+    v92p.add_pcm_option(parser)
 
     add_option(parser)
 
