@@ -44,7 +44,11 @@ class Inventory(unittest.TestCase):
         for name,(_,role,modes) in OPTIONS.items():
             self.assertIn(role,("caller","answerer","both"))
             for mode in modes:
-                self.assertIn(mode,PAIR_MODES["libv90modem","libv90modem"],name)
+                # Native answerer-only options need not have a library self-pair.
+                self.assertTrue(any(mode in accepted and
+                    ((role in ("caller", "both") and c == "libv90modem") or
+                     (role in ("answerer", "both") and a == "libv90modem"))
+                    for (c, a), accepted in PAIR_MODES.items()), name)
         self.assertEqual(sum(v[0][3] for v in LEASED_GROUPS.values()),52)
         self.assertFalse(set(LEASED_GROUPS)&set(ALL_PROFILES))
         self.assertEqual(sum(t[3] for t in PROFILES["fax-at"]),24)

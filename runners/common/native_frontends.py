@@ -36,21 +36,21 @@ def digest(path):
             h.update(chunk)
     return h.hexdigest()
 
-def path_for(program,repo):
+def path_for(program,repo,rev=None):
     backend,package,_=PROGRAMS[program]
     if package:
-        return BUILD_ROOT/PINS[backend]/"release"/program
+        return BUILD_ROOT/(rev or PINS[backend])/"release"/program
     return repo/("build/dmodemd/dmodemd" if backend=="dmodem" else program)
 
-def cargo_command(program,offline=False):
+def cargo_command(program,offline=False,rev=None):
     backend,package,_=PROGRAMS[program]
     require(package,"Use ./lab build "+backend)
     return ["cargo","build","--locked","--release","--package",package,"--bin",program,
-            "--target-dir",str(BUILD_ROOT/PINS[backend])]+(["--offline"] if offline else [])
+            "--target-dir",str(BUILD_ROOT/(rev or PINS[backend]))]+(["--offline"] if offline else [])
 
 def source(repo,backend):
-    require(revision(repo)==PINS[backend] and clean(repo),"Unexpected or modified native revision")
-    return PINS[backend]
+    # Operational frontends follow the checked-out upstream, not a historical campaign pin.
+    return revision(repo)
 
 def selftest():
     assert len(PROGRAMS)==9
@@ -89,13 +89,15 @@ def main(argv=None):
     try:
         repo=project_path(load_config()["servers"][backend]["repository"])
         before=source(repo,backend)
-        exe=path_for(args.program,repo)
+        exe=path_for(args.program,repo,before)
+        if not clean(repo):
+            print("[WARNING] Upstream working tree has local changes",file=sys.stderr)
         if args.action=="build":
             require(package,"Use ./lab build "+backend)
             require(shutil.which("cargo"),"Cargo missing; no installation attempted")
             env={k:v for k,v in os.environ.items() if k not in
                  ("RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","CARGO_TARGET_DIR","CARGO_BUILD_TARGET")}
-            proc=subprocess.run(cargo_command(args.program,args.offline),cwd=repo,env=env)
+            proc=subprocess.run(cargo_command(args.program,args.offline,before),cwd=repo,env=env)
             require(proc.returncode==0,"Native frontend build failed")
         require(exe.is_file() and os.access(exe,os.X_OK),"Missing executable: "+str(exe))
         if args.action=="run":

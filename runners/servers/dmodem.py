@@ -649,6 +649,7 @@ def run(args):
         server="dmodem",
         smoke=args.smoke,
         loopback=args.smoke,
+        include_tcp=any(v == "SIP_TCP=yes" or v == "SIP_T38=tcp" for v in getattr(args, "answer_sip", [])),
     )
 
     result = {

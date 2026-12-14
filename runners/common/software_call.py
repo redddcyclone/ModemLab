@@ -628,6 +628,8 @@ def supervise_software(config, plan, directory, child_factory):
         config,
         directory,
         loopback=True,
+        include_tcp=any(settings.get("SIP_TCP") == "yes" or settings.get("SIP_T38") == "tcp"
+                        for settings in (plan.get("answer_sip", {}), plan.get("caller_sip", {}))),
     )
 
     result = {

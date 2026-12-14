@@ -780,3 +780,24 @@ SIP_CLEARMODE. These deliberately override the usual lab media defaults.
 The peer/PBX must support the requested protocol. Enabling a listener
 transport does not force the peer or outbound URI to select it. This
 does not provision a gateway or claim that modem relay was negotiated.
+
+### Native multiline v90modem service
+
+```sh
+./lab multiline --lines 4 --mode v90 --sip-port 5090 --rtp-port 20000 --recycle
+```
+
+The upstream supervisor owns its process-isolated line workers. The
+runner uses the configured v90modem bind address, prints individual
+SIP/RTP ports and private control/DATA PTY paths, and archives supervisor
+logs and optional capture when stopped. Configure the PBX to distribute
+calls to SIP ports 5090 through 5093 in this example. RTP bases advance
+by 100 per worker. Use a trusted isolated network; the listener is
+unregistered and does not authenticate arbitrary SIP peers.
+
+The external DTE application owns the DATA stream: this is not the
+single-call echo/pppd runner. With --recycle, reopen PTY paths after the
+worker is recreated. Omit --seconds for indefinite operation. The native
+frontend command also follows the checked-out upstream revision rather
+than rejecting an updated submodule solely because it differs from a
+historical campaign pin; Cargo builds remain revision-specific.
