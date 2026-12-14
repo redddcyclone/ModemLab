@@ -26,6 +26,7 @@ from error_control import (
 from modem_profiles import resolve_modem
 from post_call_diagnostics import collect
 from call_summary import report_lines
+import v92_profiles as v92p
 from online_diagnostics import prepare as prepare_online
 from online_diagnostics import capture as capture_online
 from lab_cli import new_bundle, archive_bundle, route_prefix
@@ -101,11 +102,8 @@ def build_initialization(modem, mode):
 
     # Establish a known active configuration before applying
     # the hardware profile and explicit negotiation policy.
-    commands.extend(
-        command_list(
-            modem.get("reset_commands", [])
-        )
-    )
+    if not modem.get("no_factory_reset", False):
+        commands.extend(command_list(modem.get("reset_commands", [])))
 
     commands.extend(
         command_list(
@@ -131,6 +129,10 @@ def build_initialization(modem, mode):
         commands.extend(selected)
 
     commands.extend(physical_commands(modem))
+    qc = modem.get("client_v92_qc", "auto")
+    if qc != "auto" and mode not in ("auto", "v92"):
+        raise ValueError("Quick Connect selection requires auto or V.92 client mode")
+    commands.extend(v92p.client_qc_commands(modem.get("profile"), qc))
 
     # Set the required serial control behavior after
     # user-configured initialization and mode commands.
@@ -420,6 +422,7 @@ def execute_session(
     }
 
     started = time.monotonic()
+    dial_started = None
 
     try:
         commands = build_initialization(
@@ -453,6 +456,7 @@ def execute_session(
         session.log("\n===== DIALING =====")
 
         result["dial_attempted"] = True
+        dial_started = time.monotonic()
 
         result["connect"] = session.command(
             "ATD" + number,
@@ -460,6 +464,7 @@ def execute_session(
             connect=True,
         )
 
+        result["caller_connect_seconds"] = round(time.monotonic() - dial_started, 3)
         result["connected"] = True
         result["connect_reports"] = report_lines(session.response_lines)
 
@@ -528,6 +533,8 @@ def execute_session(
         session.log(f"[ERROR] {exc}")
 
     finally:
+        if dial_started is not None and not result["connected"]:
+            result["dial_failure_seconds"] = round(time.monotonic() - dial_started, 3)
         if _abort_pending and not result.get("interrupted"):
             result["server_abort_requested"] = True
             result["data_success"] = False
@@ -615,6 +622,8 @@ def run(args):
         raw_modem["online_diagnostics"] = True
 
     modem = resolve_modem(raw_modem)
+    modem["no_factory_reset"] = getattr(args, "no_factory_reset", False)
+    modem["client_v92_qc"] = getattr(args, "client_v92_qc", "auto")
 
     modem["error_control_policy"] = select_policy(
         config, args.error_control
@@ -689,6 +698,8 @@ def run(args):
         ),
         "server": args.server,
         "profile": modem["profile"],
+        "no_factory_reset": modem["no_factory_reset"],
+        "client_v92_qc": modem["client_v92_qc"],
         "initialization_commands": build_initialization(
             modem, args.mode
         ),
@@ -821,6 +832,7 @@ def main():
     )
 
     add_option(parser)
+    v92p.add_client_options(parser)
 
     args = parser.parse_args()
 

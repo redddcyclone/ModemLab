@@ -28,7 +28,7 @@ def add_pcm_option(parser):
 
 
 ANSWER_TRAINING = ("auto", "full", "short", "quick")
-CLIENT_QC = ("auto", "full", "phase1", "short", "quick")
+CLIENT_QC = ("auto", "full", "phase1", "quick")
 
 
 def add_answer_option(parser):
@@ -47,7 +47,9 @@ def client_qc_commands(profile, requested):
         return []
     if profile != "agere" or requested not in CLIENT_QC:
         raise ValueError("Explicit physical Quick Connect selection is supported by the Agere profile only")
-    return [f"AT+PQC={ {'full': 3, 'phase1': 1, 'short': 2, 'quick': 0}[requested] }", "AT+PSS=0"]
+    # Agere controller-based manual, table 122: 2 and 3 both disable short training.
+    value = {"full": 3, "phase1": 1, "quick": 0}[requested]
+    return [f"AT+PQC={value}", "AT+PSS=0"]
 
 
 def add_client_options(parser):

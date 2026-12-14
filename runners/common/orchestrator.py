@@ -571,9 +571,12 @@ def build_plan(config, args):
             f"No serial device configured for {args.modem}"
         )
 
-    build_initialization(
-        modem, args.client_mode
-    )
+    client_qc = getattr(args, "client_v92_qc", "auto")
+    if client_qc != "auto" and (args.mode != "v92" or args.client_mode not in ("auto", "v92")):
+        raise ValueError("Physical Quick Connect controls require a V.92 call")
+    modem["client_v92_qc"] = client_qc
+    modem["no_factory_reset"] = getattr(args, "no_factory_reset", False)
+    build_initialization(modem, args.client_mode)
 
     dial = validate_dial(
         dial_number(config, args.server, args.dial)
@@ -642,10 +645,12 @@ def build_plan(config, args):
         )),
     ]
 
-    if getattr(args, "pcm_upstream", False):
-        if args.server != "v90modem" or args.mode != "v92":
-            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
-        server_cmd.append("--pcm-upstream")
+    pcm = v92p.pcm_offer(args.server, args.mode, getattr(args, "pcm_upstream", None))
+    if (args.server, args.mode) == ("v90modem", "v92"):
+        server_cmd.append("--pcm-upstream" if pcm else "--no-pcm-upstream")
+    answer_training = v92p.answer_training(args.server, args.mode, getattr(args, "v92_answer_training", "auto"))
+    if answer_training != "auto":
+        server_cmd.extend(["--v92-answer-training", answer_training])
 
     if args.server == "binmodem":
         from binmodem_echo import binary_for
@@ -687,6 +692,10 @@ def build_plan(config, args):
         str(args.seed),
     ]
 
+    if modem["no_factory_reset"]:
+        client_cmd.append("--no-factory-reset")
+    if client_qc != "auto":
+        client_cmd.extend(["--client-v92-qc", client_qc])
     server_cmd.extend(["--error-control", policy])
     client_cmd.extend(["--error-control", policy])
 
@@ -703,7 +712,10 @@ def build_plan(config, args):
         ),
         "server_name": args.server,
         "server_mode": args.mode,
-        "pcm_upstream_requested": getattr(args, "pcm_upstream", False),
+        "pcm_upstream_requested": pcm,
+        "v92_answer_training": answer_training,
+        "client_v92_qc": client_qc,
+        "no_factory_reset": modem["no_factory_reset"],
         "client_mode": args.client_mode,
         "size": size,
         "rate_bps": rate,
@@ -871,10 +883,12 @@ def build_manual_plan(config, args):
     if args.server == "binmodem":
         command.append("--echo")
 
-    if getattr(args, "pcm_upstream", False):
-        if args.server != "v90modem" or args.mode != "v92":
-            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
-        command.append("--pcm-upstream")
+    pcm = v92p.pcm_offer(args.server, args.mode, getattr(args, "pcm_upstream", None))
+    if (args.server, args.mode) == ("v90modem", "v92"):
+        command.append("--pcm-upstream" if pcm else "--no-pcm-upstream")
+    answer_training = v92p.answer_training(args.server, args.mode, getattr(args, "v92_answer_training", "auto"))
+    if answer_training != "auto":
+        command.extend(["--v92-answer-training", answer_training])
 
     command.extend(["--error-control", policy])
 
@@ -886,7 +900,8 @@ def build_manual_plan(config, args):
         "peer_raw_confirmed": peer_raw,
         "server_name": args.server,
         "server_mode": args.mode,
-        "pcm_upstream_requested": getattr(args, "pcm_upstream", False),
+        "pcm_upstream_requested": pcm,
+        "v92_answer_training": answer_training,
         "extension": str(server["extension"]),
         "wait_seconds": wait,
         "hold_seconds": hold,
@@ -1165,6 +1180,9 @@ def execute_series(config, plan, count, delay, show_json=False):
             series_total=count,
         )
 
+        if index > 1 and plan.get("preserve_training"):
+            attempt_plan["client_command"] = list(plan["client_command"]) + ["--no-factory-reset"]
+            attempt_plan["no_factory_reset"] = True
         return execute_one(
             config, attempt_plan, show_json=show_json
         )
@@ -1302,8 +1320,11 @@ def main():
     add_isdn_option(parser)
     add_peer_option(parser)
 
-    parser.add_argument("--pcm-upstream", action="store_true",
-                        help="Explicitly offer V.92 PCM upstream on the v90modem answerer")
+    v92p.add_pcm_option(parser)
+    v92p.add_answer_option(parser)
+    v92p.add_client_options(parser)
+    parser.add_argument("--preserve-training", action="store_true",
+                        help="Factory reset the first physical call only; preserve settings for subsequent attempts")
     parser.add_argument("--json", action="store_true", help="Also print the full JSON report")
     args = parser.parse_args()
 
@@ -1324,8 +1345,14 @@ def main():
         config = load_config()
 
         kind = originator_kind(config, args.modem)
-        if args.pcm_upstream and (args.server != "v90modem" or args.mode != "v92"):
-            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
+        v92p.pcm_offer(args.server, args.mode, args.pcm_upstream)
+        v92p.answer_training(args.server, args.mode, args.v92_answer_training)
+        if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto"):
+            raise ValueError("Physical client controls require a physical caller")
+        if args.preserve_training and (args.repeat < 2 or args.no_factory_reset):
+            raise ValueError("--preserve-training requires --repeat >= 2 and cannot be combined with --no-factory-reset")
+        if kind == "software" and args.v92_answer_training != "auto":
+            raise ValueError("Use --v92-training for D-Modem software self-pairs")
 
         if kind == "manual":
             plan = build_manual_plan(config, args)
@@ -1342,6 +1369,7 @@ def main():
 
             plan = build_plan(config, args)
 
+        plan["preserve_training"] = args.preserve_training
         if args.repeat > 1:
             return execute_series(
                 config,
