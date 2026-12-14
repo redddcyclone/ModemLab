@@ -17,7 +17,7 @@ from pathlib import Path
 from configuration import ROOT
 from compression import LIB_MODES, LIB_PROFILES
 from error_control import (
-    policy_fields, observe, require_match,
+    policy_fields, observe, require_match, LIB_RAW_MODES,
 )
 from socket_dte import SocketDTE
 import library_tuning
@@ -137,6 +137,8 @@ class LibV90Caller:
         return {"requested": profile, "policy": policy}
 
     def configure_native_ec(self, policy):
+        if policy == "raw":
+            return self.configure_native_raw()
         if policy != "lapm" or self.mode not in LIB_MODES:
             raise ValueError("Unsupported library link policy")
         self.ec_policy = policy
@@ -144,10 +146,8 @@ class LibV90Caller:
         return self.native_ec
 
     def configure_native_raw(self):
-        if self.mode != "b212":
-            raise ValueError(
-                "Native RAW originator profile requires Bell 212A"
-            )
+        if self.mode not in LIB_RAW_MODES:
+            raise ValueError("Native RAW originator requires a legacy V.14 mode")
 
         self.ec_policy = "raw"
         self.native_ec = policy_fields("raw")
@@ -204,7 +204,7 @@ class LibV90Caller:
                         policy = self.ec_policy
                         markers = (
                             ("MODEMLAB_EC_POLICY raw",
-                             "MODEMLAB_B212_RAW_TRANSPORT 1",
+                             "MODEMLAB_V14_RAW_TRANSPORT 1",
                              "MODEMLAB_EC_PROTOCOL raw")
                             if policy == "raw" else
                             ("MODEMLAB_EC_POLICY lapm", "MODEMLAB_EC_PROTOCOL lapm")

@@ -42,6 +42,25 @@ static int dte_ready;
 static uint8_t pending_dte[256];
 static size_t pending_length;
 static const char *ec_policy = "auto";
+
+/* Do not announce RAW on V.8/QC-dependent PCM modes. */
+static int raw_mode(const char *mode)
+{
+    return !strcmp(mode, "v21") || !strcmp(mode, "b103") ||
+           !strcmp(mode, "b212") || !strcmp(mode, "v22-1200") ||
+           !strcmp(mode, "v22bis") || !strcmp(mode, "v32") ||
+           !strcmp(mode, "v32bis") || !strcmp(mode, "v23c") ||
+           !strcmp(mode, "v23-600") || !strcmp(mode, "v23-reverse") ||
+           !strcmp(mode, "v23-reverse-600");
+}
+
+/* Generic MNP is answering-only, unlike linked HST XID. */
+static int mnp_mode(const char *mode)
+{
+    return !strcmp(mode, "v22-1200") || !strcmp(mode, "v22bis") ||
+           !strcmp(mode, "v32") || !strcmp(mode, "v32bis") ||
+           !strcmp(mode, "v34");
+}
 static const char *compression_profile = "auto";
 static const char *recovery_profile = "off";
 static int recovery_requested;
@@ -331,6 +350,10 @@ static void on_event(void *user, v90m_event event)
         if (!strcmp(ec_policy, "lapm")) {
             cfg.fallback = 0;
             cfg.mnp.enable = 0;
+        } else if (!strcmp(ec_policy, "mnp")) {
+            cfg.detect = 1;
+            cfg.fallback = 0;
+            cfg.mnp.enable = 1;
         }
 
         if (v90m_ec_reset(ec, &cfg) != V90M_OK) {
@@ -500,7 +523,8 @@ static int select_mode(v90m_cfg *cfg, const char *mode)
     } else if (!strcmp(mode, "v23c") || !strcmp(mode, "v23-600") ||
                !strcmp(mode, "v23-reverse") || !strcmp(mode, "v23-reverse-600") ||
                !strcmp(mode, "v23-half") || !strcmp(mode, "v23-half-600")) {
-        if (strcmp(ec_policy, "auto"))
+        if (strcmp(ec_policy, "auto") &&
+            (strcmp(ec_policy, "raw") || strstr(mode, "half")))
             return -1;
         v23_requested = 1;
         cfg->modulations = V90M_MOD_V23;
@@ -819,9 +843,8 @@ int main(int argc, char **argv)
 
     if (strcmp(ec_policy, "auto") &&
         strcmp(ec_policy, "lapm") &&
-        !(originator &&
-          !strcmp(mode, "b212") &&
-          !strcmp(ec_policy, "raw"))) {
+        !(raw_mode(mode) && !strcmp(ec_policy, "raw")) &&
+        !(!originator && mnp_mode(mode) && !strcmp(ec_policy, "mnp"))) {
         fprintf(stderr, "Unsupported EC policy: %s\n",
                 ec_policy);
         return 2;
@@ -851,6 +874,9 @@ int main(int argc, char **argv)
         fprintf(stderr, "Unsupported mode: %s\n", mode);
         return 2;
     }
+
+    if (!originator && !strcmp(ec_policy, "raw"))
+        cfg.options |= V90M_OPT_NO_V8;
 
     if (profile_options) {
         if (strcmp(ec_policy, "auto") ||
@@ -955,6 +981,10 @@ int main(int argc, char **argv)
     if (!strcmp(ec_policy, "lapm")) {
         ecc.fallback = 0;
         ecc.mnp.enable = 0;
+    } else if (!strcmp(ec_policy, "mnp")) {
+        ecc.detect = 1;
+        ecc.fallback = 0;
+        ecc.mnp.enable = 1;
     }
 
     ec = v90m_ec_create(&ecc, &err);
@@ -978,9 +1008,7 @@ int main(int argc, char **argv)
      */
     if (((!strcmp(mode, "v21") || !strcmp(mode, "b103") || v23_requested) &&
          !strcmp(ec_policy, "auto")) ||
-        (originator &&
-         !strcmp(mode, "b212") &&
-         !strcmp(ec_policy, "raw"))) {
+        !strcmp(ec_policy, "raw")) {
 
         async_dte = v90m_async_create(&err);
 
@@ -992,13 +1020,17 @@ int main(int argc, char **argv)
             return 1;
         }
 
-        fprintf(stderr, "%s\n",
-                !strcmp(mode, "b212")
-                    ? "MODEMLAB_B212_RAW_TRANSPORT 1"
-                    : !strcmp(mode, "b103")
-                        ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
-                        : v23_requested ? "MODEMLAB_V23_ASYNC_TRANSPORT 1"
-                        : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
+        if (!strcmp(ec_policy, "raw"))
+            fprintf(stderr, "MODEMLAB_V14_RAW_TRANSPORT 1\n");
+        if (!strcmp(mode, "b212") || !strcmp(mode, "b103") ||
+            v23_requested || !strcmp(mode, "v21"))
+            fprintf(stderr, "%s\n",
+                    !strcmp(mode, "b212")
+                        ? "MODEMLAB_B212_RAW_TRANSPORT 1"
+                        : !strcmp(mode, "b103")
+                            ? "MODEMLAB_B103_ASYNC_TRANSPORT 1"
+                            : v23_requested ? "MODEMLAB_V23_ASYNC_TRANSPORT 1"
+                            : "MODEMLAB_V21_ASYNC_TRANSPORT 1");
     }
 
     modem = v90m_create(&cfg, &err);
@@ -1140,10 +1172,11 @@ int main(int argc, char **argv)
                             }
                         }
 
-                        if (!strcmp(ec_policy, "lapm") &&
-                            strcmp(protocol, "lapm")) {
+                        if ((!strcmp(ec_policy, "lapm") ||
+                             !strcmp(ec_policy, "mnp")) &&
+                            strcmp(protocol, ec_policy)) {
                             fprintf(stderr,
-                                    "Required LAPM not established\n");
+                                    "Required %s not established\n", ec_policy);
                             status = 1;
                             break;
                         }

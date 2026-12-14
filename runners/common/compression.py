@@ -70,6 +70,11 @@ def validate_compression(profile, caller, answerer, mode, policy):
         return profile
 
     if caller == answerer == "libv90modem":
+        if policy == "mnp" and profile == "auto":
+            from error_control import LIB_MNP_ANSWER_MODES
+            if mode in LIB_MNP_ANSWER_MODES:
+                # Self-pair planner still rejects MNP origination.
+                return profile
         if mode not in LIB_MODES or policy != "lapm" or profile not in LIB_PROFILES:
             raise ValueError("Library compression requires V.34/V.90/V.92 and LAPM (none/v42bis/v44)")
         return profile

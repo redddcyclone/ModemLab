@@ -31,7 +31,7 @@ from mnp10 import validate_mnp10, observe_mnp10
 from etc_profiles import (
     validate_etc, verify_etc_connect, observe_etc,
 )
-from error_control import select_policy
+from error_control import select_policy, LIB_RAW_MODES
 from packet_capture import PacketCapture
 from roundtrip import transfer, parse_size, parse_rate
 
@@ -195,14 +195,17 @@ def build_software_plan(config, args):
             or args.mode in ISDN_PROFILES
         )
         or (pair == ("libv90modem", "libv90modem")
-            and policy == "lapm" and args.mode in LIB_MODES)
+            and ((policy == "lapm" and args.mode in LIB_MODES)
+                 or (policy == "raw" and args.mode in LIB_RAW_MODES
+                     and client_mode in LIB_RAW_MODES)))
         or (pair == ("binmodem", "binmodem")
             and policy in ("lapm", "mnp") and args.mode in bin_link.MODES)
     ):
         raise ValueError(
             "Explicit software RAW/LAPM currently requires "
             "a D-Modem self-pair using V.32bis, V.34 or CLEARMODE, "
-            "or library LAPM using V.34/V.90/V.92, or BinModem explicit native link modes"
+            "or library LAPM using V.34/V.90/V.92, legacy library RAW, "
+            "or BinModem explicit native link modes"
         )
 
     if pair == ("v90modem", "v90modem") and args.mode in v90_bearer.PROFILES:

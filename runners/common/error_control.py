@@ -5,6 +5,10 @@ import re
 
 POLICIES = ("auto", "raw", "lapm", "mnp")
 
+LIB_RAW_MODES = ("v21", "b103", "b212", "v22-1200", "v22bis", "v32",
+                 "v32bis", "v23c", "v23-600", "v23-reverse", "v23-reverse-600")
+LIB_MNP_ANSWER_MODES = ("v22-1200", "v22bis", "v32", "v32bis", "v34")
+
 ES = {
     "raw": "1,0,1",
     "lapm": "3,3,5",
@@ -74,13 +78,14 @@ def validate_server_policy(server, policy, mode=None):
         not (server == "dmodem" and mode == "v34")
         and not (server == "binmodem" and mode in ("v22-1200","v22bis","v32","v32bis","v34"))
         and not (server == "v90modem" and mode in ("v22bis","v32","v32bis","v34","v90","v92"))
+        and not (server == "libv90modem" and mode in LIB_MNP_ANSWER_MODES)
     ):
-        raise ValueError("Explicit MNP requires a supported D-Modem or BinModem mode")
+        raise ValueError("Explicit MNP requires a supported native answerer mode")
 
-    if server == "libv90modem" and policy == "raw":
+    if server == "libv90modem" and policy == "raw" and mode not in LIB_RAW_MODES:
         raise ValueError(
-            "RAW is not supported by the current libv90modem "
-            "integration: V.8/QC protocol selection is pending"
+            "Library RAW requires a legacy V.14 mode; "
+            "V.8/QC-dependent protocol selection is not exposed"
         )
 
     if (

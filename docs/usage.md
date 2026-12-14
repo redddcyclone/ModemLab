@@ -924,3 +924,22 @@ interfaces. The complete HTTP/HTTPS proxy, direct/far-end routing and
 bidirectional file transfers are operated in the native GUI, not the
 headless dial-in runner. The GUI's Fax tab handles its native PDF/PNG formats.
 This CLI entry point does not imply that GUI-only switches have headless APIs.
+
+### libv90modem explicit RAW and MNP answering
+
+```sh
+./lab run libv90modem libv90modem --mode v22bis --error-control raw
+./lab server libv90modem v32bis --error-control raw
+./lab server libv90modem v22bis --error-control mnp
+```
+
+RAW uses native V.14 8N1, with V.8 disabled on the legacy answerer.
+It is selectable for V.21, Bell 103/212A, V.22/V.22bis, V.32/V.32bis
+and constant/reversed V.23 profiles. Explicit RAW on modes requiring
+V.8/QC is excluded; auto/HST/half-duplex paths are unchanged. Configure
+a manual caller for matching RAW operation. MNP uses native answering
+LR detection, without async fallback; only actual MNP satisfies the
+requested policy. V.22, V.22bis, V.32, V.32bis and V.34 are selectable.
+Generic native MNP cannot originate; HST XID is a separate existing
+path. No MNP compression setting is claimed. Negotiation and transfer
+success remain experimental outcomes.

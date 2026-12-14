@@ -142,3 +142,10 @@ handshake or protocol success.
   V.92 memos. The native GUI is selectable with audio/SIP, fax and terminal
   options. Full proxy routing and bidirectional file transfers remain native
   graphical operations; no invented headless proxy or transfer support.
+
+- Explicit legacy V.14 RAW uses the native async API in both roles;
+  the answerer disables V.8 for these modes. Explicit MNP answering
+  enables native LR detection and requires actual MNP before DATA.
+  Generic MNP origination is not upstream functionality; HST XID is
+  separate. RAW on V.8/QC-dependent modes and explicit MNP compression
+  remain excluded.
