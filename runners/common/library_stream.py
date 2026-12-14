@@ -57,7 +57,7 @@ def main(argv=None):
         if caller and args.error_control == "raw" and args.mode not in LIB_RAW_MODES:
             raise ValueError("RAW requires a supported native legacy mode")
         if not caller:
-            validate_server_policy("libv90modem", args.mode, args.error_control)
+            validate_server_policy("libv90modem", args.error_control, args.mode)
         if args.compression != "auto" and (args.error_control != "lapm" or args.mode not in ("v34","v90","v92")):
             raise ValueError("Explicit compression requires native V.34/V.90/V.92 LAPM")
         options = library_options.validate(args.library_option, "libv90modem", "libv90modem", args.mode)
