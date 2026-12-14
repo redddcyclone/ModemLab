@@ -312,6 +312,8 @@ def build_software_plan(config, args):
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
         "library_options": library_options.validate(getattr(args,"library_option",[]), *pair, args.mode),
+        "answer_dsp": native_controls.dsp_environment(getattr(args, "answer_dsp", []), args.server),
+        "caller_dsp": native_controls.dsp_environment(getattr(args, "caller_dsp", []), args.modem),
         "answer_at": native_controls.endpoint_at(getattr(args, "answer_at", []), args.server, "answerer"),
         "client_at": native_controls.endpoint_at(getattr(args, "client_at", []), args.modem, "caller"),
         "bin_answer_argv": native_controls.bin_answer_argv(args),
@@ -738,6 +740,7 @@ def supervise_software(config, plan, directory, child_factory):
         options = plan.get("library_options", [])
         command.extend(library_tuning.argv(plan.get("library_answer", {}), "--library-answer"))
         command.extend(plan.get("bin_answer_argv", []))
+        command.extend(native_controls.dsp_argv(plan.get("answer_dsp", {}), "--answer-dsp"))
         for text in plan.get("answer_at", []):
             command.extend(["--answer-at", text])
         for option in options:
@@ -883,6 +886,7 @@ def supervise_software(config, plan, directory, child_factory):
         elif caller_name == "libv90modem":
             originator.sip_law = audio.get("law", "ulaw")
 
+        originator.native_dsp = plan.get("caller_dsp", {})
         device = originator.start()
 
         if training != "auto":

@@ -576,6 +576,7 @@ def run(args):
         raise ValueError("Explicit compression requires a data call")
     strict_pair = bool(server.get("direct_sip", False))
     extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
+    extra_dsp = native_controls.dsp_environment(getattr(args, "answer_dsp", []), "dmodem")
 
     if getattr(args, "isdn_auto_rate", False):
         validate_auto_rate(True, args.mode, "dmodem", "dmodem")
@@ -736,6 +737,8 @@ def run(args):
         if args.mode == "v34-aux":
             env["DSP_V34_AUX"] = "2"
         result["sip_media_environment"] = media
+        env.update(extra_dsp)
+        result["native_dsp_overrides"] = extra_dsp
 
         env.pop("DMODEM_REC", None)
         env.pop("SIP_LISTEN_ADDR", None)
@@ -1282,6 +1285,7 @@ def main():
     add_isdn_option(parser)
 
     native_controls.add_answer_at(parser)
+    native_controls.add_answer_dsp(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

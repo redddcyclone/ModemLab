@@ -334,6 +334,10 @@ def run(args):
             env["ME_V90_ROLE"] = "digital"
             env["ME_V92_PCM_UPSTREAM"] = "1"
 
+        extra_dsp = native_controls.dsp_environment(getattr(args, "answer_dsp", []), "v90modem")
+        env.update(extra_dsp)
+        result["native_dsp_overrides"] = extra_dsp
+
         if config.get("capture", {}).get("audio", True):
             media_directory = directory / "media"
             media_directory.mkdir()
@@ -648,6 +652,7 @@ def main():
     add_option(parser)
 
     native_controls.add_answer_at(parser)
+    native_controls.add_answer_dsp(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

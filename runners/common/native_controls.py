@@ -1,4 +1,5 @@
 """Operational answerer controls for external peers, not self-pair qualification."""
+import re
 from compression import validate_compression
 from mnp10 import validate_mnp10
 from etc_profiles import validate_etc
@@ -25,6 +26,36 @@ def add_answer_at(parser):
 def add_client_at(parser):
     parser.add_argument("--client-at", action="append", default=[],
                         help="Extra caller AT command before dialing (repeatable)")
+
+
+def add_answer_dsp(parser):
+    parser.add_argument("--answer-dsp", action="append", default=[], metavar="KEY=VALUE",
+                        help="Override native DSP environment on the answerer (repeatable)")
+
+
+def add_caller_dsp(parser):
+    parser.add_argument("--caller-dsp", action="append", default=[], metavar="KEY=VALUE",
+                        help="Override native DSP environment on a software caller (repeatable)")
+
+
+def dsp_environment(values, backend):
+    prefixes = {"dmodem": ("DSP_",), "v90modem": ("ME_", "VPCM_", "V90_", "V92_"),
+                "binmodem": ("BINMODEM_",)}.get(backend, ())
+    out = {}
+    # Keep transport/role/framing and recording paths owned by the adapter.
+    reserved = {"ME_V90_ROLE", "ME_CLEARMODE", "ME_DATA_FRAMING", "VPCM_G711_TAP_DIR"}
+    for item in values or []:
+        key, sep, value = item.partition("=")
+        if (not sep or not prefixes or not key.startswith(prefixes) or key in reserved
+                or not re.fullmatch(r"[A-Z][A-Z0-9_]*", key) or key in out
+                or any(not 32 <= ord(c) <= 126 for c in value)):
+            raise ValueError(f"Invalid or reserved native DSP setting: {key!r} for {backend}")
+        out[key] = value
+    return out
+
+
+def dsp_argv(values, flag):
+    return [part for key, value in values.items() for part in (flag, f"{key}={value}")]
 
 
 def endpoint_at(values, backend, role):
@@ -119,4 +150,5 @@ def external_options(args, policy, size=None):
     for command in commands:
         out += ["--answer-at", command]
     out.extend(bin_answer_argv(args))
+    out.extend(dsp_argv(dsp_environment(getattr(args, "answer_dsp", []), backend), "--answer-dsp"))
     return out

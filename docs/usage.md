@@ -704,3 +704,21 @@ role. BinModem applies its mandatory binary-mode safety settings last.
 ./lab run dmodem dmodem --mode v90 --client-at 'AT+MS?' --answer-at 'ATS117?'
 ./lab run courier binmodem --mode v92 --answer-at 'AT+MS?'
 ```
+
+### Native DSP overrides without modifying the adapters
+
+For experimental upstream DSP settings not covered by a named option, use
+repeatable `--answer-dsp KEY=VALUE` and `--caller-dsp KEY=VALUE`:
+
+```sh
+./lab run agere dmodem --mode v92 --answer-dsp DSP_V92_SHORT2=0
+./lab run courier v90modem --mode v92 --answer-dsp ME_V92_PCM_UPSTREAM=1
+./lab run binmodem binmodem --mode v92 --caller-dsp BINMODEM_V92_QC=always
+```
+
+Only native DSP prefixes are allowed (D-Modem DSP_, v90modem ME_/VPCM_/V90_/V92_,
+BinModem BINMODEM_). The adapter owns the transport, PCM role, framing and
+capture paths. Explicit overrides take precedence over named DSP settings;
+use documented upstream keys and inspect the native log. A forwarded setting
+does not imply that the upstream recognizes it or that negotiation succeeded.
+The selected settings are stored in the plan or server result.

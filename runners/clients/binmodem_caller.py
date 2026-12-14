@@ -198,7 +198,7 @@ class BinModemCaller:
                 MODEMLAB_BIN_LINK_COMPRESSION=self.compression_profile,
                 MODEMLAB_BIN_LINK_CLASS=str(self.bin_mnp_class or 0),
                 MODEMLAB_BIN_EXTRA_AT="\n".join(getattr(self, "native_at_commands", [])),
-                **getattr(self, "native_environment", {}),
+                **{**getattr(self, "native_environment", {}), **getattr(self, "native_dsp", {})},
             ),
             stdin=subprocess.DEVNULL,
             stdout=self.log,

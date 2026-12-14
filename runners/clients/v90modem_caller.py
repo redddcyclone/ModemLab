@@ -90,6 +90,7 @@ class V90ModemCaller:
         env = caller_environment(self.mode)
         if self.clear_framing:
             env["ME_DATA_FRAMING"] = self.clear_framing
+        env.update(getattr(self, "native_dsp", {}))
 
         print(
             "Caller PCM role: "

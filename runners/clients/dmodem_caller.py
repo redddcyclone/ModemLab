@@ -263,7 +263,6 @@ class DModemCaller:
         })
 
         env.update(getattr(self, "sip_media", {}))
-        enable_reporting(lambda command: at(self.port, command, self.transcript))
 
         if self.mode == "v34-aux":
             env["DSP_V34_AUX"] = "2"
@@ -271,6 +270,8 @@ class DModemCaller:
         self.v92_training_environment = v92p.configure(
             getattr(self, "v92_training", "auto"), "caller", env
         )
+
+        env.update(getattr(self, "native_dsp", {}))
 
         self.log = (
             self.directory / "caller.log"
@@ -370,6 +371,8 @@ class DModemCaller:
                 command,
                 self.transcript,
             )
+
+        enable_reporting(lambda command: at(self.port, command, self.transcript))
 
         if self.mode == "v34-aux":
             at(self.port, "AT*S1", self.transcript)

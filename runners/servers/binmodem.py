@@ -132,7 +132,9 @@ def run(args):
     pcm = getattr(args, "bin_answer_pcm_upstream", "auto")
     training_env.update(native_controls.bin_environment("binmodem", args.mode, pcm))
     extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
-    if (args.ppp or training != "auto" or pcm != "auto" or extra_at or getattr(args, "compression", "auto") != "auto"
+    extra_dsp = native_controls.dsp_environment(getattr(args, "answer_dsp", []), "binmodem")
+    training_env.update(extra_dsp)
+    if (args.ppp or training != "auto" or pcm != "auto" or extra_at or extra_dsp or getattr(args, "compression", "auto") != "auto"
             or getattr(args, "bin_mnp_class", None) is not None or getattr(args, "sip_law", None)
             or getattr(args, "sip_ptime", None) or args.error_control not in (None, "auto")):
         args.echo = True  # operational native controls require the external adapter
@@ -220,6 +222,7 @@ def run(args):
         "v92_answer_training_requested": training,
         "v92_environment": training_env,
         "answer_at": extra_at,
+        "native_dsp_overrides": extra_dsp,
         "pcm_upstream_policy": pcm,
         "sip_port": port,
         "extension": server["extension"],
@@ -620,6 +623,7 @@ def main():
 
     v92p.add_answer_option(parser)
     native_controls.add_answer_at(parser)
+    native_controls.add_answer_dsp(parser)
     native_controls.add_bin_answer_options(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
