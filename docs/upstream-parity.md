@@ -179,3 +179,11 @@ handshake or protocol success.
   menu for ARI/Asterisk/FreeSWITCH, without a synthetic fixture or automatic
   feature changes. Live PBX setup and physical Courier compatibility remain
   environment-dependent.
+
+- BinModem operational frontends expose native V.34 MP trellis, nonlinear,
+  expanded shaping and precoding requests, S75/S76 link-report controls,
+  and native MOH enable/grant on scripted AT frontends. Interactive MOH
+  commands are documented. Arbitrary auxiliary-byte API access remains
+  separate; no invented terminal protocol.
+- D-Modem console provides x2-query, a read-only startup using native
+  AT+X2UP=1 and LAPM, without a PBX exec menu or any automatic EEPROM write.

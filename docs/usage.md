@@ -1158,3 +1158,45 @@ LAPM, compatible firmware and feature-upgrade permission on the Courier.
 No changes are applied during preparation. Set service-user permissions
 for the host and log before activating the dialplan; firmware and NVRAM
 changes remain entirely the upstream host's responsibility.
+
+### Native BinModem V.34 and modem-on-hold controls
+
+The operational BinModem frontends accept named native V.34 MP requests:
+```sh
+./lab binmodem audio --in 'Virtual Cable' --out 'Virtual Cable' \\
+  --v34-trellis 32 --v34-nonlinear off --v34-precoding off
+./lab binmodem gui --sip trunk --v34-trellis 64 \\
+  --v34-expanded on --v34-auxiliary on --v34-link-actions off \\
+  --at 'AT+MS=V34'
+./lab binmodem gui --sip trunk --moh on --moh-grant 5 --at 'AT+MS=V92'
+```
+
+Trellis, nonlinear encoding, expanded shaping and precoding are native
+process environment controls on audio, COM, dial-in, SIP and GUI. S75/S76
+and +PMH/+PMHT are native AT settings, injected before the user's --at
+lines on SIP and GUI. In the interactive audio AT console, type the same
+AT commands manually. Settings are requests, not proof of a negotiated
+feature. With the auxiliary channel active, the native modem exchanges
+link reports; no arbitrary application auxiliary-byte interface is claimed.
+In a native interactive V.92 session, use guarded +++ then AT+PMHR to request
+hold, AT+PMHF while held, and ATO to return. The grant code 0 refuses, 1..13
+are the native V.92 codes. The headless SIP runner's --hold is a call-duration
+setting, not an automatic modem-on-hold action. Upstream MOH limitations
+remain, including return through retrain rather than Phase 1.
+
+### Read-only USRobotics x2 feature query
+
+```sh
+./lab console dmodem --mode v34 --service x2-query --listen --rings 1
+```
+
+Dial the console's SIP listener from the physical modem using a configured
+PBX route. The native AT+ES=3,3,5 and AT+X2UP=1 request LAPM and read the
+peer's feature records; no feature write is armed. Observe +X2UP: QUERIED
+with identical before/after records, or NO REPLY, on the console. A read
+query does not require x2 itself to negotiate. The protocol was reverse
+engineered from Courier firmware; Sportster support is unknown. An absent
+reply cannot distinguish unsupported firmware from link failure. The normal
+interactive console still accepts operator AT input; do not issue write
+commands if the intention is only to inspect the modem. Use the native PBX
+menu for intentional feature changes on supported hardware.

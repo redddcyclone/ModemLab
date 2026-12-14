@@ -48,6 +48,49 @@ def gui_controls(parser):
         parser.add_argument("--" + flag, action="store_true")
 
 
+def v34_options(parser):
+    parser.add_argument("--v34-trellis", choices=("16", "32", "64"),
+                        help="Native V.34 MP trellis request")
+    for name in ("nonlinear", "expanded", "precoding"):
+        parser.add_argument("--v34-" + name, choices=("on", "off"),
+                            help="Native V.34 " + name + " request")
+
+
+def link_options(parser):
+    parser.add_argument("--v34-auxiliary", choices=("on", "off"),
+                        help="Native S75; both peers must grant the auxiliary channel")
+    parser.add_argument("--v34-link-actions", choices=("on", "off"),
+                        help="Native S76 automatic link actions")
+    parser.add_argument("--moh", choices=("on", "off"),
+                        help="Native V.92 +PMH enable/disable")
+    parser.add_argument("--moh-grant", type=int, choices=range(14), metavar="0..13",
+                        help="Native +PMHT hold grant code (0 refuses)")
+
+
+def link_environment(args):
+    out = {}
+    for name in ("trellis", "nonlinear", "expanded", "precoding"):
+        value = getattr(args, "v34_" + name, None)
+        if value is not None:
+            out["BINMODEM_V34_" + name.upper()] = {"on":"1", "off":"0"}.get(value, value)
+    return out
+
+
+def link_commands(args):
+    commands = []
+    for name, register in (("v34_auxiliary", "S75"), ("v34_link_actions", "S76")):
+        value = getattr(args, name, None)
+        if value is not None:
+            commands.append("AT" + register + "=" + ("1" if value == "on" else "0"))
+    if getattr(args, "moh", None) is not None:
+        commands.append("AT+PMH=" + ("0" if args.moh == "on" else "1"))
+    if getattr(args, "moh_grant", None) is not None:
+        if args.moh == "off" and args.moh_grant:
+            raise ValueError("A disabled MOH endpoint cannot grant a hold")
+        commands.append("AT+PMHT=" + str(args.moh_grant))
+    return commands + at_commands(args.at)
+
+
 def parser_for():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--build", action="store_true",
@@ -107,6 +150,10 @@ def parser_for():
     gui_controls(gui)
     telnet = sub.add_parser("telnet", help="Native graphical Telnet terminal, without a modem")
     telnet.add_argument("host", nargs="?")
+    for frontend in (audio, dialin, com, sip, gui):
+        v34_options(frontend)
+    for frontend in (sip, gui):
+        link_options(frontend)
     return parser
 
 
@@ -163,7 +210,7 @@ def invocation(args):
         out = ["--live", *audio_args(args)]
         add_values(out, args, "sip", "answer_as")
         add_flags(out, args, "fax", "scopes", "setup", "dialler", "dtmf", "record")
-        for line in at_commands(args.at):
+        for line in link_commands(args):
             out.extend(("--type", line))
         return "binmodem", out
     if action == "sip":
@@ -183,7 +230,7 @@ def invocation(args):
         add_values(out, args, "fax", "pages", "page", "offer", "bbs", "seconds",
                    "hold", "send", "record", "memos", "drive")
         add_flags(out, args, "answer", "fine", "no_ecm", "no_jbig")
-        for line in at_commands(args.at):
+        for line in link_commands(args):
             out.extend(("--type", line))
         return "modem-sip", out
     raise ValueError("Unknown BinModem frontend")
@@ -196,6 +243,7 @@ def main(argv=None):
         parser.error("--offline requires --build")
     try:
         program, native = invocation(args)
+        os.environ.update(link_environment(args))
         accounts = getattr(args, "accounts", None)
         if accounts is not None:
             if not accounts.is_file():

@@ -37,6 +37,7 @@ TEXT_MODES = {
 # SMS, alarm frames, fax pages or speech, or require a particular result.
 SERVICES = {
     "sms": ("dmodem",), "contactid": ("dmodem",), "v80": ("dmodem",),
+    "x2-query": ("dmodem",),
     "voice": ("dmodem",), "asvd": ("dmodem",), "dsvd": ("dmodem",),
     "fax-1": ("dmodem", "v90modem"),
     "fax-2": ("dmodem",),
@@ -123,6 +124,11 @@ def configure_service(peer, service, command, handshake):
                      f"ATS7={handshake}", "ATS113=0",
                      "AT+A8E=1,1,,1+" + service.upper() + "=1"):
             command(text)
+    elif service == "x2-query":
+        # Query-only native LAPM feature exchange. This never sets an
+        # enable/disable mask or asks the peer to change its EEPROM.
+        command("AT+ES=3,3,5")
+        command("AT+X2UP=1")
     elif service == "voice":
         command("AT+FCLASS=8")
     elif service == "zyxel-fax":
@@ -269,6 +275,11 @@ def run(args):
     profile = v90_console_options(args, dsp)
     native_sip = native_controls.sip_environment(args.sip, backend)
     commands = native_controls.at_commands(args.at)
+    if args.service == "x2-query":
+        if not args.listen:
+            raise ValueError("x2-query is an answering console; use --listen")
+        if commands:
+            raise ValueError("x2-query has a fixed read-only startup; omit --at")
     binary = project_path(server["repository"]) / ("build/dmodemd/dmodemd" if backend == "dmodem" else "sip_v90_modem")
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise RuntimeError("Run ./lab build " + backend + " first")
@@ -347,6 +358,8 @@ def run(args):
         else:
             print(f"Control: {peer.control_path}; DATA: {peer.data_path}")
             print("Dial example: ATD99 (configured peer)")
+        if args.service == "x2-query":
+            print("Read-only x2 feature query armed. Wait for LAPM CONNECT and +X2UP: QUERIED or NO REPLY.", flush=True)
         print("Use only a trusted lab network. Captures can contain your communication.", flush=True)
         deadline = time.monotonic() + args.seconds if args.seconds else None
         if args.external:
