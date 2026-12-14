@@ -160,6 +160,7 @@ Usage:
   ./lab server libv90modem [MODE] [OPTIONS]
   ./lab server BACKEND MODE --ppp [--ppp-auth pap|chap|none] [--ppp-repeat N]
   ./lab multiline --lines N --mode v90 [--recycle] [--sip-port N] [--rtp-port N]
+  ./lab console {dmodem|v90modem} [--mode MODE] [--listen] [--external]
   ./lab run CALLER ANSWERER --mode v92 [--no-pcm-upstream] [--client-v92-qc quick]
   ./lab run CALLER ANSWERER --repeat N [--preserve-training | --no-factory-reset]
   ./lab serial list
@@ -352,6 +353,13 @@ main() {
                 "${1:-}" -- "$PYTHON" \
                 "$ROOT/runners/clients/serial_modem.py" \
                 "$@"
+            ;;
+
+        console)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/modem_console.py" "$@"
             ;;
 
         multiline)

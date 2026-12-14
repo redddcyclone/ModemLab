@@ -819,3 +819,37 @@ not access control: do not publish the listener to an untrusted network.
 It is an alternative to echo, pppd and external DTE commands. Native
 `--answer-at`, DSP, G.711 and packetization controls can still be used;
 explicit ModemLab link/echo qualification profiles are not used in BBS mode.
+
+### Interactive native AT and textphone console
+
+```sh
+./lab console dmodem --mode v92 --peer-host 127.0.0.1
+./lab console v90modem --mode v90 --listen --rings 1
+./lab console dmodem --textphone tty --listen --rings 1
+./lab console dmodem --textphone minitel --peer-host 127.0.0.1
+./lab console v90modem --mode v92 --at 'AT+PQC=0' --external
+```
+
+The console starts the actual modem and keeps its DTE open. Type ATD/ATA
+and subsequent native commands yourself. It does not send a fixed payload
+or impose a successful carrier. D-Modem uses one command/data PTY; v90modem
+has separate control and data channels. Ctrl-] followed by c or d selects
+the outgoing channel; Ctrl-] q quits; Ctrl-] ] sends a literal Ctrl-].
+Use --external for a terminal program or file-transfer application (e.g.
+ZMODEM) that needs the raw PTY without the console escape keys or display
+annotations. The application owns the stream; the runner does not read
+the PTY in external mode. Reopen the PTYs only while the console is alive.
+
+The D-Modem V.18 presets select native MV18S/MV18R/MBAUDOT settings,
+including tty, tty50, telex, EDT, DTMF, V.21, Minitel, Bell 103 and
+V.18 auto. The remote modem must offer a compatible protocol.
+--listen enables answering; --rings 1 enables native auto-answer.
+Without --rings, answer manually. --peer-host/--peer-port default to
+the configured Asterisk, --bind-address defaults to the configured
+backend bind address. D-Modem accepts SIP from the specified IPv4 peer.
+v90modem uses an unregistered account and trusts the isolated lab network.
+--at, --dsp and --sip are repeatable native options; --sip is D-Modem only.
+Use --record-terminal to archive the typed and received bytes explicitly;
+SIP/PCM capture remains controlled by the normal capture settings.
+No automatic MOH timing or binary file-transfer protocol is added by the
+console: it exposes the native command and data channels.

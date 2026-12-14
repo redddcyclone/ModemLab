@@ -92,6 +92,9 @@ class V90ModemCaller:
         if self.clear_framing:
             env["ME_DATA_FRAMING"] = self.clear_framing
         env.update(getattr(self, "native_dsp", {}))
+        network = getattr(self, "console_network", None)
+        if network and network["listen"] and self.mode in ("v90", "v92"):
+            env["ME_V90_ROLE"] = "digital"
 
         print(
             "Caller PCM role: "
@@ -107,9 +110,9 @@ class V90ModemCaller:
         command = [
             str(self.binary),
             "--username", "modemlab-caller",
-            "--sip-server", f"127.0.0.1:{self.answerer_port}",
+            "--sip-server", network["registrar"] if network else f"127.0.0.1:{self.answerer_port}",
             "--no-register",
-            "--bind-addr", "127.0.0.1",
+            "--bind-addr", network["bind"] if network else "127.0.0.1",
             "--local-port", str(self.sip_port),
             "--rtp-port", "0",
             "--control-link", str(self.control_path),
@@ -117,10 +120,11 @@ class V90ModemCaller:
             "--mode", native_mode(self.mode),
             "--auto-answer", "0",
             "--connect-timeout", str(self.handshake),
-            "--exit-after-call",
             "--verbose",
         ]
 
+        if not network:
+            command.append("--exit-after-call")
         command.extend(sip_audio.v90_options(getattr(self, "sip_audio", {}), self.mode, env))
 
         import json

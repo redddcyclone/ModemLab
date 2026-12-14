@@ -273,6 +273,8 @@ class DModemCaller:
 
         env.update(getattr(self, "native_dsp", {}))
         env.update(getattr(self, "native_sip", {}))
+        if getattr(self, "console_network", None):
+            env.update(self.console_network)
 
         self.log = (
             self.directory / "caller.log"
