@@ -1,60 +1,41 @@
-# Quick start and current capabilities
+# Quick start
 
-[Back to ModemLab](../README.md) | [Operational manual](usage.md) | [Capabilities](capabilities.md)
+[Home](../README.md) | [Usage](usage.md) | [Installation](installation.md)
 
-Install and configure the backends using [installation](installation.md).
-The laboratory does not guarantee every combination of mode and backend.
+If you have not built an engine yet, follow [installation](installation.md). You can start without any physical modem.
+
+## First call: two software modems
 
 ```sh
-./lab status
-./lab provenance
-./lab capabilities
-./lab run dmodem dmodem --mode v34 --error-control lapm --size 64K
+./lab run dmodem dmodem --mode v34 --size 4K
+```
+
+This starts the answerer and caller over local SIP, negotiates a connection,
+sends deterministic bytes, verifies the echo and closes the call.
+Read the final summary and bundle path. A failed handshake is still a useful
+result. Try another pair from `./lab capabilities`.
+
+## First physical call
+
+Set the serial port, ATA and SIP route using
+[physical modem setup](physical-modems.md), then:
+
+```sh
+./lab serial probe courier
 ./lab run courier dmodem --mode v90 --size 64K
 ```
 
-`capabilities` emits JSON for accepted software routes, not their success
-rates. Consult [compatibility](compatibility.md) for recorded results;
-requested and negotiated modulations can differ.
+Replace courier with your configured modem. The physical modem dials the
+backend's configured extension.
 
-`provenance` reports the binary hash, source pin and build receipt for the
-four main upstream builds. A successful `./lab build` records a receipt
-under `build/receipts/`; an existing binary without a receipt is unrecorded,
-not automatically invalid. A receipt records a local build invocation,
-not a clean-room reproducible build or proof that incremental objects were
-rebuilt. The BinModem echo adapter retains its separate identity check.
-
-## Qualification
+## Operate a modem manually
 
 ```sh
-./lab batch --suite
-./lab protocol all
-./lab line all
-./lab network all
+./lab console dmodem --mode v34
 ```
 
-Line qualification is offline by default. If GoogleTest is unavailable,
-use `./lab line all --allow-fetch` to explicitly allow the upstream CMake
-fetch in its isolated build directory.
+Type native AT commands yourself. For a listening console, add
+`--listen --rings 1`. For external applications, use `--external`
+and the printed PTY path. See [interactive services](services.md).
 
-The checkpoint covers infrastructure and backend startup. The native
-line and network tests are simulations, and the protocol runner uses
-live reference peers. See the [qualification guide](qualification.md) for prerequisites,
-timeouts and limitations. BinModem has a documented failing proxy unit
-case; the network suite intentionally does not hide it.
-
-Read [security](security.md) before sharing diagnostic archives.
-
-## Native experiment examples
-
-```sh
-./lab run binmodem binmodem --mode v34 --error-control lapm --compression v44 --size 4K
-./lab ppp-clear all
-./lab v80 all --mode v34
-./lab v90-clear sync-all
-./lab native-frontends list
-```
-
-The last four are dedicated native qualification or discovery commands,
-not generic binary benchmarks. Consult [usage](usage.md) for operational
-options and [historical results](release-status.md) for actual CI evidence.
+For further calls and result interpretation, use [usage](usage.md).

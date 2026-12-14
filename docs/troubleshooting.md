@@ -1,64 +1,41 @@
 # Troubleshooting
 
-[Home](../README.md) | [Installation](installation.md) | [Usage](usage.md)
+[Home](../README.md) | [Usage](usage.md) | [Installation](installation.md)
 
-## Host and builds
+Start by identifying whether the problem is in the host setup, the serial/telephone path, modem negotiation or DATA transfer.
 
-Use `./lab config check`, `./lab doctor`, `./lab status` and
-`./lab deps check all`. Check configured repository paths and pins.
-Inspect `./lab provenance` for stale or unrecorded builds; missing
-receipts alone do not establish a broken binary.
+| Symptom | What to check |
+| --- | --- |
+| Missing binary or build fails | `./lab deps check BACKEND`, build log under logs/build/, repository path, `./lab provenance` |
+| Serial port cannot open | Device/COM mapping, permissions, another process holding it, RFC2217 listener |
+| No dial tone or no answer | ATA registration, dial suffix, PBX context, extension and SIP listener port |
+| SIP call but no carrier | Codec/transcoding, echo suppression, jitter, native mode and peer support |
+| CONNECT at unexpected rate | Both native carrier reports; requested mode is not negotiated mode |
+| CONNECT but corrupted data | RAW vs LAPM/MNP, flow control, link state, byte counts and SHA-256 |
+| Capture missing | tcpdump and privileges; ordinary calls can continue without PCAP |
+| Repeated calls stop | Confirm carrier loss and teardown before redialing |
 
-## Serial and physical initialization
+```sh
+./lab config check
+./lab doctor
+./lab status
+./lab profile courier
+./lab serial probe courier
+```
 
-Use `./lab profile MODEM`, `./lab serial list` and `./lab serial probe MODEM`.
-Check port mapping, baud rate, hardware flow control, DTR/DCD and serial
-ownership. For Windows/WSL consult the [serial guide](../windows/README.md)
-and `./lab serial lease-test`. Verify the model-specific reset and AT
-initialization, and USRobotics DIP switch settings. For ATAs requiring
-a dial terminator, set testing.dial_suffix (for example "#"); explicit
-dial values are used verbatim.
+For WSL see [Windows serial access](../windows/README.md). Use
+`./lab serial lease-test` to inspect managed bridge behavior.
 
-## SIP, training and fallback
+Compare direct software calls with the physical path to isolate ATA or
+PBX issues. Examine actual negotiated modulation rather than the requested
+one. Post-call modem diagnostics may refer to a previous successful call
+after a failed handshake. Packet capture on any may include duplicate
+packets from multiple interfaces.
 
-Compare ATA configuration before suspecting hardware. Check codec
-selection, transcoding, echo cancellation/suppression, silence
-suppression, jitter and fax/modem passthrough. Direct software calls
-bypass the physical path and Asterisk. Review the native logs of both
-endpoints for actual negotiated modulation, not only the requested mode.
+A missing build receipt does not automatically mean a binary is broken.
+If an upstream refuses an option or fails training, preserve the native log
+rather than changing the lab to hide the result.
 
-## Data and teardown
-
-CONNECT alone is not a pass. Inspect bytes, SHA-256, link evidence and
-each endpoint result. RAW can expose unexpected bytes or corruption.
-Resolve unconfirmed carrier loss or forced cleanup before redialing.
-Post-call diagnostics can describe a previous connection after failed
-training. Capture and optional diagnostics have independent status.
-
-## Qualification
-
-For missing GoogleTest, provide a local package or explicitly use
-`./lab line all --allow-fetch`. Network tests require locked offline
-Cargo test dependencies. Select a named profile or line target and
-adjust timeout for slow builds. Known proxy failures remain failures;
-see [qualification](qualification.md).
-
-## Artifacts
-
-Review plans, results, console logs and nested archives. Captures on
-the any interface may contain duplicate observations. SDES signaling
-can expose media keys. See [security](security.md) before sharing.
-
-## Native profiles
-
-For a failed direct call, inspect the exact requested route in
-`./lab capabilities`, the negotiated caller/answerer banners, native
-control readback, SHA-256 and cleanup. A correct payload at a fallback
-rate is not proof of the requested modulation. For continuous synchronous
-V.110 use `./lab v90-clear sync-all` rather than generic raw echo.
-If a native fixture fails, preserve its bundle and report the exact
-upstream pins and CLI command. Distinguish infrastructure/evidence
-failure from a modem negotiation failure; neither is a positive result.
-See [historical results](release-status.md) and [qualification](qualification.md).
-Do not weaken the evidence checks or edit an upstream solely to obtain
-a green workflow.
+Before sharing a bundle, remove sensitive data and review
+[security](security.md). Historical failures and fixture prerequisites are
+in [experiments](experiments/README.md).

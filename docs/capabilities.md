@@ -1,13 +1,11 @@
 # Capabilities and accepted routes
 
-[Home](../README.md) | [Usage](usage.md) | [Qualification](qualification.md) | [Historical results](release-status.md) | [Operational upstream parity](upstream-parity.md)
+[Home](../README.md) | [Usage](usage.md) | [Experiments](experiments/README.md) | [Operational upstream parity](upstream-parity.md)
 
 The planner accepts 327 direct software routes across 16 ordered backend
 pairs. Native console, hardware, stream, PBX and offline interfaces are
 additional operational entry points; their availability is not counted
-in this route matrix. The live planner inventory is `./lab capabilities`. The table is
-the exact inventory exercised by the [final census](https://github.com/redddcyclone/ModemLab/actions/runs/48872346071)
-at 5708213, not a list of guaranteed connections.
+in this route matrix. The live planner inventory is `./lab capabilities`. The table lists accepted requests, not guaranteed connections.
 
 ## Direct software routes
 
@@ -35,52 +33,10 @@ server mode. Fallback may still occur. This inventory is not a list of
 physical modem or standalone answerer capabilities. Native synchronous
 V.110 routes are exercised using the dedicated framed DTE fixture.
 
-## Final census results by pair
+## Beyond the route matrix
 
-| Caller | Answerer | Strict pass | Payload pass, carrier unconfirmed | Qualification failed |
-| --- | --- | ---: | ---: | ---: |
-| binmodem | binmodem | 4 | 26 | 0 |
-| binmodem | dmodem | 0 | 17 | 3 |
-| binmodem | libv90modem | 0 | 11 | 3 |
-| binmodem | v90modem | 0 | 10 | 3 |
-| dmodem | binmodem | 0 | 17 | 3 |
-| dmodem | dmodem | 1 | 45 | 2 |
-| dmodem | libv90modem | 0 | 11 | 4 |
-| dmodem | v90modem | 0 | 8 | 5 |
-| libv90modem | binmodem | 0 | 9 | 2 |
-| libv90modem | dmodem | 0 | 11 | 1 |
-| libv90modem | libv90modem | 18 | 9 | 1 |
-| libv90modem | v90modem | 0 | 6 | 4 |
-| v90modem | binmodem | 0 | 11 | 2 |
-| v90modem | dmodem | 0 | 11 | 2 |
-| v90modem | libv90modem | 0 | 9 | 3 |
-| v90modem | v90modem | 38 | 14 | 3 |
-| **Total** | | **61** | **225** | **41** |
-
-Zero integration/evidence failures. A payload pass does not independently
-prove the requested carrier. See [historical results](release-status.md) for
-negative modes, exact run IDs and scope. Earlier results are in
-[history](history/v2.0.0-baseline.md).
-
-## Operational controls and dedicated campaigns
-
-| Feature | Scope |
-| --- | --- |
-| Error control and compression | Selected backend/mode combinations; see usage and native link campaigns |
-| MNP10, ETC, V.92 training, FPE and MOH | Selected D-Modem self-pairs |
-| CLEARMODE, V.110, X.75, V.120 | D-Modem and v90modem scoped profiles; no physical ISDN claim |
-| SRTP, RED and jitter | Selected D-Modem V.34 or CLEARMODE self-pairs |
-| V.150.1, V.152, SRTP | Dedicated reference-peer qualification |
-| Library PCM, V.23, HST XID, rate ceilings and options | Named native profiles; x2/K56 self-pairs use digital test peers |
-| Library retrain, renegotiation, cleardown | Selected library self-pairs |
-| V.34 auxiliary channel | D-Modem PRBS fixture, not arbitrary side-channel data |
-| Leased lines, V.wb, V.52, V.80, voice, fax, services | Native simulations plus selected live SIP fixtures |
-| PPP, HTTP, BBS/ZMODEM | Bounded native sessions; not a general RAS or OS routing service |
-| Fax | Native document transfer, standalone endpoints and mixed TIFF/PBM campaigns; see format and transport limits |
-| Native frontends, x2 staging, replay, analyzer, external interfaces | Original executable access and bounded native qualification |
-
-Use [usage](usage.md) for commands and restrictions and [qualification](qualification.md)
-for fixture prerequisites. Native test access is not equivalent to a
-dedicated operational adapter. See [operational upstream parity](upstream-parity.md) for
-the current integration inventory, commands, native-only access and remaining
-boundaries. The campaign table above is historical, not the full CLI surface.
+The [operational inventory](upstream-parity.md) covers native consoles,
+hardware, PBX, services, stream processing and diagnostics. These interfaces
+are not counted in the automated software route matrix. See [usage](usage.md)
+for practical commands and [historical results](experiments/results.md) for
+the separate recorded census.
