@@ -11,6 +11,59 @@ CHOICES = (
 )
 
 
+def pcm_offer(server, mode, requested=None):
+    supported = server == "v90modem" and mode == "v92"
+    if requested is not None and not supported:
+        raise ValueError("PCM upstream switch requires v90modem in v92 mode")
+    return supported and requested is not False
+
+
+def add_pcm_option(parser):
+    group = parser.add_mutually_exclusive_group()
+    group.add_argument("--pcm-upstream", dest="pcm_upstream", action="store_true",
+                       help="Offer PCM upstream (default for v90modem V.92)")
+    group.add_argument("--no-pcm-upstream", dest="pcm_upstream", action="store_false",
+                       help="Disable the PCM upstream offer")
+    parser.set_defaults(pcm_upstream=None)
+
+
+ANSWER_TRAINING = ("auto", "full", "short", "quick")
+CLIENT_QC = ("auto", "full", "phase1", "quick")
+
+
+def add_answer_option(parser):
+    parser.add_argument("--v92-answer-training", choices=ANSWER_TRAINING, default="auto",
+                        help="Native answerer training policy: D-Modem full/short/quick, BinModem/libv90modem full/quick")
+
+
+def answer_training(server, mode, requested):
+    if requested == "auto":
+        return requested
+    supported = {"dmodem": ("full", "short", "quick"),
+                 "binmodem": ("full", "quick"),
+                 "libv90modem": ("full", "quick")}
+    if mode != "v92" or requested not in supported.get(server, ()):
+        raise ValueError("Unsupported explicit V.92 answerer training policy")
+    return requested
+
+
+def client_qc_commands(profile, requested):
+    if requested == "auto":
+        return []
+    if profile != "agere" or requested not in CLIENT_QC:
+        raise ValueError("Explicit physical Quick Connect selection is supported by the Agere profile only")
+    # Agere controller-based manual, table 122: 2 and 3 both disable short training.
+    value = {"full": 3, "phase1": 1, "quick": 0}[requested]
+    return [f"AT+PQC={value}", "AT+PSS=0"]
+
+
+def add_client_options(parser):
+    parser.add_argument("--client-v92-qc", choices=CLIENT_QC, default="auto",
+                        help="Agere Quick Connect policy")
+    parser.add_argument("--no-factory-reset", action="store_true",
+                        help="Skip factory reset commands, retaining other initialization")
+
+
 def add_option(parser):
     parser.add_argument(
         "--v92-training", choices=CHOICES, default="auto",

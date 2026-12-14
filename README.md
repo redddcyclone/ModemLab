@@ -16,6 +16,7 @@ laboratory for physical serial modems and software modems over SIP/G.711.
 - Configurable modulation, error control, transfer size and rate.
 - Automatic call repetition and safe teardown.
 - Manual operation with external modem clients.
+- Experimental Linux pppd dial-in service over all four answerer adapters (see [usage](docs/usage.md#real-dial-in-ppp-service)).
 - Native serial and RFC 2217 support.
 - Managed Windows serial bridges for WSL.
 - Manufacturer-specific AT profiles and diagnostics.

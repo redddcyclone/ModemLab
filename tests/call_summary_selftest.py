@@ -4,7 +4,7 @@ import unittest
 from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).resolve().parents[1] / "runners/common"))
-from call_summary import details, endpoint, format_call, format_series, enable_reporting
+from call_summary import details, endpoint, format_call, format_series, enable_reporting, v92_evidence
 from call_series import attempt_summary
 
 
@@ -81,6 +81,52 @@ class SummaryTests(unittest.TestCase):
                    "not_executed": 1, "attempts": [entry], "stop_reason": "supervision_error"}
         self.assertIn("BUSY", format_series(summary, True, "series.tgz"))
         self.assertIn("Not run: 1", format_series(summary, True, "series.tgz"))
+
+    def test_v92_partial_handshake_is_not_a_connection(self):
+        logs = [
+            b"<1> dsp: v34: INFO0a V.92 1, short phase 2 0: V.92",
+            b"<2> dsp: v34: TONEq heard",
+            b"<3> dsp: v34: TONEq ended",
+            b"<4> dsp: v34: V.92 short phase 2",
+            b"<5> dsp: v92: PCM upstream: filter sections 0",
+            b"<6> dsp: v34: retrain 1 (V.92 PCM upstream failed)",
+        ]
+        v = v92_evidence(logs, "dmodem")
+        self.assertEqual(v["quick_connect"], "observed")
+        self.assertEqual(v["short_phase2"], "observed")
+        self.assertEqual(v["pcm_upstream"], "training failed")
+        self.assertEqual(v92_evidence(logs[:1], "dmodem")["short_phase2"], "not reported")
+        plan = {"modem": "agere", "server_name": "dmodem", "server_mode": "v92"}
+        report = {"client": {"result": {"connected": False, "dial_failure_seconds": 23.1}},
+                  "server": {"result": {"v92_observed": v}}}
+        out = format_call(details(report, plan), True, "call.tgz")
+        for value in ("FAILED", "23.10 s", "training failed", "observed (answerer)"):
+            self.assertIn(value, out)
+
+    def test_v92_fallback_and_carrier_disagreement(self):
+        v = v92_evidence([
+            "[ME] V.92 INFO0 confirmed mutually; selecting long Phase 2/3",
+            "[ME] V.92 INFO0 was mutual but the peer answered a V.90 INFO1a; demoting to V.90",
+        ], "v90modem")
+        plan = {"modem": "courier", "server_name": "v90modem", "server_mode": "v92", "pcm_upstream_requested": True}
+        report = {"success": True, "client": {"result": {"connect": "CONNECT 42666/ARQ/V92/LAPM/V42BIS", "caller_connect_seconds": 16.5}},
+                  "server": {"result": {"connect": "CONNECT 42666 V90", "v92_observed": v}}}
+        out = format_call(details(report, plan), True, "call.tgz")
+        self.assertIn("PASS", out)
+        self.assertIn("conflicting reports (caller vs answerer)", out)
+        self.assertIn("16.50 s (dial to CONNECT)", out)
+        self.assertIn("fallback to V.90", out)
+
+    def test_native_library_and_binmodem_quick_connect(self):
+        lib = v92_evidence(["MODEMLAB_V92_QC heard=1 accepted=1 toneq_ms=147 fallback=0 short2=1"], "libv90modem")
+        self.assertEqual(lib["quick_connect"], "observed")
+        self.assertEqual(lib["short_phase2"], "observed")
+        lib = v92_evidence(["MODEMLAB_V92_QC heard=1 accepted=1 toneq_ms=0 fallback=1 short2=2"], "libv90modem")
+        self.assertEqual(lib["quick_connect"], "fallback observed")
+        self.assertEqual(lib["short_phase2"], "fallback to full")
+        binmodem = v92_evidence(["MODEMLAB_V92_TRAINING quick=1 short2=1"], "binmodem")
+        self.assertEqual(binmodem["quick_connect"], "observed")
+        self.assertEqual(binmodem["short_phase2"], "observed")
 
     def test_reporting_rejection_is_optional(self):
         calls = []

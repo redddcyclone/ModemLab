@@ -52,6 +52,7 @@ from error_control import (
     validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+import ppp_server
 from call_summary import enable_reporting, report_lines
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled, dmodem_visible
@@ -536,6 +537,10 @@ def run(args):
         args.error_control, compression, mnp10, etc,
     )
 
+    answer_training = v92p.answer_training("dmodem", args.mode, getattr(args, "v92_answer_training", "auto"))
+    if answer_training != "auto" and (training != "auto" or args.smoke):
+        raise ValueError("Answerer training cannot be combined with strict training or smoke")
+
     srtp = srtp_policy.validate(
         getattr(args, "srtp", False),
         "dmodem", "dmodem", args.mode, args.error_control,
@@ -708,6 +713,9 @@ def run(args):
             env = direct_environment(env)
             env["SIP_SRTP"] = "require" if srtp else "no"
 
+        if answer_training != "auto":
+            result["v92_answer_training_requested"] = answer_training
+            result["v92_environment"] = v92p.configure(answer_training, "answerer", env)
         if training != "auto":
             result["v92_environment"] = v92p.configure(
                 training, "answerer", env
@@ -839,6 +847,8 @@ def run(args):
                     )
 
                 enable_reporting(lambda command: at_command(port, command, transcript))
+                if args.ppp:
+                    at_command(port, "ATS2=255", transcript)
 
                 if args.mode == "v34-aux":
                     at_command(port, "AT*S1", transcript)
@@ -1043,7 +1053,12 @@ def run(args):
                             compression, result["connect"], args.error_control
                         )
 
-                    if args.expected_bytes is None:
+                    if args.ppp:
+                        session = ppp_server.Session(args, directory, args.ppp_command)
+                        result["ppp"] = session.serve_serial(port, process, args.hold)
+                        if result["ppp"]["end_reason"] == "interrupted":
+                            result["interrupted"] = True
+                    elif args.expected_bytes is None:
                         echo_data(
                             port, process,
                             args.hold, result,
@@ -1055,8 +1070,8 @@ def run(args):
                             args.expected_bytes,
                         )
 
-                    result["success"] = True
-                    status = 0
+                    result["success"] = result["ppp"]["success"] if args.ppp else True
+                    status = 0 if result["success"] else 1
 
     except KeyboardInterrupt:
         result["interrupted"] = True
@@ -1262,10 +1277,13 @@ def main():
     add_mnp10_option(parser)
     add_etc_option(parser)
     v92p.add_option(parser)
+    v92p.add_answer_option(parser)
     srtp_policy.add_option(parser)
     add_isdn_option(parser)
 
+    ppp_server.add_options(parser)
     args = parser.parse_args()
+    ppp_server.validate(args, parser)
 
     if (
         args.expected_bytes is not None
@@ -1277,7 +1295,7 @@ def main():
         parser.error("Durations must be positive")
 
     try:
-        return run(args)
+        return ppp_server.run_calls(args, run)
     except Exception as exc:
         print(f"[ERROR] {exc}")
         return 1

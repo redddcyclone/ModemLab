@@ -749,7 +749,8 @@ int main(int argc, char **argv)
         char *end;
         long fd;
 
-        if (argc != 5 || strcmp(argv[3], "--originate")) {
+        if (argc != 5 || (strcmp(argv[3], "--originate") &&
+                          strcmp(argv[3], "--answer-dte"))) {
             fprintf(stderr, "Invalid originator arguments\n");
             return 2;
         }
@@ -761,7 +762,7 @@ int main(int argc, char **argv)
             return 2;
         }
 
-        originator = 1;
+        originator = !strcmp(argv[3], "--originate");
         dte_fd = (int)fd;
     }
 
@@ -1144,8 +1145,9 @@ int main(int argc, char **argv)
                 }
             }
 
-            if (originator) {
-                if ((!hst_xid || hst_link_ready) && pump_originator() != 0) {
+            if (dte_fd >= 0) {
+                if ((originator ? (!hst_xid || hst_link_ready) : (!hst_requested || hst_link_ready)) &&
+                    pump_originator() != 0) {
                     status = 1;
                     break;
                 }
@@ -1289,11 +1291,17 @@ int main(int argc, char **argv)
                     k.offered, k.profile, k.trn1b, k.js_words);
         }
     }
+    if (!originator && !strcmp(mode, "v92")) {
+        v90m_qc qc;
+        v90m_get_qc(modem, &qc);
+        fprintf(stderr, "MODEMLAB_V92_QC heard=%d accepted=%d toneq_ms=%d fallback=%d short2=%d\n",
+                qc.heard, qc.accepted, qc.toneq_ms, qc.fallback, qc.short_p2);
+    }
     fprintf(stderr, "STATS rx=%llu tx=%llu\n",
             received, echoed);
 
-    if (originator) {
-        if (pending_length)
+    if (dte_fd >= 0) {
+        if (originator && pending_length)
             status = 1;
 
         close(dte_fd);

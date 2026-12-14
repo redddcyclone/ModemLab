@@ -244,7 +244,7 @@ def binary_for(repo):
     return BINARY
 
 
-def read_native(path):
+def read_native(path, *, ppp=False):
     data = json.loads(
         path.read_text(encoding="utf-8")
     )
@@ -276,7 +276,7 @@ def read_native(path):
             "Native echo readiness not confirmed"
         )
 
-    if data["tx_bytes"] > data["rx_bytes"]:
+    if not ppp and data["tx_bytes"] > data["rx_bytes"]:
         raise ValueError(
             "Invalid native echo byte counts"
         )
@@ -294,10 +294,10 @@ def read_native(path):
     expected_success = (
         data["connected"]
         and data["termination"] == "call_ended"
-        and data["rx_bytes"] == data["tx_bytes"]
+        and (ppp or data["rx_bytes"] == data["tx_bytes"])
     )
 
-    if data["success"] != expected_success:
+    if (not ppp and data["success"] != expected_success) or (ppp and data["success"] and not expected_success):
         raise ValueError(
             "Inconsistent native echo result"
         )

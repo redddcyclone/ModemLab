@@ -401,6 +401,67 @@ fn protocol_matches(modem: &Modem, policy: &str) -> bool {
     }
 }
 
+// External PPP owns DTE bytes; SIP and DSP stay in the native modem.
+struct PppIo {
+    data: UnixStream,
+    pending: Vec<u8>,
+    ready: bool,
+    ended: bool,
+}
+
+impl PppIo {
+    fn open(path: &str) -> Result<Self, String> {
+        let data = UnixStream::connect(path).map_err(|e| format!("PPP DATA socket: {e}"))?;
+        data.set_nonblocking(true).map_err(|e| e.to_string())?;
+        Ok(Self { data, pending: Vec::new(), ready: false, ended: false })
+    }
+
+    fn pump(&mut self, modem: &mut Modem, counters: &mut Counters) -> Result<(), String> {
+        let output = modem.take_dte();
+        if modem.state() == State::OnlineCommand {
+            return Err("Unexpected online command during PPP".into());
+        }
+        if modem.state() != State::Data || self.ended {
+            return Ok(());
+        }
+        if !self.ready {
+            self.ready = true;
+            eprintln!("MODEMLAB_PPP_DTE_READY");
+        }
+        if self.pending.len().saturating_add(output.len()) > MAX_QUEUE {
+            return Err("PPP output queue exceeded".into());
+        }
+        counters.rx += output.len() as u64;
+        self.pending.extend(output);
+        if !self.pending.is_empty() {
+            match self.data.write(&self.pending) {
+                Ok(0) => return Err("PPP DATA write closed".into()),
+                Ok(n) => { self.pending.drain(..n); }
+                Err(e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        let mut buffer = [0u8; 4096];
+        let count = MAX_QUEUE.saturating_sub(modem.queued()).min(buffer.len());
+        if count > 0 {
+            match self.data.read(&mut buffer[..count]) {
+                Ok(0) => {
+                    self.ended = true;
+                    modem.hang_up();
+                }
+                Ok(n) => {
+                    for &byte in &buffer[..n] { modem.feed_dte(byte); }
+                    counters.tx += n as u64;
+                }
+                Err(e) if e.kind() == ErrorKind::WouldBlock || e.kind() == ErrorKind::Interrupted => {}
+                Err(e) => return Err(e.to_string()),
+            }
+        }
+        counters.peak_queue = counters.peak_queue.max(modem.queued()).max(self.pending.len());
+        Ok(())
+    }
+}
+
 fn echo_data(
     modem: &mut Modem,
     counters: &mut Counters,
@@ -754,6 +815,15 @@ fn run(
         }
         Some(Network::new(&profile, is_originator)?)
     };
+    let mut external_ppp = match std::env::var("MODEMLAB_PPP_DATA_SOCKET") {
+        Ok(path) if !path.is_empty() => {
+            if is_originator || network.is_some() {
+                return Err("External PPP is answerer-only".into());
+            }
+            Some(PppIo::open(&path)?)
+        }
+        _ => None,
+    };
     let link_compression = std::env::var("MODEMLAB_BIN_LINK_COMPRESSION").unwrap_or_else(|_| "auto".to_owned());
     let mnp_class = std::env::var("MODEMLAB_BIN_LINK_CLASS").unwrap_or_else(|_| "0".to_owned()).parse::<u8>().map_err(|_| "Invalid MNP class")?;
     configure(&mut modem, mode, &policy, !is_originator, &link_compression, mnp_class)?;
@@ -1034,6 +1104,8 @@ fn run(
 
         let dte_result = if let Some(session) = network.as_mut() {
             session.pump(&mut modem, &mut counters)
+        } else if let Some(session) = external_ppp.as_mut() {
+            session.pump(&mut modem, &mut counters)
         } else {
             match caller.as_mut() {
                 Some(originator) => originator.pump(&mut modem, &mut counters),
@@ -1096,6 +1168,11 @@ fn run(
                 );
 
                 note(&connect);
+                if mode == "V92" {
+                    eprintln!("MODEMLAB_V92_TRAINING quick={} short2={}",
+                              u8::from(modem.quick_connected().is_some()),
+                              u8::from(modem.short_phase2()));
+                }
 
                 if modem.varc_wanted().is_some() {
                     note(&format!(
@@ -1193,7 +1270,7 @@ fn run(
     let success = connected
         && termination == "call_ended"
         && failure.is_none()
-        && network.as_ref().map_or(counters.rx == counters.tx && caller_hangup_ok,
+        && network.as_ref().map_or((external_ppp.is_some() || counters.rx == counters.tx) && caller_hangup_ok,
              |session| session.passed() && (!session.caller || session.hangup));
     if let Some(session) = network.as_ref() {
         if session.profile == "http" {

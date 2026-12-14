@@ -1,0 +1,72 @@
+name: PPP adapter experiments
+on:
+  workflow_dispatch:
+  push:
+    paths:
+      - '.github/workflows/ppp-adapters.yml'
+      - 'tests/ppp_kernel_experiment.py'
+      - 'runners/common/ppp_server.py'
+      - 'runners/bridges/binmodem_echo.rs'
+      - 'runners/bridges/libv90_bridge.c'
+permissions:
+  contents: read
+jobs:
+  libv90modem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 15
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Fetch pinned library and compile upstream
+        run: |
+          git submodule update --init --recursive -- libv90modem
+          make -C libv90modem -j2 lib
+      - name: Compile ModemLab C adapter
+        run: cc -O2 -std=c99 -Wall -Wextra -Ilibv90modem/include runners/bridges/libv90_bridge.c libv90modem/build/libv90modem.a -lm -o /tmp/modemlab-libv90-bridge
+  binmodem:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 35
+    env:
+      MODEMLAB_CONFIG: config/lab.example.toml
+      MODEMLAB_JOBS: '2'
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+      - name: Prepare pinned upstream and runner dependencies
+        run: |
+          git submodule update --init --recursive -- BinModem
+          rustup update stable
+          rustup default stable
+          sudo apt-get update
+          sudo apt-get install -y libasound2-dev libpulse-dev libpipewire-0.3-dev libclang-dev pkg-config
+          cargo fetch --locked --manifest-path BinModem/Cargo.toml
+      - name: Build ModemLab Rust adapter
+        run: python runners/common/binmodem_echo.py build
+  kernel-ppp:
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+      - name: Prepare pppd on disposable runner
+        run: |
+          sudo apt-get update
+          sudo apt-get install -y ppp iproute2 iputils-ping
+          sudo modprobe ppp_generic || true
+          sudo modprobe ppp_async || true
+      - name: Real PPP in private namespaces
+        shell: bash
+        run: |
+          rc=0
+          sudo python3 tests/ppp_kernel_experiment.py || rc=$?
+          if [ "$rc" -eq 77 ]; then
+            echo '::warning::Kernel PPP experiment unavailable on this runner; no connectivity claim.'
+          elif [ "$rc" -ne 0 ]; then
+            exit "$rc"
+          fi

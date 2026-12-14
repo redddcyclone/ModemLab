@@ -21,6 +21,8 @@ import bin_link
 from compression import add_compression_option
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
+import ppp_server
+import v92_profiles as v92p
 from packet_capture import PacketCapture
 from live_log import live_log_enabled
 from binmodem_echo import binary_for, read_native
@@ -122,6 +124,12 @@ def revision(repository):
 
 def run(args):
     config = load_config()
+    training = v92p.answer_training("binmodem", args.mode, getattr(args, "v92_answer_training", "auto"))
+    if training != "auto" and args.smoke:
+        raise ValueError("Answerer training requires a data call")
+    training_env = {} if training == "auto" else {"BINMODEM_V92_QC": "0" if training == "full" else "always"}
+    if args.ppp:
+        args.echo = True  # use the external native adapter, not upstream modem-sip
 
     args.error_control = validate_server_policy(
         "binmodem",
@@ -203,10 +211,13 @@ def run(args):
         "peer_raw_confirmed": args.peer_raw,
         "revision": revision(repository),
         "mode_requested": args.mode,
+        "v92_answer_training_requested": training,
+        "v92_environment": training_env,
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
-        "echo_enabled": args.echo,
+        "echo_enabled": args.echo and not args.ppp,
+        "ppp_enabled": args.ppp,
         "sip_audio_requested": audio_options,
         "echo_ready_seen": False,
         "sip_socket_observed": False,
@@ -215,6 +226,9 @@ def run(args):
     }
 
     process = None
+    ppp = ppp_server.Session(args, directory, args.ppp_command) if args.ppp else None
+    ppp_listener = None
+    ppp_reason = "carrier_lost"
     interrupted = False
     show_native_log = live_log_enabled(default=True)
 
@@ -286,6 +300,14 @@ def run(args):
             log_path = directory / "server.log"
             started = time.monotonic()
 
+            ppp_socket = ""
+            if ppp:
+                ppp_socket = str(Path(temp) / "ppp.sock")
+                ppp_listener = socket.socket(socket.AF_UNIX, socket.SOCK_STREAM)
+                ppp_listener.bind(ppp_socket)
+                ppp_listener.listen(1)
+                ppp_listener.settimeout(2)
+
             with log_path.open("wb") as writer:
                 process = subprocess.Popen(
                     command,
@@ -295,6 +317,8 @@ def run(args):
                         MODEMLAB_BINMODEM_EC=args.error_control,
                         MODEMLAB_BIN_LINK_COMPRESSION=compression,
                         MODEMLAB_BIN_LINK_CLASS=str(args.bin_mnp_class or 0),
+                        MODEMLAB_PPP_DATA_SOCKET=ppp_socket,
+                        **training_env,
                     ),
                     stdout=writer,
                     stderr=subprocess.STDOUT,
@@ -303,11 +327,30 @@ def run(args):
 
                 ready_marker = b"MODEMLAB_ECHO_READY"
                 ready_tail = b""
+                ppp_tail = b""
+                ppp_ended = False
 
                 with log_path.open("rb") as reader:
                     try:
                         while process.poll() is None:
                             data = reader.read()
+                            if ppp:
+                                if ppp.process is None:
+                                    chunk = ppp_tail + data
+                                    marker = b"MODEMLAB_PPP_DTE_READY"
+                                    if marker in chunk:
+                                        ppp.parent, _ = ppp_listener.accept()
+                                        ppp_listener.close()
+                                        ppp_listener = None
+                                        ppp.start()
+                                    ppp_tail = chunk[-len(marker):]
+                                elif ppp.poll() and not ppp_ended:
+                                    ppp_reason = "pppd_exited"
+                                    ppp_ended = True
+                                    try:
+                                        ppp.parent.shutdown(socket.SHUT_WR)
+                                    except OSError:
+                                        pass
 
                             if data and show_native_log:
                                 sys.stdout.buffer.write(data)
@@ -351,6 +394,7 @@ def run(args):
 
                     except KeyboardInterrupt:
                         interrupted = True
+                        ppp_reason = "interrupted"
                         print("\n[INFO] Interrupted")
 
                     finally:
@@ -374,7 +418,7 @@ def run(args):
 
             if args.echo:
                 native = read_native(
-                    directory / "native-echo.json"
+                    directory / "native-echo.json", ppp=args.ppp
                 )
 
                 result["native_echo"] = native
@@ -489,6 +533,7 @@ def run(args):
                     result["success"] = False
 
     except Exception as exc:
+        ppp_reason = "error"
         result["error"] = str(exc)
         print(f"[ERROR] {exc}")
 
@@ -497,6 +542,20 @@ def run(args):
             process.kill()
             process.wait()
 
+        if ppp_listener is not None:
+            ppp_listener.close()
+        if ppp:
+            if ppp_reason == "carrier_lost" and result.get("termination") in ("hold_timeout", "runtime_timeout"):
+                ppp_reason = result["termination"]
+            result["ppp"] = ppp.finish(ppp_reason)
+            native = result.get("native_echo", {})
+            native_ok = native.get("success") or (
+                native.get("connected") and native.get("termination") in ("hold_timeout", "runtime_timeout")
+                and process is not None and process.returncode == 1
+            )
+            result["success"] = bool(result["ppp"]["success"] and native_ok and not interrupted
+                                     and "error" not in result and result.get("connected")
+                                     and (args.error_control == "auto" or result.get("error_control_verified") is True))
         result["interrupted"] = interrupted
 
         result["capture"] = packet_capture.stop()
@@ -550,13 +609,16 @@ def main():
     add_peer_option(parser)
     sip_audio.add_option(parser)
 
+    v92p.add_answer_option(parser)
+    ppp_server.add_options(parser)
     args = parser.parse_args()
+    ppp_server.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")
 
     try:
-        return run(args)
+        return ppp_server.run_calls(args, run)
     except Exception as exc:
         print(f"[ERROR] {exc}")
         return 1

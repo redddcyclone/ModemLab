@@ -158,6 +158,9 @@ Usage:
   ./lab server dmodem [MODE] [OPTIONS]
   ./lab server v90modem [MODE] [OPTIONS]
   ./lab server libv90modem [MODE] [OPTIONS]
+  ./lab server BACKEND MODE --ppp [--ppp-auth pap|chap|none] [--ppp-repeat N]
+  ./lab run CALLER ANSWERER --mode v92 [--no-pcm-upstream] [--client-v92-qc quick]
+  ./lab run CALLER ANSWERER --repeat N [--preserve-training | --no-factory-reset]
   ./lab serial list
   ./lab serial probe MODEM
   ./lab serial lease-test

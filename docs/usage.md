@@ -462,15 +462,148 @@ occupied. Failed attempts use the same naming policy; the requested mode
 is not proof of the negotiated modulation. Non-call bundles keep their
 purpose-specific prefixes.
 
-The v90modem answerer supports an explicit V.92 PCM upstream offer in
-physical and manual calls:
+The v90modem answerer offers PCM upstream by default in V.92 mode
+for direct, physical, manual and PPP calls. Explicitly disable it for
+a comparison with conventional upstream:
 
 ```sh
-./lab run courier v90modem --mode v92 --pcm-upstream
-./lab run manual v90modem --mode v92 --pcm-upstream
+./lab run courier v90modem --mode v92
+./lab run courier v90modem --mode v92 --no-pcm-upstream
+./lab run manual v90modem --mode v92 --no-pcm-upstream
 ```
 
-Without this switch the existing physical/manual behavior is unchanged.
-The option requests PCM upstream; it does not force the peer to accept it
-or prove that V.92 PCM upstream was negotiated. Inspect the native carrier,
-INFO0/INFO1a, upstream training evidence and CONNECT reports in the bundle.
+The offer does not force the peer to accept it or prove that PCM upstream
+was negotiated. The call summary reports dial-to-CONNECT time (or time
+until failed dial), carrier disagreements and observed V.92 stages.
+Explicit native markers are recognized for D-Modem, BinModem, libv90modem
+and selected v90modem fallback/long-training events; unrecognized events remain
+"not reported" rather than being guessed. A failed data call can still
+have positive Quick Connect or short Phase 2 evidence.
+
+### Quick Connect with physical modems
+
+```sh
+./lab run agere dmodem --mode v92 --client-mode v92 --client-v92-qc quick --repeat 3 --preserve-training
+./lab run agere dmodem --mode v92 --client-mode v92 --client-v92-qc full --v92-answer-training full
+./lab run agere dmodem --mode v92 --no-factory-reset
+```
+
+The default is still a factory reset on each physical call. With
+`--preserve-training` (requires repetition), the first call resets and
+later attempts skip the factory-reset command list while reapplying
+other initialization. `--no-factory-reset` skips that list on every
+attempt, including the first. The serial connection is reopened and the
+answerer process restarted per call; cache retention depends on firmware.
+No AT&W or persistent firmware settings are written by these controls.
+
+For the Agere controller-based profile, `--client-v92-qc` selects
+`auto` (no change), `full` (+PQC=3), `phase1` (+PQC=1), or
+`quick` (+PQC=0), followed by +PSS=0. The controller-based reference
+manual table 122 documents both +PQC=2 and +PQC=3 as disabling short
+training; a short-phase-2-only caller preset is therefore not offered.
+Other physical modem profiles retain native defaults.
+
+The independent `--v92-answer-training` option configures native
+answerer switches for physical, manual or PPP V.92 calls, without imposing
+a successful training outcome. D-Modem supports full/short/quick;
+BinModem and libv90modem support full/quick (disable or accept Quick
+Connect; no separate short-phase-2-only control is claimed). BinModem
+uses BINMODEM_V92_QC, libv90modem uses its public NO_QC option for full.
+The latter is an opt-out of QC, not a guarantee about every later phase.
+v90modem has no verified explicit Quick Connect control in this integration.
+The strict `--v92-training` profiles remain reserved for software
+self-pairs. Support for a specific training offer does not guarantee that
+the peer requests it or that a carrier will be established.
+
+## Real dial-in PPP service
+
+Unlike the bounded native PPP fixtures, the experimental `--ppp` option
+hands the connected binary DTE to Linux pppd. It uses the existing Asterisk
+extensions and the chosen modem backend. No upstream code is modified.
+
+Prerequisites: Linux with pppd (the distribution's `ppp` package), working
+kernel PPP support and `/dev/ppp`, the normal ModemLab SIP setup, and
+privilege to run pppd. On WSL2 the kernel/device requirement must be checked
+first. Installing the userspace package alone does not add kernel support.
+As a normal user, run `sudo -v` in the same terminal before starting the
+server; only pppd is elevated. The service fails if authorization is missing.
+If a long wait or repeated calls exhaust sudo's credential lifetime, refresh
+it or use an administrator-configured privilege policy. No automatic package
+installation or sudoers changes are made.
+
+For a first isolated lab call, without authentication:
+
+```sh
+sudo -v
+./lab server libv90modem v90 --ppp --ppp-auth none --seconds 600
+```
+
+The remote client uses ordinary dial-up PPP; dial the configured extension.
+The defaults are local IP 10.77.0.1 and peer IP 10.77.0.2. Ping 10.77.0.1
+from the caller once IPCP is established. Do not use unauthenticated mode
+on an externally reachable line or a host with unrestricted forwarding.
+
+All four answerers expose the same interface (select a mode supported by
+the corresponding runner):
+
+```sh
+./lab server dmodem v90 --ppp
+./lab server v90modem v90 --ppp
+./lab server libv90modem v90 --ppp
+./lab server binmodem v34 --ppp
+```
+
+BinModem requires rebuilding its external adapter after this change:
+`./lab build binmodem-echo`. The libv90modem bridge is compiled on invocation.
+The other two use their existing serial data paths.
+
+CHAP is the default; choose PAP with `--ppp-auth pap`. Set up the matching
+root-owned `/etc/ppp/chap-secrets` or `/etc/ppp/pap-secrets` using sudoedit.
+Example entry (replace the password with a dedicated test-only password):
+
+```text
+modemlab-user modemlab "replace-this-test-password" 10.77.0.2
+```
+
+Use that username/password on the dial-up client. Secrets are not passed
+in argv, written by ModemLab, or added to its bundles. The host's existing
+pppd configuration and ip-up/ip-down hooks still apply. Audio/PCAP
+recordings can contain actual PPP traffic and PAP credentials: treat
+them as private. Use separate test credentials and do not publish bundles.
+
+Options:
+
+- `--ppp-local 10.77.0.1 --ppp-peer 10.77.0.2`: point-to-point IPv4 addresses.
+- `--ppp-dns 1.1.1.1 --ppp-dns 8.8.8.8`: optional DNS addresses offered by IPCP.
+- `--seconds 600 --hold 3600`: answer/training and session time limits.
+  BinModem's seconds limit covers the entire native process, including the call.
+- `--ppp-repeat 5`: sequential calls, restarting the selected answerer
+  after each successful session. Stops on failure or interrupt.
+- The original echo/smoke modes remain separate. Only ordinary asynchronous
+  full-duplex modem modes are accepted, not synchronous or half-duplex bearers.
+
+A successful modem CONNECT is not proof that PPP worked. Look for the
+live `[PPP] UP` line, the local/peer IPv4 addresses, interface, pppd exit
+code and archived `pppd.log` and result.json. A session is not reported
+successful without matching IPCP addresses. End reasons are reported
+separately; this is not an automatic end-to-end internet reachability test.
+
+### Internet access and NAT
+
+The PPP link provides real kernel IP connectivity; it does not automatically
+change the default route, forwarding, firewall or NAT configuration.
+For internet access, the Linux host must route traffic from the PPP peer
+to an upstream network, with a return route or source NAT, and allow
+the corresponding traffic in its firewall. Configure this explicitly
+for your local network and firewall, limiting access to the intended
+peer and using authenticated dial-in. Avoid opening the LAN indiscriminately.
+WSL networking adds its own Windows-side routing constraints.
+
+The automated selftest (`python tests/ppp_server_selftest.py`) verifies
+configuration, evidence parsing and the bidirectional binary descriptor
+handoff using a stand-in process. The separate PPP adapter experiment
+workflow compiles the C and Rust adapters and runs an actual pppd-to-pppd
+IPCP/ping test in isolated Linux network namespaces when the runner has
+kernel PPP support. That kernel test does not validate physical modem
+interoperability. Test actual IPCP, ping and disconnect with the selected
+answerer before relying on it.

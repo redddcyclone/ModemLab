@@ -18,12 +18,14 @@ sys.path.insert(
 
 from configuration import ROOT, load_config, project_path
 import v90_bearer
+import v92_profiles as v92p
 from error_control import (
     add_option, select_policy, policy_fields,
     configure_at, require_match,
     validate_server_policy,
 )
 from lab_cli import new_bundle, archive_bundle
+import ppp_server
 from call_summary import enable_reporting
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -204,7 +206,7 @@ def run(args):
 
     server = config["servers"]["v90modem"]
 
-    pcm_upstream = getattr(args, "pcm_upstream", False)
+    pcm_upstream = v92p.pcm_offer("v90modem", args.mode, getattr(args, "pcm_upstream", None))
 
     if pcm_upstream and args.mode != "v92":
         raise ValueError("PCM upstream requires V.92")
@@ -463,20 +465,30 @@ def run(args):
                     result["connected"] = True
                     require_match(result)
 
-                    binary_echo(
-                        control,
-                        data,
-                        process,
-                        args.hold,
-                        transcript,
-                        result, mode=args.mode,
-                    )
-
-                    result["success"] = (
-                        result["rx_bytes"]
-                        == result["tx_bytes"]
-                        and process.poll() in (None, 0)
-                    )
+                    if args.ppp:
+                        session = ppp_server.Session(args, directory, args.ppp_command)
+                        buffer = bytearray()
+                        def carrier_lost():
+                            return any(line.startswith("NO CARRIER") for line in
+                                       control_events(control, buffer, transcript))
+                        result["ppp"] = session.serve_serial(data, process, args.hold, carrier_lost)
+                        if result["ppp"]["end_reason"] == "interrupted":
+                            result["interrupted"] = True
+                        result["success"] = result["ppp"]["success"]
+                    else:
+                        binary_echo(
+                            control,
+                            data,
+                            process,
+                            args.hold,
+                            transcript,
+                            result, mode=args.mode,
+                        )
+                        result["success"] = (
+                            result["rx_bytes"]
+                            == result["tx_bytes"]
+                            and process.poll() in (None, 0)
+                        )
 
     except KeyboardInterrupt:
         result["interrupted"] = True
@@ -540,6 +552,8 @@ def run(args):
             if (
                 process.returncode != 0
                 and not expected_smoke_stop
+                and not (args.ppp and result.get("ppp", {}).get("success")
+                         and stop_requested and process.returncode == -signal.SIGTERM)
             ):
                 result["success"] = False
                 result["native_process_error"] = (
@@ -625,21 +639,19 @@ def main():
         action="store_true",
     )
 
-    parser.add_argument(
-        "--pcm-upstream",
-        action="store_true",
-        help="Explicitly offer V.92 PCM upstream",
-    )
+    v92p.add_pcm_option(parser)
 
     add_option(parser)
 
+    ppp_server.add_options(parser)
     args = parser.parse_args()
+    ppp_server.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")
 
     try:
-        return run(args)
+        return ppp_server.run_calls(args, run)
 
     except Exception as exc:
         print(f"[ERROR] {exc}")
