@@ -199,3 +199,11 @@ handshake or protocol success.
   native tuning, control and optional startup spectrum. No new SIP codec or
   audio driver, no invented analogue proprietary PCM caller and no assertion
   that linear TX preserves exact network codewords.
+
+- Operational offline analysis: `lab native-tool list/run/build` exposes
+  original native replay, signal and protocol scanners, RTP/G.711 comparison,
+  waveform/trace analysis and D-Modem diagnostic executable. Compiled tools
+  use explicit executable targets; native flags and exit codes are preserved.
+  Existing file-based analyze/replay operations follow the installed revision;
+  legacy fixture campaigns keep their historical pins. No new fixtures or
+  upstream tests were added.

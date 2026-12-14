@@ -1275,3 +1275,45 @@ actual linear audio rather than a G.711-quantized stream. Existing SIP
 adapters keep their original defaults and framing. --tuning, --library-option,
 --error-control and --spectrum-dir expose the same native settings on this
 external stream, without automatically creating a SIP capture or grading it.
+
+### Original upstream operational tools
+
+`lab native-tool` gives direct access to the native analyzers without a
+qualification campaign or a fixed historical revision. It exposes the original
+arguments (after `--`), output and exit code. List the selected tools first:
+
+```sh
+./lab native-tool list
+./lab native-tool list --backend libv90modem
+./lab native-tool run libv90modem rtp2rec -- --list call.pcap
+./lab native-tool run libv90modem rtp2rec -- call.pcap call.raw
+./lab native-tool run libv90modem g711_path -- ingress.pcap egress.pcap
+./lab native-tool run libv90modem v90m-replay -- -9 -s 0 call.raw
+./lab native-tool run libv90modem qc-scan -- call.raw
+./lab native-tool run libv90modem v32-scan -- call.raw
+./lab native-tool run libv90modem hst-scan -- -b call.raw
+./lab native-tool run libv90modem v8bis-scan -- call.raw
+./lab native-tool run binmodem modem-review -- --fields call.wav
+./lab native-tool run v90modem summarize_modem_trace -- call.log --json
+./lab native-tool build dmodem dmodem-diag
+```
+
+The libv90modem compiled tools use explicit executable Make targets, not
+similarly named targets that also run tests. Native Cargo/Go binaries and
+Make outputs are stored in a revision-specific ModemLab build directory;
+Cargo/Go dependency retrieval is opt-in with --allow-fetch, and no packages
+are installed automatically. Python tools use the lab interpreter and may
+require their own installed modules. No missing dependency is silently
+substituted. The D-Modem diagnostic program requires its native PBX diagnostic
+engine and configuration (see upstream docs/debug-line.md).
+
+Native arguments, output files and return codes belong to the original tool.
+For example an HST scanner can return a nonzero code when it detects a signal;
+this is not a ModemLab integration failure. Tool output is not graded. The
+working directory is unchanged by the Python launcher, and native outputs
+are not automatically copied into a bundle. See the tool's own usage or
+upstream documentation for all arguments, including tools without --help.
+Existing `lab analyze` and `lab replay` file operations also follow the
+checked-out clean revision, retaining their existing bundles and input
+checks; legacy explicitly requested fixture campaigns retain their frozen
+revision constraints. No new upstream test runner has been added.

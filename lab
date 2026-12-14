@@ -88,6 +88,8 @@ Usage:
   ./lab line {leased-2wire|leased-4wire|leased-recovery|leased-loops|leased-v13|leased-v91} [--allow-fetch]
   ./lab native-frontends {list|selftest|build|check|run} [PROGRAM] [-- NATIVE_ARGS]
   ./lab native-frontends build PROGRAM [--offline]   # Cargo programs only
+  ./lab native-tool list [--backend BACKEND]
+  ./lab native-tool {build|run} BACKEND PROGRAM [--jobs N] [--allow-fetch] [-- NATIVE_ARGS]
   ./lab binmodem [--build] {devices|accounts|audio|dial-in|com|sip|gui|telnet} [OPTIONS]
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
@@ -445,6 +447,16 @@ main() {
                 export PATH="$HOME/.cargo/bin:$PATH"
             fi
             "$PYTHON" "$ROOT/runners/common/binmodem_frontend.py" "$@"
+            ;;
+
+        native-tool)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            if [ -d "$HOME/.cargo/bin" ]; then
+                export PATH="$HOME/.cargo/bin:$PATH"
+            fi
+            "$PYTHON" "$ROOT/runners/common/native_tool.py" "$@"
             ;;
 
         native-frontends)

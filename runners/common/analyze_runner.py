@@ -44,11 +44,12 @@ def digest(path):
         return h.hexdigest()
 
 
-def snapshot(repo,backend):
-    require(revision(repo)==PINS[backend] and clean(repo),"Unexpected or modified native source")
+def snapshot(repo,backend,*,frozen=True):
+    head=revision(repo)
+    require(clean(repo) and (not frozen or head==PINS[backend]),"Unexpected or modified native source")
     products={"dmodem":("build/dmodemd/dmodemd",),"binmodem":("target/release/modem-sip","target/release/modem-pty"),
               "v90modem":("sip_v90_modem",)}[backend]
-    return {"revision":PINS[backend],"production":{p:digest(repo/p) if (repo/p).is_file() else None for p in products},
+    return {"revision":head,"production":{p:digest(repo/p) if (repo/p).is_file() else None for p in products},
             "lock":digest(repo/"Cargo.lock") if backend=="binmodem" else None}
 
 
@@ -199,13 +200,13 @@ def run(config,args):
     directory.chmod(0o700)
     report={"kind":"native-analyzer","backend":backend,"profile":args.profile,"success":False}
     try:
-        report["before"]=snapshot(repo,backend)
+        report["before"]=snapshot(repo,backend,frozen=args.profile=="fixtures")
         env={k:v for k,v in os.environ.items() if k not in ("PYTHONPATH","PYTHONHOME","RUSTFLAGS","CARGO_ENCODED_RUSTFLAGS","RUST_TEST_THREADS","RUST_TEST_NOCAPTURE")}
         env.update(PYTHONDONTWRITEBYTECODE="1",LC_ALL="C")
         with tempfile.TemporaryDirectory(prefix="modemlab-analyze-",dir="/tmp") as tmp:
             build=Path(tmp)
             ok=fixtures(repo,backend,build,directory,env,args,report) if args.profile=="fixtures" else analyze(repo,build,directory,env,args,report)
-        report["after"]=snapshot(repo,backend)
+        report["after"]=snapshot(repo,backend,frozen=args.profile=="fixtures")
         require(report["before"]==report["after"],"Native source or production output changed")
         report["success"]=bool(ok)
     except (Exception,KeyboardInterrupt) as exc:

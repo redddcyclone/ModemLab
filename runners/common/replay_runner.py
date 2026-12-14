@@ -200,15 +200,16 @@ def run(config,args):
     report={"kind":"native-library-replay","profile":args.profile,"success":False}
     library=repo/"build/libv90modem.a"
     try:
-        require(revision(repo)==PIN and clean(repo),"Unexpected library source")
-        report["revision"]=PIN
-        report["production_before"]=digest(library)
+        head=revision(repo)
+        require(clean(repo) and (args.profile!="fixtures" or head==PIN),"Unexpected library source")
+        report["revision"]=head
+        report["production_before"]=digest(library) if library.is_file() else None
         env={k:v for k,v in os.environ.items() if k not in ("MAKEFLAGS","MFLAGS","GNUMAKEFLAGS","BUILD","CFLAGS","CPPFLAGS","LDFLAGS","EXTRA_CPPFLAGS","V90M_FIXTURE_DIR","V90M_FIXTURE_LIST","V92_TRACE","RXBITS","TXBITS","TXOWN")}
         with tempfile.TemporaryDirectory(prefix="modemlab-replay-",dir="/tmp") as tmp:
             build=Path(tmp)
             ok=fixtures(repo,build,directory,env,args,report) if args.profile=="fixtures" else user_tool(repo,build,directory,env,args,report)
-        report["source_unchanged"]=revision(repo)==PIN and clean(repo)
-        report["production_unchanged"]=digest(library)==report["production_before"]
+        report["source_unchanged"]=revision(repo)==head and clean(repo)
+        report["production_unchanged"]=(digest(library) if library.is_file() else None)==report["production_before"]
         report["success"]=bool(ok and report["source_unchanged"] and report["production_unchanged"])
     except KeyboardInterrupt:
         report["interrupted"]=True
