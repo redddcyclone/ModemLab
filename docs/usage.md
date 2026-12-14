@@ -1234,3 +1234,44 @@ An abrupt process kill before save may lose the capture. Export a file:
 The CSV reports native dBm0 levels (0.5 dB steps, floor -100 dBm0) and
 slice end times in ms. It is not a new FFT or an audio reconstruction.
 The spectrum option has no bearing on negotiation or transfer grading.
+
+### Native libv90modem audio stream endpoint
+
+`lab library-stream` exposes the bridge directly to a host application,
+without SIP/RTP, sound-card selection or an internally generated test signal.
+The host supplies the audio clock and consumes one output block per input.
+The sample rate is 8000 Hz, blocks are 80 samples (10 ms), headerless binary.
+All status and compiler output go to stderr; stdin/stdout carry audio only.
+
+| Format | stdin (RX) | stdout (TX) | Native processing |
+| --- | --- | --- | --- |
+| g711 | 80 codewords | 80 codewords | process_g711 (existing V.90/V.92 caller decodes into lin_rx) |
+| lin-rx | 160 bytes s16le | 80 codewords | process_lin_rx |
+| linear | 160 bytes s16le | 160 bytes s16le | process_linear |
+
+For example, with an existing linear RX capture and an echo answerer:
+
+```sh
+./lab library-stream answerer v34 --format linear --echo < rx.s16le > tx.s16le
+./lab library-stream answerer v92 --format lin-rx --rx-unquantized --echo < rx.s16le > tx.ulaw
+```
+
+An external live host should connect stdin/stdout bidirectionally and provide
+an already connected Unix DATA stream using --data-fd or listen on a Unix
+socket for --data-socket. The modem initiates no telephone call itself.
+--echo is available for the answerer only. DATA and audio are separate;
+there are no AT commands on either. Use library-control for live requests.
+The stream stops at EOF, a native call end or an error; a partial audio
+block is rejected rather than silently padded. Output is not a replay
+alignment or a claim of a successful handshake.
+
+--rx-unquantized tells the answerer that linear input did not pass through
+G.711 quantization, affecting native V.92 upstream design. Do not use it
+on decoded G.711. The PCM server's downstream codewords must reach the
+line unchanged; linear TX is not an assurance of an octet-exact path.
+The upstream proprietary x2/K56 digital test caller requires codewords;
+it is not an analogue receiver. V.90/V.92 analogue callers should receive
+actual linear audio rather than a G.711-quantized stream. Existing SIP
+adapters keep their original defaults and framing. --tuning, --library-option,
+--error-control and --spectrum-dir expose the same native settings on this
+external stream, without automatically creating a SIP capture or grading it.

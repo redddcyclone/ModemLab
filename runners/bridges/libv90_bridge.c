@@ -1090,7 +1090,23 @@ int main(int argc, char **argv)
     v90m_ec_cfg ecc;
     v90m_state state;
 
-    uint8_t rx[BLOCK], tx[BLOCK], payload[256];
+    uint8_t rx[2 * BLOCK], tx[2 * BLOCK], payload[256];
+    int16_t linear_rx[BLOCK], linear_tx[BLOCK];
+    const char *format = getenv("MODEMLAB_LIB_STREAM_FORMAT");
+    int stream_linear_rx = 0, stream_linear_tx = 0;
+    if (format && *format) {
+        if (!strcmp(format, "linear")) {
+            stream_linear_rx = stream_linear_tx = 1;
+        } else if (!strcmp(format, "lin-rx")) {
+            stream_linear_rx = 1;
+        } else if (strcmp(format, "g711")) {
+            fprintf(stderr, "Invalid native stream format\n");
+            return 2;
+        }
+    }
+    size_t rx_bytes = BLOCK * (stream_linear_rx ? 2 : 1);
+    size_t tx_bytes = BLOCK * (stream_linear_tx ? 2 : 1);
+    size_t got;
 
     int err = 0;
     int last_ec = -1;
@@ -1192,6 +1208,14 @@ int main(int argc, char **argv)
         return 2;
     }
     cfg.alaw = law && !strcmp(law, "alaw");
+    const char *unquantized = getenv("MODEMLAB_LIB_STREAM_UNQUANTIZED");
+    if (unquantized && !strcmp(unquantized, "1")) {
+        if (originator || !stream_linear_rx) {
+            fprintf(stderr, "Unquantized receive requires an answering linear input\n");
+            return 2;
+        }
+        cfg.codec_linear_rx = 1;
+    }
     cfg.max_down_bps = 56000;
     cfg.max_up_bps = 33600;
 
@@ -1236,8 +1260,13 @@ int main(int argc, char **argv)
 
     /* x2/K56 test peers consume the original G.711 octets, unlike
      * the analogue V.90/V.92 receiver. Keep them on process_g711. */
-    if (proprietary_pcm_originator)
+    if (proprietary_pcm_originator) {
+        if (stream_linear_rx) {
+            fprintf(stderr, "Native proprietary PCM test caller requires exact G.711 codewords\n");
+            return 2;
+        }
         fprintf(stderr, "MODEMLAB_PCM_RX native-codewords\n");
+    }
 
     const int pcm_originator = originator &&
         (!strcmp(mode, "v90") || !strcmp(mode, "v92"));
@@ -1251,8 +1280,11 @@ int main(int argc, char **argv)
         if (!strcmp(mode, "v92"))
             cfg.modulations |= V90M_MOD_V92;
 
-        fprintf(stderr,
-                "MODEMLAB_PCM_RX linear-decoded-%s\n", cfg.alaw ? "pcma" : "pcmu");
+        if (stream_linear_rx)
+            fprintf(stderr, "MODEMLAB_PCM_RX linear-host\n");
+        else
+            fprintf(stderr,
+                    "MODEMLAB_PCM_RX linear-decoded-%s\n", cfg.alaw ? "pcma" : "pcmu");
     }
 
     const char *option_text = getenv("MODEMLAB_LIB_OPTIONS");
@@ -1400,9 +1432,12 @@ int main(int argc, char **argv)
             "READY libv90modem=%s mode=%s mask=0x%x\n",
             v90m_version(), profile, cfg.modulations);
 
+    fprintf(stderr, "MODEMLAB_STREAM_FORMAT rx=%s tx=%s unquantized=%d\n",
+            stream_linear_rx ? "s16le" : "g711",
+            stream_linear_tx ? "s16le" : "g711", cfg.codec_linear_rx);
     spectrum_start();
     control_open();
-    while (fread(rx, 1, BLOCK, stdin) == BLOCK) {
+    while ((got = fread(rx, 1, rx_bytes, stdin)) == rx_bytes) {
         spectrum_save(0);
         control_poll((uint32_t)(blocks * BLOCK));
         if (control_abort) {
@@ -1410,9 +1445,24 @@ int main(int argc, char **argv)
             status = 1;
             break;
         }
-        if (pcm_originator) {
-            int16_t linear_rx[BLOCK];
-
+        if (stream_linear_rx) {
+            for (size_t i = 0; i < BLOCK; ++i) {
+                unsigned word = (unsigned)rx[2*i] | ((unsigned)rx[2*i+1] << 8);
+                linear_rx[i] = (int16_t)((int)word - (word >= 32768u ? 65536 : 0));
+            }
+            if (stream_linear_tx) {
+                err = v90m_process_linear(modem, linear_rx, linear_tx, BLOCK);
+                if (err == V90M_OK) {
+                    for (size_t i = 0; i < BLOCK; ++i) {
+                        uint16_t word = (uint16_t)linear_tx[i];
+                        tx[2*i] = (uint8_t)word;
+                        tx[2*i+1] = (uint8_t)(word >> 8);
+                    }
+                }
+            } else {
+                err = v90m_process_lin_rx(modem, linear_rx, tx, BLOCK);
+            }
+        } else if (pcm_originator) {
             for (size_t i = 0; i < BLOCK; ++i)
                 linear_rx[i] = v90m_g711_decode(cfg.alaw, rx[i]);
 
@@ -1431,7 +1481,7 @@ int main(int argc, char **argv)
             break;
         }
 
-        if (fwrite(tx, 1, BLOCK, stdout) != BLOCK ||
+        if (fwrite(tx, 1, tx_bytes, stdout) != tx_bytes ||
             fflush(stdout) != 0) {
             status = 1;
             break;
@@ -1646,6 +1696,11 @@ int main(int argc, char **argv)
         }
         if (state.end != V90M_END_NONE)
             break;
+    }
+
+    if (format && *format && (ferror(stdin) || (got > 0 && got < rx_bytes))) {
+        fprintf(stderr, "MODEMLAB_STREAM_TRUNCATED received=%zu expected=%zu\n", got, rx_bytes);
+        status = 1;
     }
 
     if (ec_on && !async_dte)

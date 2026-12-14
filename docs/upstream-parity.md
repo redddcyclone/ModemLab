@@ -193,3 +193,9 @@ handshake or protocol success.
   final reports in logs. Optional native startup RX/TX spectrograms are
   saved as V9SP in bundles and readable/exportable as CSV from the CLI.
   The linear host processing APIs remain separate from the G.711 SIP path.
+
+- Native library-stream exposes headerless 8 kHz G.711, linear RX/codeword TX
+  and linear RX/TX through the existing bridge, with independent DATA socket,
+  native tuning, control and optional startup spectrum. No new SIP codec or
+  audio driver, no invented analogue proprietary PCM caller and no assertion
+  that linear TX preserves exact network codewords.
