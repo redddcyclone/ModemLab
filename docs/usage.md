@@ -883,3 +883,44 @@ permissions and electrical requirements; do not connect a bare sound card to a
 telephone line. Native hardware sessions do not run a SIP capture. The bundle
 retains native logs and any recordings produced upstream. `--at` remains
 available for arbitrary native modulation, framing and service controls.
+
+### BinModem operational native frontends
+
+Use `--build` before the subcommand to build its original executable (omit it
+on later launches). Cargo's isolated target follows the checked-out upstream.
+The GUI build requires native graphical dependencies; no dependencies are
+installed automatically. These commands are real sessions, not fixed fixtures.
+
+```sh
+./lab binmodem --build devices
+./lab binmodem audio --in 'Virtual Cable' --out 'Virtual Cable'
+./lab binmodem --build dial-in --in 'Virtual Cable' --out 'Virtual Cable' --carrier V34 --user guest
+./lab binmodem dial-in --in 'Virtual Cable' --out 'Virtual Cable' --carrier HST --bbs localhost:2323
+./lab binmodem com 5000 --telnet-in 2323
+./lab binmodem --build sip --accounts ./sip.txt --account trunk --at 'AT+MS=V92' --at 'ATD1234' --memos ./v92-memos.txt
+./lab binmodem sip --accounts ./sip.txt --account trunk --at 'AT+MS=V34' --answer --bbs ./board --seconds 3600
+./lab binmodem gui --accounts ./sip.txt --sip trunk --at 'AT+MS=V34'
+./lab binmodem gui --sip trunk --fax
+./lab binmodem telnet localhost:2323
+```
+
+Audio uses native device names. The headless dial-in frontend offers native
+login and PPP (PAP/CHAP or login first) and ICMP; its BBS gateway is an
+alternative to PPP. Passwords passed as native command-line arguments may be
+visible to local processes. Use disposable lab credentials. The COM frontend
+binds to loopback by default; its native DOSBox nullmodem framing carries
+control signals, while `--transparent` does not preserve carrier indication.
+Telnet is not encrypted. Use trusted lab networks.
+
+The SIP runner uses the actual named upstream account, so registrar, trunk,
+UDP/TCP, codec and packetization settings belong in that file. It supports
+native script AT lines, BBS, fax options, recordings and persistent V.92
+memos. It inherits upstream time limits and exit status. For fax, the native
+`--page` accepts a 1728-pixel-wide P4 PBM; provide the fax class and dial AT
+commands yourself. No fixed transfer is required by ModemLab.
+
+The GUI launcher opens the original network, terminal, fax and transfer
+interfaces. The complete HTTP/HTTPS proxy, direct/far-end routing and
+bidirectional file transfers are operated in the native GUI, not the
+headless dial-in runner. The GUI's Fax tab handles its native PDF/PNG formats.
+This CLI entry point does not imply that GUI-only switches have headless APIs.

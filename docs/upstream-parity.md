@@ -135,3 +135,10 @@ handshake or protocol success.
   own the protocol and stream. These are operational entry points; hardware
   and application interoperability are not asserted. v90modem fax uses
   its split DTE and is not a document converter.
+
+- `lab binmodem` exposes native headless audio/AT, PPP login and ICMP
+  dial-in, Telnet BBS gateway, DOSBox nullmodem/COM and native SIP accounts
+  (including TCP), scripted AT calls, fax/BBS, recordings and persistent
+  V.92 memos. The native GUI is selectable with audio/SIP, fax and terminal
+  options. Full proxy routing and bidirectional file transfers remain native
+  graphical operations; no invented headless proxy or transfer support.
