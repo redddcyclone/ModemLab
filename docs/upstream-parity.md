@@ -127,3 +127,11 @@ handshake or protocol success.
   synchronous DTE command channel.
 - Native frontend execution and Cargo builds follow the checked-out
   upstream revision rather than an old fixed campaign revision.
+
+- The native console provides continuous D-Modem/v90modem AT/DTE access,
+  V.18 presets, native SMS/Contact ID/voice and fax-class selection, plus
+  D-Modem native ALSA/USB/mISDN, speaker, leased-line and wideband settings.
+  ASVD/DSVD can attach a user-supplied native voice command. External DTEs
+  own the protocol and stream. These are operational entry points; hardware
+  and application interoperability are not asserted. v90modem fax uses
+  its split DTE and is not a document converter.

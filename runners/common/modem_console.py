@@ -33,6 +33,76 @@ TEXT_MODES = {
 }
 
 
+# Service selection configures the upstream DTE only. It does not generate
+# SMS, alarm frames, fax pages or speech, or require a particular result.
+SERVICES = {
+    "sms": ("dmodem",), "contactid": ("dmodem",),
+    "voice": ("dmodem",), "asvd": ("dmodem",), "dsvd": ("dmodem",),
+    "fax-1": ("dmodem", "v90modem"),
+    "fax-2": ("dmodem",),
+    "fax-2.0": ("dmodem", "v90modem"),
+    "fax-2.1": ("v90modem",),
+    "zyxel-fax": ("dmodem",),
+}
+
+
+def line_options(args):
+    hardware = bool(args.alsa or args.usb or args.misdn)
+    dmodem_only = (hardware or args.alsa_ctl or args.rate is not None
+                   or args.speaker or args.dsvd_audio or args.leased
+                   or args.misdn_msn or args.misdn_noflip
+                   or args.usb_wb_tx_gain is not None or args.usb_wb_rx_gain is not None)
+    if dmodem_only and args.backend != "dmodem":
+        raise ValueError("Native line, speaker and voice command options require D-Modem")
+    if args.alsa_ctl and not args.alsa:
+        raise ValueError("--alsa-ctl requires --alsa")
+    if (args.misdn_msn or args.misdn_noflip) and not args.misdn:
+        raise ValueError("mISDN options require --misdn")
+    if (args.usb_wb_tx_gain is not None or args.usb_wb_rx_gain is not None) and not args.usb:
+        raise ValueError("Wideband gain options require --usb")
+    if args.rate is not None and not (args.alsa or args.usb):
+        raise ValueError("--rate requires --alsa or --usb")
+    if args.leased and not hardware:
+        raise ValueError("A leased-line console requires a native hardware transport")
+    if hardware and (args.peer_host or args.peer_port is not None or args.local_port is not None
+                     or args.bind_address or args.sip or args.sip_law or args.sip_ptime is not None):
+        raise ValueError("SIP settings cannot be combined with native hardware")
+    if args.service and args.backend not in SERVICES[args.service]:
+        raise ValueError("Service is not supported by this native backend")
+    if args.dsvd_audio and args.service not in (None, "asvd", "dsvd"):
+        raise ValueError("--dsvd-audio is incompatible with the selected service")
+    out = []
+    for key in ("alsa", "usb", "misdn", "alsa_ctl", "rate", "speaker", "misdn_msn",
+                "usb_wb_tx_gain", "usb_wb_rx_gain"):
+        value = getattr(args, key)
+        if value is not None:
+            out.extend(("--" + key.replace("_", "-"), str(value)))
+    if args.misdn_noflip:
+        out.append("--misdn-noflip")
+    return hardware, out
+
+
+def configure_service(peer, service, command, handshake):
+    if service in ("sms", "contactid"):
+        # Same native RAW configuration as service_sip, without a fixed
+        # payload or the fixture's 45-second timeout.
+        for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0",
+                     f"ATS7={handshake}", "ATS113=0", "AT+ES=1,0,1",
+                     "AT+MS=" + service.upper() + ",0"):
+            command(text)
+    elif service in ("asvd", "dsvd"):
+        for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0",
+                     f"ATS7={handshake}", "ATS113=0",
+                     "AT+A8E=1,1,,1+" + service.upper() + "=1"):
+            command(text)
+    elif service == "voice":
+        command("AT+FCLASS=8")
+    elif service == "zyxel-fax":
+        command("AT+FCLASS=6")
+    elif service.startswith("fax-"):
+        command("AT+FCLASS=" + service[4:])
+
+
 def write_all(fd, data):
     while data:
         n = os.write(fd, data)
@@ -111,6 +181,7 @@ def run(args):
     config = load_config()
     backend = args.backend
     server = config["servers"][backend]
+    hardware, line_args = line_options(args)
     mode = args.mode
     if args.textphone:
         if backend != "dmodem":
@@ -122,14 +193,17 @@ def run(args):
         raise ValueError("--rings requires --listen")
     if args.external and args.record_terminal:
         raise ValueError("External applications own the DTE; terminal recording is not available")
-    host = args.peer_host or str(config["asterisk"]["host"])
-    # Use an IPv4 address for native SIP, acceptance filter and packet capture.
-    peer_ip = socket.gethostbyname(host)
-    bind = str(ipaddress.IPv4Address(args.bind_address or server.get("listen_address", "127.0.0.1")))
-    remote_port = args.peer_port if args.peer_port is not None else int(config["asterisk"]["port"])
-    port = args.local_port if args.local_port is not None else (int(server["sip_port"]) if args.listen else free_udp_port())
-    if not 1 <= remote_port <= 65535 or not 1 <= port <= 65535 or not udp_available(port):
-        raise ValueError("Invalid or occupied SIP port")
+    peer_ip = bind = remote_port = None
+    port = 0
+    if not hardware:
+        host = args.peer_host or str(config["asterisk"]["host"])
+        # Use IPv4 for native SIP, acceptance filtering and packet capture.
+        peer_ip = socket.gethostbyname(host)
+        bind = str(ipaddress.IPv4Address(args.bind_address or server.get("listen_address", "127.0.0.1")))
+        remote_port = args.peer_port if args.peer_port is not None else int(config["asterisk"]["port"])
+        port = args.local_port if args.local_port is not None else (int(server["sip_port"]) if args.listen else free_udp_port())
+        if not 1 <= remote_port <= 65535 or not 1 <= port <= 65535 or not udp_available(port):
+            raise ValueError("Invalid or occupied SIP port")
     audio = sip_audio.settings(args, backend, backend)
     if audio and backend != "v90modem":
         raise ValueError("Console G.711/ptime controls require v90modem")
@@ -139,20 +213,31 @@ def run(args):
     binary = project_path(server["repository"]) / ("build/dmodemd/dmodemd" if backend == "dmodem" else "sip_v90_modem")
     if not binary.is_file() or not os.access(binary, os.X_OK):
         raise RuntimeError("Run ./lab build " + backend + " first")
-    directory = new_bundle(config, backend + "-console-" + (args.textphone or mode)).resolve()
+    directory = new_bundle(config, backend + "-console-" + (args.textphone or args.service or mode)).resolve()
     peer = None
-    capture_config = copy.deepcopy(config)
-    capture_config["servers"][backend]["pcap_peer"] = peer_ip
-    capture = PacketCapture(capture_config, directory, server=backend,
-                            include_tcp=native_sip.get("SIP_TCP") == "yes" or native_sip.get("SIP_T38") == "tcp")
-    result = {"backend": backend, "mode": mode, "textphone": args.textphone, "listen": args.listen,
-              "sip_port": port, "peer": peer_ip, "peer_port": remote_port, "bind": bind,
+    capture = None
+    if not hardware:
+        capture_config = copy.deepcopy(config)
+        capture_config["servers"][backend]["pcap_peer"] = peer_ip
+        capture = PacketCapture(capture_config, directory, server=backend,
+                                include_tcp=native_sip.get("SIP_TCP") == "yes" or native_sip.get("SIP_T38") == "tcp")
+    result = {"backend": backend, "mode": mode, "textphone": args.textphone,
+              "service": args.service, "listen": args.listen,
+              "transport": "alsa" if args.alsa else "usb" if args.usb else "misdn" if args.misdn else "sip",
+              "line_options": line_args, "leased": args.leased,
+              "voice_command_configured": bool(args.dsvd_audio),
+              "sip_port": port if not hardware else None, "peer": peer_ip, "peer_port": remote_port, "bind": bind,
               "dsp": dsp, "sip": native_sip, "audio": audio, "at": commands, "success": False}
     try:
-        capture.start()
+        if capture is not None:
+            capture.start()
         if backend == "dmodem":
-            peer = DModemCaller(binary, directory, port, args.handshake, mode=mode, listen=args.listen)
-            peer.console_network = {"SIP_LISTEN_ADDR": bind, "SIP_ACCEPT_FROM": peer_ip}
+            peer = DModemCaller(binary, directory, port, args.handshake, mode=mode,
+                                listen=args.listen, voice_command=args.dsvd_audio)
+            peer.console_hardware = hardware
+            peer.console_line_args = line_args
+            if not hardware:
+                peer.console_network = {"SIP_LISTEN_ADDR": bind, "SIP_ACCEPT_FROM": peer_ip}
             peer.native_sip = native_sip
         else:
             peer = V90ModemCaller(binary, directory, port, args.handshake, remote_port, mode=mode)
@@ -163,25 +248,32 @@ def run(args):
         if args.textphone:
             from textphone import configure
             configure(peer, *TEXT_MODES[args.textphone])
-        elif backend == "dmodem" and args.listen:
+        elif backend == "dmodem" and (hardware or args.listen):
             for text in ("AT", "ATE0Q0V1", "ATX3", "ATS0=0", "ATS7=" + str(args.handshake),
                          peer.MODULATION_COMMANDS[mode]):
                 at(peer.port, text, peer.transcript)
-            if mode in ("v90", "v92"):
+            if not hardware and mode in ("v90", "v92"):
                 at(peer.port, "ATS117=1", peer.transcript)
         else:
             peer.initialize()
         command = ((lambda text: at(peer.port, text, peer.transcript)) if backend == "dmodem"
                    else (lambda text: at_command(peer.control, text, peer.transcript)))
+        if args.service:
+            configure_service(peer, args.service, command, args.handshake)
+        if args.leased:
+            command("AT&L" + ("1" if args.leased == "2" else "2"))
         command("ATS0=" + str(args.rings))
         for text in commands:
             command(text)
         # Native modem remains responsible for ATD/ATA, escape, MOH and hangup.
         # No fixed CONNECT or transfer expectation is imposed.
-        print(f"SIP {bind}:{port}; peer {peer_ip}:{remote_port}")
+        if hardware:
+            print(f"Native {result['transport']} line; no SIP capture")
+        else:
+            print(f"SIP {bind}:{port}; peer {peer_ip}:{remote_port}")
         if backend == "dmodem":
             print(f"Command/DATA PTY: {peer.device}")
-            print(f"Dial example: ATDsip:99@{peer_ip}:{remote_port}")
+            print("Dial example: ATD<number>" if hardware else f"Dial example: ATDsip:99@{peer_ip}:{remote_port}")
         else:
             print(f"Control: {peer.control_path}; DATA: {peer.data_path}")
             print("Dial example: ATD99 (configured peer)")
@@ -207,7 +299,7 @@ def run(args):
             except Exception as exc:
                 result["cleanup_error"] = str(exc)
         result["success"] = bool(result["success"] and not any(k.endswith("_error") or k == "error" for k in result))
-        result["capture"] = capture.stop()
+        result["capture"] = capture.stop() if capture is not None else {"status": "not_applicable", "reason": "native hardware line"}
         (directory / "result.json").write_text(json.dumps(result, indent=2) + "\n")
     print(json.dumps(result, indent=2), flush=True)
     # Do not archive while a native process may still write into the bundle.
@@ -222,7 +314,23 @@ def main():
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("backend", choices=("dmodem", "v90modem"))
     parser.add_argument("--mode", default="v34")
-    parser.add_argument("--textphone", choices=tuple(TEXT_MODES))
+    service = parser.add_mutually_exclusive_group()
+    service.add_argument("--textphone", choices=tuple(TEXT_MODES))
+    service.add_argument("--service", choices=tuple(SERVICES))
+    line = parser.add_mutually_exclusive_group()
+    line.add_argument("--alsa", metavar="PCM")
+    line.add_argument("--usb", metavar="DEVICE")
+    line.add_argument("--misdn", metavar="DEVICE")
+    parser.add_argument("--alsa-ctl")
+    parser.add_argument("--rate", type=int, choices=(8000, 9600, 48000, 96000, 192000))
+    parser.add_argument("--speaker", metavar="PCM")
+    parser.add_argument("--dsvd-audio", metavar="COMMAND",
+                        help="Trusted local command for native bidirectional 8 kHz s16le voice")
+    parser.add_argument("--misdn-msn")
+    parser.add_argument("--misdn-noflip", action="store_true")
+    parser.add_argument("--usb-wb-tx-gain", type=float)
+    parser.add_argument("--usb-wb-rx-gain", type=float)
+    parser.add_argument("--leased", choices=("2", "4"), help="Native two/four-wire leased line")
     parser.add_argument("--listen", action="store_true")
     parser.add_argument("--rings", type=int, default=0)
     parser.add_argument("--peer-host")

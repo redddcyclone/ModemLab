@@ -297,8 +297,12 @@ class DModemCaller:
                 "--nortpriority",
             ])
 
-        if self.listen:
+        # Hardware transports do not register with a SIP account. The console
+        # supplies validated native device switches; ordinary calls are unchanged.
+        line_args = getattr(self, "console_line_args", ())
+        if self.listen and not getattr(self, "console_hardware", False):
             command.append("-L")
+        command.extend(line_args)
         if self.voice_command:
             command.extend(["--dsvd-audio", self.voice_command])
         command.append(name)

@@ -853,3 +853,33 @@ Use --record-terminal to archive the typed and received bytes explicitly;
 SIP/PCM capture remains controlled by the normal capture settings.
 No automatic MOH timing or binary file-transfer protocol is added by the
 console: it exposes the native command and data channels.
+
+### Native hardware and service consoles
+
+```sh
+./lab console dmodem --service sms --listen --rings 1 --external
+./lab console dmodem --service contactid --external
+./lab console dmodem --service dsvd --dsvd-audio 'your-local-audio-command'
+./lab console dmodem --service voice --external
+./lab console dmodem --service fax-2 --listen --rings 1 --external
+./lab console v90modem --service fax-2.0 --external
+./lab console dmodem --usb auto --mode v92
+./lab console dmodem --alsa hw:1 --rate 9600 --leased 4 --at 'AT+MS=V29'
+./lab console dmodem --usb auto --rate 96000 --leased 2 --at 'AT+MS=VWB'
+./lab console dmodem --misdn 0 --misdn-msn 1234 --mode clear --listen --rings 1
+```
+
+These options configure the real native modem, not a fixture. For SMS, Contact ID,
+voice and fax, use the upstream DTE protocol or an external application. Fax
+classes are backend-specific: D-Modem 1/2/2.0 and ZyXEL class 6; v90modem
+1/2.0/2.1. v90modem uses its native split control/DATA PTYs, not a newly
+implemented conventional single-port fax modem. The console does not convert
+PDFs into fax pages. For ASVD/DSVD the optional trusted local command reads
+received speech on stdin and writes transmitted speech on stdout, raw mono
+signed 16-bit little-endian at 8 kHz. It is executed by D-Modem; do not pass
+untrusted commands. Native speaker output is available via `--speaker`.
+Hardware transports use native ALSA/USB/mISDN, with their existing driver,
+permissions and electrical requirements; do not connect a bare sound card to a
+telephone line. Native hardware sessions do not run a SIP capture. The bundle
+retains native logs and any recordings produced upstream. `--at` remains
+available for arbitrary native modulation, framing and service controls.
