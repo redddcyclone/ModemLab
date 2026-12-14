@@ -1,5 +1,6 @@
 """Human-readable call results; never infer a negotiated rate from throughput."""
 import re
+import math
 
 
 def mapping(value):
@@ -82,6 +83,58 @@ def endpoint(native, backend):
             "carrier": carrier, "error_control": ec, "compression": compression}
 
 
+def v92_evidence(lines, backend, role="answerer"):
+    """Native markers, not requested settings or an inference from a CONNECT banner."""
+    found = {}
+    def record(key, line):
+        found.setdefault(key, line[:300])
+    for raw in lines:
+        line = raw.decode("utf-8", errors="replace").strip() if isinstance(raw, bytes) else str(raw).strip()
+        if backend == "dmodem":
+            for key, marker in (
+                ("short2", "v34: V.92 short phase 2"),
+                ("toneq_heard", "v34: TONEq heard"),
+                ("toneq_ended", "v34: TONEq ended"),
+                ("qca", "v34: V.92 QCA1d: quick connect"),
+                ("anspcm", "v34: V.92 ANSpcm: TONEq"),
+                ("pcm_attempt", "v92: PCM upstream:"),
+                ("pcm_failed", "V.92 PCM upstream failed"),
+                ("pcm_connected", "v34: V.92 connect "),
+            ):
+                if marker in line:
+                    record(key, line)
+        elif backend == "v90modem":
+            for key, marker in (
+                ("mutual_info0", "V.92 INFO0 confirmed mutually"),
+                ("long2", "selecting long Phase 2/3"),
+                ("demoted", "demoting to V.90"),
+            ):
+                if marker in line:
+                    record(key, line)
+    quick = (("toneq_heard" in found and "toneq_ended" in found) if role == "answerer"
+             else ("qca" in found and "anspcm" in found))
+    return {
+        "quick_connect": "observed" if quick else "not reported",
+        "short_phase2": ("observed" if "short2" in found else
+                         "long selected" if "long2" in found else "not reported"),
+        "pcm_upstream": ("connected" if "pcm_connected" in found else
+                         "fallback to V.90" if "demoted" in found else
+                         "training failed" if "pcm_failed" in found else
+                         "training observed" if "pcm_attempt" in found else "not reported"),
+        "evidence": found,
+    }
+
+
+def canonical_carrier(carrier):
+    if not carrier:
+        return None
+    return re.sub(r"[^A-Z0-9]", "", str(carrier).upper())
+
+
+def duration_seconds(value):
+    return value if isinstance(value, (int, float)) and not isinstance(value, bool) and math.isfinite(value) and value >= 0 else None
+
+
 def details(report, plan):
     c = mapping(mapping(report.get("client")).get("result"))
     s = mapping(mapping(report.get("server")).get("result"))
@@ -93,6 +146,14 @@ def details(report, plan):
         c = dict(c, **{k: report[k] for k in ("connect", "connect_reports", "connected", "roundtrip", "hangup_confirmed") if k in report})
     own = endpoint(c, caller if software else None)
     peer = endpoint(s, answerer)
+    own_carrier, peer_carrier = canonical_carrier(own["carrier"]), canonical_carrier(peer["carrier"])
+    mismatch = bool(own_carrier and peer_carrier and own_carrier != peer_carrier)
+    v92 = mapping(s.get("v92_observed"))
+    if not v92:
+        v92 = mapping(mapping(report.get("server")).get("v92_observed"))
+    caller_v92 = mapping(report.get("caller_v92_observed"))
+    handshake = duration_seconds(report.get("caller_connect_seconds") if software else c.get("caller_connect_seconds"))
+    failed_dial = duration_seconds(c.get("dial_failure_seconds"))
 
     def direction(a, b):
         if a is not None and b is not None and a != b:
@@ -114,6 +175,12 @@ def details(report, plan):
         "caller": caller, "answerer": answerer, "manual": manual,
         "requested_mode": plan.get("server_mode"), "caller_mode": plan.get("client_mode"),
         "caller_link": own, "answerer_link": peer,
+        "carrier_mismatch": mismatch,
+        "handshake_seconds": handshake,
+        "dial_failure_seconds": failed_dial,
+        "pcm_offer": plan.get("pcm_upstream_requested") if answerer == "v90modem" else None,
+        "v92_observed": v92,
+        "caller_v92_observed": caller_v92,
         "downstream": direction(own["rx_bps"], peer["tx_bps"]),
         "upstream": direction(own["tx_bps"], peer["rx_bps"]),
         "connected": s.get("connected") if manual else c.get("connected"),
@@ -178,6 +245,29 @@ def format_call(d, archived, location):
             lines.append(summary_field(name + " carrier", link["carrier"]))
     lines.extend([summary_field("Downstream", speed(d["downstream"])),
                   summary_field("Upstream", speed(d["upstream"]))])
+    if d.get("carrier_mismatch"):
+        lines.append(summary_field("Carrier agreement", "conflicting reports (caller vs answerer)"))
+    if d.get("handshake_seconds") is not None:
+        lines.append(summary_field("Handshake", f"{d['handshake_seconds']:.2f} s (dial to CONNECT)"))
+    elif d.get("dial_failure_seconds") is not None:
+        lines.append(summary_field("Dial failed after", f"{d['dial_failure_seconds']:.2f} s"))
+    if str(d.get("requested_mode", "")).lower() == "v92" or any(
+        canonical_carrier(d[key].get("carrier")) == "V92" for key in ("caller_link", "answerer_link")
+    ):
+        if d.get("pcm_offer") is not None:
+            lines.append(summary_field("PCM upstream offer", yes(d["pcm_offer"])))
+        for label, key in (("Quick Connect", "quick_connect"), ("Short Phase 2", "short_phase2"),
+                           ("PCM upstream", "pcm_upstream")):
+            answer = d.get("v92_observed", {}).get(key, "not reported")
+            caller = d.get("caller_v92_observed", {}).get(key, "not reported")
+            value = answer + " (answerer)" if answer != "not reported" else answer
+            if caller != "not reported":
+                value = f"caller {caller}; answerer {answer}"
+            if key == "pcm_upstream" and answer == caller == "not reported":
+                bps = d["upstream"]["bps"]
+                if bps is not None and bps > 33600 and canonical_carrier(d["answerer_link"]["carrier"]) == "V92":
+                    value = "confirmed by negotiated upstream rate"
+            lines.append(summary_field(label, value))
     for label, key in (("Error control", "error_control"), ("Compression", "compression")):
         c, s = d["caller_link"][key], d["answerer_link"][key]
         if key == "error_control" or c or s:
@@ -207,6 +297,10 @@ def format_series(summary, archived, location):
         lines.append(f"#{entry['attempt']} {status(d, entry['archive_verified'])} | "
                      f"down {speed(d['downstream'])} | up {speed(d['upstream'])} | "
                      f"verified {number(d['verified_bytes'])} bytes")
+        if d.get("handshake_seconds") is not None:
+            lines.append("   " + f"handshake {d['handshake_seconds']:.2f} s")
+        if d.get("carrier_mismatch"):
+            lines.append("   carrier disagreement")
         if d["errors"]:
             lines.append("   " + "; ".join(d["errors"]))
     if summary.get("stop_reason"):

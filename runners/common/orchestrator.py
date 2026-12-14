@@ -18,7 +18,7 @@ from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
 from call_series import repeat_calls
-from call_summary import details, format_call, format_series
+from call_summary import details, format_call, format_series, v92_evidence
 from isdn_profiles import ISDN_PROFILES, add_option as add_isdn_option
 from compression import add_compression_option
 from bin_link import add_option as add_bin_link_option
@@ -217,6 +217,11 @@ class Child:
 
                 with stream.extractfile(matches[0]) as source:
                     payload = json.load(source)
+                if isinstance(payload, dict) and payload.get("server") in ("dmodem", "v90modem"):
+                    logs = [m for m in stream.getmembers() if m.isfile() and Path(m.name).name == "server.log"]
+                    if len(logs) == 1:
+                        with stream.extractfile(logs[0]) as source:
+                            payload["v92_observed"] = v92_evidence(source, payload["server"])
 
             if not isinstance(payload, dict):
                 raise ValueError("Invalid child result")
@@ -1109,6 +1114,20 @@ def execute_one(config, plan, show_json=False):
             report["success"] = False
             report["positive_evidence_error"] = missing
 
+    if plan.get("server_mode") == "v92":
+        # Preserve available markers even if the answerer could not archive.
+        if not report.get("server", {}).get("result", {}).get("v92_observed"):
+            try:
+                with (directory / "server-console.log").open("rb") as source:
+                    report.setdefault("server", {})["v92_observed"] = v92_evidence(source, plan["server_name"])
+            except OSError:
+                pass
+        if software:
+            try:
+                with (directory / "caller.log").open("rb") as source:
+                    report["caller_v92_observed"] = v92_evidence(source, plan["modem"], "caller")
+            except OSError:
+                pass
     report["plan"] = plan
     report["display"] = details(report, plan)
 
