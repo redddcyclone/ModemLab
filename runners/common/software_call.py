@@ -23,6 +23,7 @@ import srtp_policy
 import sip_audio
 import library_recovery
 import library_options
+import library_tuning
 import library_pcm
 import v90_bearer
 from mnp10 import validate_mnp10, observe_mnp10
@@ -310,6 +311,8 @@ def build_software_plan(config, args):
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
         "library_options": library_options.validate(getattr(args,"library_option",[]), *pair, args.mode),
+        "library_answer": library_tuning.settings(getattr(args, "library_answer", []), args.server, args.mode, "answerer"),
+        "library_caller": library_tuning.settings(getattr(args, "library_caller", []), args.modem, client_mode, "caller"),
         "library_recovery": recovery,
         "library_cleardown": library_recovery.validate_cleardown(
             getattr(args, "library_cleardown", False), *pair, args.mode, policy),
@@ -728,6 +731,7 @@ def supervise_software(config, plan, directory, child_factory):
         if recovery != "off":
             command.extend(["--library-recovery", recovery])
         options = plan.get("library_options", [])
+        command.extend(library_tuning.argv(plan.get("library_answer", {}), "--library-answer"))
         for option in options:
             command.extend(["--library-option", option])
 
@@ -895,6 +899,7 @@ def supervise_software(config, plan, directory, child_factory):
         if caller_name == "libv90modem":
             originator.native_cleardown = cleardown
             originator.library_option_mask = library_options.mask(options,"caller")
+            originator.library_tuning = plan.get("library_caller", {})
             if plan["client_mode"] in ("v23-half", "v23-half-600"):
                 originator.v23_bytes = plan["size"]
 

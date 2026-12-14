@@ -20,6 +20,7 @@ from error_control import (
     policy_fields, observe, require_match,
 )
 from socket_dte import SocketDTE
+import library_tuning
 
 from libv90modem import (
     FRAME, PERIOD, silence_for,
@@ -459,7 +460,8 @@ class LibV90Caller:
                                  MODEMLAB_LIB_OPTIONS=format(getattr(self, "library_option_mask", 0), "x"),
                                  MODEMLAB_V23_BYTES=str(self.v23_bytes),
                                  MODEMLAB_LIB_G711=law,
-                                 MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0"),
+                                 MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0",
+                                 **library_tuning.environment(getattr(self, "library_tuning", {}))),
                         pass_fds=(fd,),
                         start_new_session=True,
                     )

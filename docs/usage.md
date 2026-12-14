@@ -649,3 +649,33 @@ appropriate to the hardware, and avoid storing settings with AT&W unless
 intended. Commands and responses are included in diagnostic bundles.
 G.711 law and packetization settings apply to the answerer SIP leg; the
 SIP peer (for example Asterisk) also needs compatible media configuration.
+
+### Public libv90modem DSP configuration
+
+```sh
+./lab run courier libv90modem --mode v92 --library-answer max_up_bps=48000 --library-answer max_down_bps=45333
+./lab run manual libv90modem --mode v90 --library-answer max_tx_code=23 --library-answer tx_level=2500
+./lab server libv90modem v92 --library-answer qc_level_db10=-120
+./lab run libv90modem libv90modem --mode v34 --library-caller send_ci=1 --library-answer echo_delay=-1
+```
+
+Use `--library-answer FIELD=VALUE` and, for a libv90modem software caller,
+`--library-caller FIELD=VALUE`. The following public configuration fields
+are exposed; omission preserves the adapter's mode-specific defaults.
+
+| Field | Values / applicability |
+| --- | --- |
+| tx_level | 0..16384, native RMS units outside PCM modes |
+| max_tx_code | 0..31, V.90/V.92 answerer downstream power code |
+| max_down_bps | 0..60000, native transmit ceiling (0 = no ceiling) |
+| max_up_bps | 0..60000, native receive ceiling (0 = no ceiling) |
+| echo_delay | -1 (native measurement) or 0..4000 samples |
+| send_ci | 0/1, software caller only |
+| k56_shift | 0..23 symbols, K56flex answerer |
+| qc_level_db10 | 0 or -95/-120/-150/-180, V.92 answerer |
+
+The native max_down/max_up fields describe transmit/receive from the local
+library role; their real-world direction reverses on a software caller.
+Actual applicability and clipping are defined by the upstream, not guaranteed
+by the CLI. Native configuration is recorded in the bridge log. The G.711
+adapter does not claim to bypass quantization.

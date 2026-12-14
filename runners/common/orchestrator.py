@@ -26,6 +26,7 @@ import library_recovery
 import library_options
 import v92_profiles as v92p
 import native_controls
+import library_tuning
 import srtp_policy
 from mnp10 import add_mnp10_option
 from etc_profiles import add_etc_option
@@ -1304,6 +1305,8 @@ def main():
     v92p.add_client_options(parser)
     native_controls.add_client_at(parser)
     native_controls.add_answer_at(parser)
+    library_tuning.add_answer_option(parser)
+    library_tuning.add_caller_option(parser)
     parser.add_argument("--preserve-training", action="store_true",
                         help="Factory reset the first physical call only; preserve settings for subsequent attempts")
     parser.add_argument("--json", action="store_true", help="Also print the full JSON report")
@@ -1330,6 +1333,8 @@ def main():
         v92p.answer_training(args.server, args.mode, args.v92_answer_training)
         if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto" or args.client_at):
             raise ValueError("Physical client controls require a physical caller")
+        if kind != "software" and args.library_caller:
+            raise ValueError("--library-caller requires a software caller")
         if args.preserve_training and (args.repeat < 2 or args.no_factory_reset):
             raise ValueError("--preserve-training requires --repeat >= 2 and cannot be combined with --no-factory-reset")
         if kind == "software" and args.answer_at:

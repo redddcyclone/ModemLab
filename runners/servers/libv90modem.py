@@ -35,6 +35,7 @@ from error_control import (
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
 import native_controls
+import library_tuning
 import v92_profiles as v92p
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -492,6 +493,7 @@ def run(args):
 
     strict_pair = bool(config["servers"]["libv90modem"].get("direct_sip", False))
     requested_options = getattr(args, "library_option", [])
+    tuning = library_tuning.settings(getattr(args, "library_answer", []), "libv90modem", args.mode, "answerer")
     options = (library_options.validate(requested_options, "libv90modem", "libv90modem", args.mode)
                if strict_pair else native_controls.answer_options(requested_options, args.mode))
     if options and args.smoke:
@@ -546,6 +548,7 @@ def run(args):
         "mode_requested": args.mode,
         "v92_answer_training_requested": training,
         "v92_answerer_option_mask": option_mask,
+        "library_tuning": tuning,
         "compression_requested": compression,
         "library_recovery_requested": recovery,
         "extension": server["extension"],
@@ -874,7 +877,8 @@ def run(args):
                                          MODEMLAB_LIB_RECOVERY=recovery,
                                          MODEMLAB_LIB_OPTIONS=format(option_mask,"x"),
                                          MODEMLAB_V23_BYTES=str(v23_bytes),
-                                         MODEMLAB_LIB_G711=law),
+                                         MODEMLAB_LIB_G711=law,
+                                         **library_tuning.environment(tuning)),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
                                 stderr=log,
@@ -1306,6 +1310,7 @@ def main():
     add_option(parser)
     add_compression_option(parser)
     library_options.add_option(parser)
+    library_tuning.add_answer_option(parser)
     library_recovery.add_option(parser)
 
     v92p.add_answer_option(parser)

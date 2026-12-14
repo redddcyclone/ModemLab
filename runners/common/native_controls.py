@@ -6,6 +6,7 @@ import library_options
 import library_recovery
 import bin_link
 import sip_audio
+import library_tuning
 
 
 def at_commands(values):
@@ -45,7 +46,7 @@ def external_options(args, policy, size=None):
     law = getattr(args, "sip_law", None)
     ptime = getattr(args, "sip_ptime", None)
     commands = at_commands(getattr(args, "answer_at", []))
-    out = []
+    out = library_tuning.argv(library_tuning.settings(getattr(args, "library_answer", []), backend, mode, "answerer"), "--library-answer")
     if compression != "auto" or policy == "mnp":
         if backend not in ("dmodem", "binmodem", "libv90modem"):
             raise ValueError("Explicit compression/MNP is not implemented for this answerer")

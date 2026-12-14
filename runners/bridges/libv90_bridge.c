@@ -7,10 +7,30 @@
 #include <string.h>
 #include <v90modem.h>
 #include <errno.h>
+#include <limits.h>
 #include <sys/socket.h>
 #include <unistd.h>
 
 #define BLOCK 80
+
+/* An empty value preserves the mode-specific defaults. Native create()
+ * remains responsible for validating combinations of public fields. */
+static int config_int(const char *name, int *value)
+{
+    const char *text = getenv(name);
+    if (!text || !*text)
+        return 0;
+    char *end = NULL;
+    errno = 0;
+    long n = strtol(text, &end, 10);
+    if (errno || end == text || *end || n < INT_MIN || n > INT_MAX) {
+        fprintf(stderr, "Invalid native library config %s\n", name);
+        return -1;
+    }
+    *value = (int)n;
+    fprintf(stderr, "MODEMLAB_LIB_CFG %s=%d\n", name, *value);
+    return 0;
+}
 
 static v90m_t *modem;
 static v90m_ec_t *ec;
@@ -911,6 +931,16 @@ int main(int argc, char **argv)
         requested_options = (uint32_t)n;
         cfg.options |= requested_options;
     }
+
+    if (config_int("MODEMLAB_LIB_CFG_TX_LEVEL", &cfg.tx_level) ||
+        config_int("MODEMLAB_LIB_CFG_MAX_TX_CODE", &cfg.max_tx_code) ||
+        config_int("MODEMLAB_LIB_CFG_MAX_DOWN_BPS", &cfg.max_down_bps) ||
+        config_int("MODEMLAB_LIB_CFG_MAX_UP_BPS", &cfg.max_up_bps) ||
+        config_int("MODEMLAB_LIB_CFG_ECHO_DELAY", &cfg.echo_delay) ||
+        config_int("MODEMLAB_LIB_CFG_SEND_CI", &cfg.send_ci) ||
+        config_int("MODEMLAB_LIB_CFG_K56_SHIFT", &cfg.k56_shift) ||
+        config_int("MODEMLAB_LIB_CFG_QC_LEVEL_DB10", &cfg.qc_level_db10))
+        return 2;
 
     v90m_ec_cfg_default(&ecc, originator);
     configure_compression(&ecc);
