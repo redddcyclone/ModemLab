@@ -15,6 +15,7 @@ PHYSICAL = {
     "agere": {
         "raw": [r"AT\N0", "AT+ER=1"],
         "lapm": [r"AT\N4", "AT+ER=1"],
+        "mnp": [r"AT\N2", "AT+ER=1"],
     },
     "usr-courier": {
         "raw": ["AT&M0", "AT&A3"],
@@ -119,11 +120,6 @@ def physical_commands(modem):
     if policy == "auto":
         return []
 
-    if policy == "mnp":
-        raise ValueError(
-            "Explicit MNP is not yet supported for physical clients"
-        )
-
     profile = modem.get("profile", "generic")
 
     if profile not in PHYSICAL:
@@ -131,6 +127,8 @@ def physical_commands(modem):
             f"No explicit error-control policy for {profile}"
         )
 
+    if policy not in PHYSICAL[profile]:
+        raise ValueError(f"No explicit {policy} policy for physical profile {profile}")
     return list(PHYSICAL[profile][policy])
 
 

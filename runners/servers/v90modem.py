@@ -26,6 +26,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import native_controls
 from call_summary import enable_reporting
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -418,6 +419,9 @@ def run(args):
                     result,
                 )
 
+                result["answer_at"] = native_controls.at_commands(getattr(args, "answer_at", []))
+                for text in result["answer_at"]:
+                    at_command(control, text, transcript)
                 result["at_ready"] = True
 
                 deadline = time.monotonic() + 10
@@ -643,6 +647,7 @@ def main():
 
     add_option(parser)
 
+    native_controls.add_answer_at(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

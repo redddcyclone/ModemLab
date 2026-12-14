@@ -607,3 +607,45 @@ IPCP/ping test in isolated Linux network namespaces when the runner has
 kernel PPP support. That kernel test does not validate physical modem
 interoperability. Test actual IPCP, ping and disconnect with the selected
 answerer before relying on it.
+
+## Native answerer controls with external modems
+
+The same native configuration switches used by direct software calls can now
+be requested on an external answerer through `lab run` (physical or manual)
+and `lab server`. These configure the answerer, not the remote modem.
+
+```sh
+./lab run agere dmodem --mode v34 --error-control mnp --compression mnp5
+./lab run agere binmodem --mode v34 --error-control mnp --compression none --bin-mnp-class 3
+./lab run courier libv90modem --mode v90 --error-control lapm --compression v44
+./lab run manual dmodem --mode v32bis --etc cellular
+./lab run manual dmodem --mode v34 --error-control mnp --compression none --mnp10 native
+./lab run courier libv90modem --mode v90 --error-control lapm --library-recovery retrain --size 64k
+./lab run manual libv90modem --mode v92 --library-option no-qc
+./lab run manual binmodem --mode v34 --sip-law alaw --sip-ptime 30
+```
+
+The caller must support compatible settings. Explicit physical MNP is
+currently available on the Agere controller-based profile (AT\\N2);
+USR-specific MNP selection is not assumed. The selected error-control policy
+is still checked as before. External D-Modem compression/ETC/MNP10 and
+library option/recovery/compression observations remain visible in the
+result independently of binary data success. Native failures are experiment
+results, not release qualification.
+
+For arbitrary native AT configuration without editing profiles or patches:
+
+```sh
+./lab run agere dmodem --mode v92 --client-at 'AT+PIG=0' --client-at 'AT+PQC=3' --answer-at 'ATS117?'
+./lab run manual v90modem --mode v90 --answer-at 'AT+MS?'
+./lab server dmodem v34 --answer-at 'ATS46?'
+```
+
+Repeat either AT option for multiple single-line commands. Commands run in
+order after the built-in negotiation configuration, before dialing or
+answering. Caller mandatory serial control settings are applied last.
+Custom commands can change or invalidate selected policies; use commands
+appropriate to the hardware, and avoid storing settings with AT&W unless
+intended. Commands and responses are included in diagnostic bundles.
+G.711 law and packetization settings apply to the answerer SIP leg; the
+SIP peer (for example Asterisk) also needs compatible media configuration.

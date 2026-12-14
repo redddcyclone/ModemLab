@@ -34,6 +34,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import native_controls
 import v92_profiles as v92p
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled
@@ -489,7 +490,10 @@ def run(args):
     if compression != "auto" and args.smoke:
         raise ValueError("Explicit compression requires a data call")
 
-    options = library_options.validate(getattr(args, "library_option", []), "libv90modem", "libv90modem", args.mode)
+    strict_pair = bool(config["servers"]["libv90modem"].get("direct_sip", False))
+    requested_options = getattr(args, "library_option", [])
+    options = (library_options.validate(requested_options, "libv90modem", "libv90modem", args.mode)
+               if strict_pair else native_controls.answer_options(requested_options, args.mode))
     if options and args.smoke:
         raise ValueError("Native library options require a data call")
     training = v92p.answer_training("libv90modem", args.mode, getattr(args, "v92_answer_training", "auto"))
@@ -1223,19 +1227,19 @@ def run(args):
 
             if options:
                 result["library_options"] = library_options.observe(options,"answerer",text,args.mode)
-                if not result["library_options"]["verified"]:
+                if strict_pair and not result["library_options"]["verified"]:
                     result["library_options_error"] = "Native option or carrier evidence missing"
                     result["success"] = False
 
             if recovery != "off":
                 result["library_recovery"] = library_recovery.observe(recovery, text, answerer=True)
-                if not result["library_recovery"]["verified"]:
+                if strict_pair and not result["library_recovery"]["verified"]:
                     result["library_recovery_error"] = "Native recovery evidence missing"
                     result["success"] = False
 
             if compression != "auto":
                 result["compression"] = observe_library_compression(compression, text)
-                if not result["compression"]["verified"]:
+                if strict_pair and not result["compression"]["verified"]:
                     result["compression_error"] = "Native library compression evidence missing"
                     result["success"] = False
 

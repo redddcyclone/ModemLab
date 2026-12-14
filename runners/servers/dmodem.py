@@ -53,6 +53,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import native_controls
 from call_summary import enable_reporting, report_lines
 from packet_capture import PacketCapture
 from live_log import LiveLog, live_log_enabled, dmodem_visible
@@ -524,12 +525,8 @@ def run(args):
         args.error_control, compression, mnp10,
     )
 
-    if etc != "off" and (
-        not server.get("direct_sip", False)
-        or args.smoke
-        or args.expected_bytes is None
-    ):
-        raise ValueError("ETC requires bounded direct SIP")
+    if etc != "off" and args.smoke:
+        raise ValueError("ETC requires a data call")
 
     training = v92p.validate(
         getattr(args, "v92_training", "auto"),
@@ -567,24 +564,18 @@ def run(args):
     ):
         raise ValueError("V.92 training requires bounded direct SIP")
 
-    if mnp10 != "off" and (
-        not server.get("direct_sip", False)
-        or args.smoke
-        or args.expected_bytes is None
-    ):
-        raise ValueError(
-            "Explicit MNP10 requires a bounded direct SIP call"
-        )
+    if mnp10 != "off" and args.smoke:
+        raise ValueError("MNP10 requires a data call")
 
     validate_compression(
         compression, "dmodem", "dmodem",
         args.mode, args.error_control,
     )
 
-    if compression != "auto" and not server.get("direct_sip", False):
-        raise ValueError(
-            "Explicit compression currently requires direct SIP"
-        )
+    if compression != "auto" and args.smoke:
+        raise ValueError("Explicit compression requires a data call")
+    strict_pair = bool(server.get("direct_sip", False))
+    extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
 
     if getattr(args, "isdn_auto_rate", False):
         validate_auto_rate(True, args.mode, "dmodem", "dmodem")
@@ -988,6 +979,9 @@ def run(args):
                             port, text, transcript
                         ),
                     )
+                result["answer_at"] = extra_at
+                for text in extra_at:
+                    at_command(port, text, transcript)
 
                 result["at_ready"] = True
 
@@ -1041,17 +1035,23 @@ def run(args):
                         )
 
                     if etc != "off":
-                        result["etc_connect"] = verify_etc_connect(
-                            etc, result["connect"]
-                        )
+                        try:
+                            result["etc_connect"] = verify_etc_connect(etc, result["connect"])
+                        except RuntimeError as exc:
+                            if strict_pair:
+                                raise
+                            result["etc_connect"] = {"verified": False, "reason": str(exc)}
 
                     result["connected"] = True
                     require_match(result)
 
                     if compression != "auto":
-                        result["compression"] = verify_compression(
-                            compression, result["connect"], args.error_control
-                        )
+                        try:
+                            result["compression"] = verify_compression(compression, result["connect"], args.error_control)
+                        except RuntimeError as exc:
+                            if strict_pair:
+                                raise
+                            result["compression"] = {"requested": compression, "verified": False, "reason": str(exc)}
 
                     if args.ppp:
                         session = ppp_server.Session(args, directory, args.ppp_command)
@@ -1163,7 +1163,7 @@ def run(args):
                     ),
                 )
 
-                if not result["etc"]["verified"]:
+                if strict_pair and not result["etc"]["verified"]:
                     raise RuntimeError("Missing native ETC evidence")
 
             except Exception as exc:
@@ -1178,7 +1178,7 @@ def run(args):
                     (directory / "server.log").read_text(errors="replace"),
                 )
 
-                if not result["mnp10"]["verified"]:
+                if strict_pair and not result["mnp10"]["verified"]:
                     raise RuntimeError("Native MNP10 evidence missing")
 
             except Exception as exc:
@@ -1281,6 +1281,7 @@ def main():
     srtp_policy.add_option(parser)
     add_isdn_option(parser)
 
+    native_controls.add_answer_at(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

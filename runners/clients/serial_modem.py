@@ -27,6 +27,7 @@ from modem_profiles import resolve_modem
 from post_call_diagnostics import collect
 from call_summary import report_lines
 import v92_profiles as v92p
+import native_controls
 from online_diagnostics import prepare as prepare_online
 from online_diagnostics import capture as capture_online
 from lab_cli import new_bundle, archive_bundle, route_prefix
@@ -133,6 +134,7 @@ def build_initialization(modem, mode):
     if qc != "auto" and mode not in ("auto", "v92"):
         raise ValueError("Quick Connect selection requires auto or V.92 client mode")
     commands.extend(v92p.client_qc_commands(modem.get("profile"), qc))
+    commands.extend(native_controls.at_commands(modem.get("extra_at", [])))
 
     # Set the required serial control behavior after
     # user-configured initialization and mode commands.
@@ -624,6 +626,7 @@ def run(args):
     modem = resolve_modem(raw_modem)
     modem["no_factory_reset"] = getattr(args, "no_factory_reset", False)
     modem["client_v92_qc"] = getattr(args, "client_v92_qc", "auto")
+    modem["extra_at"] = native_controls.at_commands(getattr(args, "client_at", []))
 
     modem["error_control_policy"] = select_policy(
         config, args.error_control
@@ -833,6 +836,7 @@ def main():
 
     add_option(parser)
     v92p.add_client_options(parser)
+    native_controls.add_client_at(parser)
 
     args = parser.parse_args()
 

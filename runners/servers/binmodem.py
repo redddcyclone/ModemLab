@@ -128,8 +128,10 @@ def run(args):
     if training != "auto" and args.smoke:
         raise ValueError("Answerer training requires a data call")
     training_env = {} if training == "auto" else {"BINMODEM_V92_QC": "0" if training == "full" else "always"}
-    if args.ppp:
-        args.echo = True  # use the external native adapter, not upstream modem-sip
+    if (args.ppp or training != "auto" or getattr(args, "compression", "auto") != "auto"
+            or getattr(args, "bin_mnp_class", None) is not None or getattr(args, "sip_law", None)
+            or getattr(args, "sip_ptime", None) or args.error_control not in (None, "auto")):
+        args.echo = True  # operational native controls require the external adapter
 
     args.error_control = validate_server_policy(
         "binmodem",

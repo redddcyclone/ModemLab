@@ -25,6 +25,7 @@ from bin_link import add_option as add_bin_link_option
 import library_recovery
 import library_options
 import v92_profiles as v92p
+import native_controls
 import srtp_policy
 from mnp10 import add_mnp10_option
 from etc_profiles import add_etc_option
@@ -474,18 +475,12 @@ def positive(value):
 
 
 def build_plan(config, args):
-    if getattr(args, "library_option", []):
-        raise ValueError("Native library options require a direct library software call")
     if getattr(args, "library_cleardown", False):
         raise ValueError("Native cleardown requires a direct library software call")
-    if getattr(args, "library_recovery", "off") != "off":
-        raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
-            or getattr(args, "sip_l16", False)
-            or getattr(args, "sip_law", None) is not None
-            or getattr(args, "sip_ptime", None) is not None):
+            or getattr(args, "sip_l16", False)):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):
@@ -493,26 +488,6 @@ def build_plan(config, args):
 
     if getattr(args, "v92_training", "auto") != "auto":
         raise ValueError("V.92 training requires direct software calls")
-
-    if getattr(args, "etc", "off") != "off":
-        raise ValueError("ETC requires direct software calls")
-
-    if getattr(args, "mnp10", "off") != "off":
-        raise ValueError("MNP10 requires direct software calls")
-
-    if select_policy(config, getattr(args, "error_control", None)) == "mnp":
-        raise ValueError(
-            "Explicit MNP currently requires direct software calls"
-        )
-
-    if getattr(args, "bin_mnp_class", None) is not None:
-        raise ValueError("--bin-mnp-class requires a software BinModem self-pair")
-
-    if getattr(args, "compression", "auto") != "auto":
-        raise ValueError(
-            "Explicit compression currently requires "
-            "a direct D-Modem software self-pair"
-        )
 
     if args.mode in ISDN_PROFILES:
         raise ValueError(
@@ -581,6 +556,7 @@ def build_plan(config, args):
         raise ValueError("Physical Quick Connect controls require a V.92 call")
     modem["client_v92_qc"] = client_qc
     modem["no_factory_reset"] = getattr(args, "no_factory_reset", False)
+    modem["extra_at"] = native_controls.at_commands(getattr(args, "client_at", []))
     build_initialization(modem, args.client_mode)
 
     dial = validate_dial(
@@ -657,6 +633,9 @@ def build_plan(config, args):
     if answer_training != "auto":
         server_cmd.extend(["--v92-answer-training", answer_training])
 
+    controls = native_controls.external_options(args, policy, size)
+    server_cmd.extend(controls)
+
     if args.server == "binmodem":
         from binmodem_echo import binary_for
         from configuration import project_path
@@ -701,6 +680,8 @@ def build_plan(config, args):
         client_cmd.append("--no-factory-reset")
     if client_qc != "auto":
         client_cmd.extend(["--client-v92-qc", client_qc])
+    for command in modem["extra_at"]:
+        client_cmd.extend(["--client-at", command])
     server_cmd.extend(["--error-control", policy])
     client_cmd.extend(["--error-control", policy])
 
@@ -721,6 +702,8 @@ def build_plan(config, args):
         "v92_answer_training": answer_training,
         "client_v92_qc": client_qc,
         "no_factory_reset": modem["no_factory_reset"],
+        "answerer_controls": controls,
+        "client_at": modem["extra_at"],
         "client_mode": args.client_mode,
         "size": size,
         "rate_bps": rate,
@@ -736,18 +719,12 @@ def build_plan(config, args):
 
 
 def build_manual_plan(config, args):
-    if getattr(args, "library_option", []):
-        raise ValueError("Native library options require a direct library software call")
     if getattr(args, "library_cleardown", False):
         raise ValueError("Native cleardown requires a direct library software call")
-    if getattr(args, "library_recovery", "off") != "off":
-        raise ValueError("Library recovery requires a direct software call")
     if getattr(args, "isdn_auto_rate", False):
         raise ValueError("Automatic V.110 rate detection requires direct software calls")
     if (getattr(args, "sip_red", 0) or getattr(args, "sip_jitter", None) is not None
-            or getattr(args, "sip_l16", False)
-            or getattr(args, "sip_law", None) is not None
-            or getattr(args, "sip_ptime", None) is not None):
+            or getattr(args, "sip_l16", False)):
         raise ValueError("Explicit SIP media options require software calls")
 
     if getattr(args, "srtp", False):
@@ -755,26 +732,6 @@ def build_manual_plan(config, args):
 
     if getattr(args, "v92_training", "auto") != "auto":
         raise ValueError("V.92 training requires direct software calls")
-
-    if getattr(args, "etc", "off") != "off":
-        raise ValueError("ETC requires direct software calls")
-
-    if getattr(args, "mnp10", "off") != "off":
-        raise ValueError("MNP10 requires direct software calls")
-
-    if select_policy(config, getattr(args, "error_control", None)) == "mnp":
-        raise ValueError(
-            "Explicit MNP currently requires direct software calls"
-        )
-
-    if getattr(args, "bin_mnp_class", None) is not None:
-        raise ValueError("--bin-mnp-class requires a software BinModem self-pair")
-
-    if getattr(args, "compression", "auto") != "auto":
-        raise ValueError(
-            "Explicit compression currently requires "
-            "a direct D-Modem software self-pair"
-        )
 
     if args.mode in ISDN_PROFILES:
         raise ValueError(
@@ -895,6 +852,8 @@ def build_manual_plan(config, args):
     if answer_training != "auto":
         command.extend(["--v92-answer-training", answer_training])
 
+    controls = native_controls.external_options(args, policy)
+    command.extend(controls)
     command.extend(["--error-control", policy])
 
     if peer_raw:
@@ -903,6 +862,7 @@ def build_manual_plan(config, args):
     return {
         "kind": "manual",
         "peer_raw_confirmed": peer_raw,
+        "answerer_controls": controls,
         "server_name": args.server,
         "server_mode": args.mode,
         "pcm_upstream_requested": pcm,
@@ -1342,6 +1302,8 @@ def main():
     v92p.add_pcm_option(parser)
     v92p.add_answer_option(parser)
     v92p.add_client_options(parser)
+    native_controls.add_client_at(parser)
+    native_controls.add_answer_at(parser)
     parser.add_argument("--preserve-training", action="store_true",
                         help="Factory reset the first physical call only; preserve settings for subsequent attempts")
     parser.add_argument("--json", action="store_true", help="Also print the full JSON report")
@@ -1366,10 +1328,12 @@ def main():
         kind = originator_kind(config, args.modem)
         v92p.pcm_offer(args.server, args.mode, args.pcm_upstream)
         v92p.answer_training(args.server, args.mode, args.v92_answer_training)
-        if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto"):
+        if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto" or args.client_at):
             raise ValueError("Physical client controls require a physical caller")
         if args.preserve_training and (args.repeat < 2 or args.no_factory_reset):
             raise ValueError("--preserve-training requires --repeat >= 2 and cannot be combined with --no-factory-reset")
+        if kind == "software" and args.answer_at:
+            raise ValueError("Extra answerer AT commands currently require physical or manual calls")
         if kind == "software" and args.v92_answer_training != "auto":
             raise ValueError("Use --v92-training for D-Modem software self-pairs")
 
