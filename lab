@@ -92,7 +92,8 @@ Usage:
   ./lab interface {capi|q931|misdn|embed|all|selftest} [--allow-fetch]
   ./lab library-api {api|diagnostics|all|selftest}
   ./lab library-control list
-  ./lab library-control PID {status|break|abort|retrain|renegotiate|gap|slip|hint} [ARGS]
+  ./lab library-control PID {status|diagnostics|phase2|break|abort|retrain|renegotiate|gap|slip|hint} [ARGS]
+  ./lab library-control spectrum FILE [--csv]
   ./lab v90-native {inventory|fast|slow|all|selftest} [--jobs N]
   ./lab v90-clear {transparent|ppp|ppp-56|ppp-session|ppp-session-56|all|selftest}
   ./lab v90-clear {sync-all|v110-sync-RATE}   # synchronous DTE framed fixture

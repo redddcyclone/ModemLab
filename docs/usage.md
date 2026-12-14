@@ -1200,3 +1200,37 @@ reply cannot distinguish unsupported firmware from link failure. The normal
 interactive console still accepts operator AT input; do not issue write
 commands if the intention is only to inspect the modem. Use the native PBX
 menu for intentional feature changes on supported hardware.
+
+### Native library live diagnostics and startup spectrum
+
+```sh
+./lab library-control list
+./lab library-control PID diagnostics
+./lab library-control PID phase2
+./lab server libv90modem v90 --library-answer startup_spectrum=1
+./lab run libv90modem libv90modem --mode v34 \\
+  --library-answer startup_spectrum=1 --library-caller startup_spectrum=1
+```
+
+Diagnostics use the public aggregate status getter: native rates, symbol
+rates, SNR in tenths of dB, MP SNR, delay in samples, restarts, V.8 menus
+and echo estimates. Negative unavailable values are not zero measurements.
+Phase 2 is the native answering V.90/V.92 report, unavailable in other
+roles/modes and during a new Phase 2. Its projections are the INFO1d rates
+in units of 2400 bit/s, in symbol-rate order 2400/2743/2800/3000/3200/3429.
+The final native reports are also written to the normal bridge log.
+
+Startup spectrum is optional. The native library captures only pre-DATA
+levels, up to 20 seconds, in 64 bands and 20 ms slices; it freezes on DATA
+or end. The bridge saves RX/TX V9SP files in the endpoint bundle when
+frozen or on normal exit, including a partial capture if the call fails.
+An abrupt process kill before save may lose the capture. Export a file:
+
+```sh
+./lab library-control spectrum ./server-rx.v9sp
+./lab library-control spectrum ./server-rx.v9sp --csv > ./server-rx.csv
+```
+
+The CSV reports native dBm0 levels (0.5 dB steps, floor -100 dBm0) and
+slice end times in ms. It is not a new FFT or an audio reconstruction.
+The spectrum option has no bearing on negotiation or transfer grading.

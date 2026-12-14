@@ -460,6 +460,8 @@ class LibV90Caller:
                                  MODEMLAB_LIB_OPTIONS=format(getattr(self, "library_option_mask", 0), "x"),
                                  MODEMLAB_V23_BYTES=str(self.v23_bytes),
                                  MODEMLAB_LIB_G711=law,
+                                 MODEMLAB_LIB_SPEC_RX=str((self.directory / "caller-rx.v9sp").resolve()),
+                                 MODEMLAB_LIB_SPEC_TX=str((self.directory / "caller-tx.v9sp").resolve()),
                                  MODEMLAB_LIB_CLEARDOWN="1" if self.native_cleardown else "0",
                                  **library_tuning.environment(getattr(self, "library_tuning", {}))),
                         pass_fds=(fd,),

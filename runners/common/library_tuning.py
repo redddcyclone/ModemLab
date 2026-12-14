@@ -53,6 +53,8 @@ FIELDS = {
     "send_ci": (0, 1),
     "k56_shift": (0, 23),
     "qc_level_db10": (-180, 0),
+    # Host-side native spectrum attachment, not a v90m_cfg field.
+    "startup_spectrum": (0, 1),
     **EC_FIELDS,
 }
 

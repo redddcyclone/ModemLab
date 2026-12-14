@@ -94,6 +94,99 @@ static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
 static int control_abort;
+static v90m_spec_t spectrum_rx, spectrum_tx;
+static int spectrum_active, spectrum_saved;
+
+static void spectrum_start(void)
+{
+    const char *enabled = getenv("MODEMLAB_LIB_CFG_STARTUP_SPECTRUM");
+    if (!enabled || strcmp(enabled, "1"))
+        return;
+    if (!getenv("MODEMLAB_LIB_SPEC_RX") || !getenv("MODEMLAB_LIB_SPEC_TX")) {
+        fprintf(stderr, "MODEMLAB_SPECTRUM_UNAVAILABLE missing output paths\n");
+        return;
+    }
+    v90m_spec_init(&spectrum_rx);
+    v90m_spec_init(&spectrum_tx);
+    int rc = v90m_spec_attach(modem, &spectrum_rx, &spectrum_tx);
+    spectrum_active = rc == V90M_OK;
+    fprintf(stderr, "MODEMLAB_SPECTRUM_ATTACH rc=%d\n", rc);
+}
+
+static int spectrum_write(const char *path, const v90m_spec_t *spec)
+{
+    uint8_t data[V90M_SPEC_HDR + V90M_SPEC_SLICES * V90M_SPEC_BANDS];
+    size_t n = v90m_spec_write(spec, data, sizeof data);
+    if (n < V90M_SPEC_HDR || n > sizeof data)
+        return -1;
+    FILE *out = fopen(path, "wb");
+    if (!out)
+        return -1;
+    int ok = fwrite(data, 1, n, out) == n;
+    if (fclose(out))
+        ok = 0;
+    if (!ok)
+        unlink(path);
+    return ok ? 0 : -1;
+}
+
+static void spectrum_save(int final)
+{
+    if (!spectrum_active || spectrum_saved)
+        return;
+    if (!final && (!spectrum_rx.frozen || !spectrum_tx.frozen))
+        return;
+    if (final)
+        v90m_spec_attach(modem, NULL, NULL);
+    spectrum_saved = 1;
+    int rx = spectrum_write(getenv("MODEMLAB_LIB_SPEC_RX"), &spectrum_rx);
+    int tx = spectrum_write(getenv("MODEMLAB_LIB_SPEC_TX"), &spectrum_tx);
+    fprintf(stderr, "MODEMLAB_SPECTRUM_SAVED rx=%d tx=%d rx_slices=%u tx_slices=%u\n",
+            rx == 0, tx == 0, (unsigned)spectrum_rx.n, (unsigned)spectrum_tx.n);
+}
+
+/* Public getters only: no inferred modem measurements. */
+static int phase2_text(char *reply, size_t len)
+{
+    v90m_phase2_t p;
+    int rc = v90m_get_phase2(modem, &p, sizeof p);
+    if (rc < 0) {
+        snprintf(reply, len, "ERR rc=%d", rc);
+        return rc;
+    }
+    snprintf(reply, len,
+             "OK mode=%d short=%d info0=%d ours=0x%x peer=0x%x probed=%d tilt_valid=%d tilt_db10=%d up_sym=%d up_bps=%d down_bps=%d mp_up_max=%d cp_down=%d projections=%d,%d,%d,%d,%d,%d",
+             (int)p.mode, (int)p.short_p2, (int)p.info0_exchanged,
+             (unsigned)p.ours.bits, (unsigned)p.peer.bits,
+             (int)p.probed, (int)p.tilt_valid, (int)p.tilt_db10,
+             (int)p.up_sym_rate, (int)p.up_bps, (int)p.down_bps,
+             (int)p.mp_up_max_bps, (int)p.cp_down_bps,
+             (int)p.info1d[0].max_rate, (int)p.info1d[1].max_rate,
+             (int)p.info1d[2].max_rate, (int)p.info1d[3].max_rate,
+             (int)p.info1d[4].max_rate, (int)p.info1d[5].max_rate);
+    return V90M_OK;
+}
+
+static int diagnostics_text(char *reply, size_t len)
+{
+    v90m_status s;
+    int rc = v90m_get_status(modem, &s, sizeof s);
+    if (rc < 0) {
+        snprintf(reply, len, "ERR rc=%d", rc);
+        return rc;
+    }
+    snprintf(reply, len,
+             "OK selected=%s phase=%d error=%d data=%d tx=%d rx=%d tx_sym=%d rx_sym=%d snr_db10=%d mp_snr_db10=%d rtd=%d echo_delay=%d retrains=%u renegotiations=%u reversals=%u cm=0x%x jm=0x%x cm_pcm=0x%x jm_pcm=0x%x echo_valid=%d echo_in_db10=%d echo_res_db10=%d near_loss_db10=%d far_loss_db10=%d vfc_valid=%d",
+             v90m_conn_name(s.diag.selected), (int)s.diag.phase, s.diag.error,
+             s.diag.data_reached, s.state.tx_bps, s.state.rx_bps,
+             s.tx_sym_rate, s.rx_sym_rate, s.stats.snr_db10, v90m_get_mp_snr(modem),
+             s.stats.rtd, s.stats.echo_delay, s.stats.retrains,
+             s.stats.renegotiations, s.stats.reversals, s.negotiation.cm_modes,
+             s.negotiation.jm_modes, s.negotiation.cm_pcm, s.negotiation.jm_pcm,
+             s.echo.valid, s.echo.in_db10, s.echo.res_db10,
+             s.echo.near_loss_db10, s.echo.far_loss_db10, s.vfc.valid);
+    return V90M_OK;
+}
 
 /* Native link diagnostics, not simulated frame counts. */
 static void report_link(void)
@@ -168,6 +261,10 @@ static int control_request(char *request, char *reply, size_t len, uint32_t samp
     v90m_get_state(modem, &state);
 
     if (!cmd || extra) return rc;
+    if (!strcmp(cmd, "diagnostics") && !a)
+        return diagnostics_text(reply, len);
+    if (!strcmp(cmd, "phase2") && !a)
+        return phase2_text(reply, len);
     if (!strcmp(cmd, "status") && !a) {
         v90m_ec_status st;
         v90m_link_status ls = {0};
@@ -217,7 +314,7 @@ static void control_poll(uint32_t samples)
     if (control_fd < 0) return;
     /* Bound the work per 10-ms audio block. */
     for (int i = 0; i < 8; ++i) {
-        char request[128], reply[512] = "ERR invalid request";
+        char request[128], reply[1024] = "ERR invalid request";
         struct sockaddr_un peer = {0};
         struct iovec io = {request, sizeof request - 1};
         union {
@@ -1303,8 +1400,10 @@ int main(int argc, char **argv)
             "READY libv90modem=%s mode=%s mask=0x%x\n",
             v90m_version(), profile, cfg.modulations);
 
+    spectrum_start();
     control_open();
     while (fread(rx, 1, BLOCK, stdin) == BLOCK) {
+        spectrum_save(0);
         control_poll((uint32_t)(blocks * BLOCK));
         if (control_abort) {
             fprintf(stderr, "MODEMLAB_LIBRARY_LINK_ABORTED\n");
@@ -1616,6 +1715,14 @@ int main(int argc, char **argv)
         close(dte_fd);
     }
 
+    {
+        char report[1024];
+        if (diagnostics_text(report, sizeof report) == V90M_OK)
+            fprintf(stderr, "MODEMLAB_LIBRARY_DIAGNOSTICS %s\n", report);
+        if (phase2_text(report, sizeof report) == V90M_OK)
+            fprintf(stderr, "MODEMLAB_LIBRARY_PHASE2 %s\n", report);
+    }
+    spectrum_save(1);
     control_close();
     v90m_destroy(modem);
     v90m_async_destroy(async_dte);

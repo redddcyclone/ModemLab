@@ -187,3 +187,9 @@ handshake or protocol success.
   separate; no invented terminal protocol.
 - D-Modem console provides x2-query, a read-only startup using native
   AT+X2UP=1 and LAPM, without a PBX exec menu or any automatic EEPROM write.
+
+- Live library diagnostics and Phase 2 expose native aggregate status,
+  V.8 menus, symbol rates, SNR, echo and INFO0/INFO1d projections, with
+  final reports in logs. Optional native startup RX/TX spectrograms are
+  saved as V9SP in bundles and readable/exportable as CSV from the CLI.
+  The linear host processing APIs remain separate from the G.711 SIP path.

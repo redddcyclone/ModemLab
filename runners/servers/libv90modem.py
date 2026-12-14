@@ -879,6 +879,8 @@ def run(args):
                                          MODEMLAB_LIB_OPTIONS=format(option_mask,"x"),
                                          MODEMLAB_V23_BYTES=str(v23_bytes),
                                          MODEMLAB_LIB_G711=law,
+                                         MODEMLAB_LIB_SPEC_RX=str((directory / "server-rx.v9sp").resolve()),
+                                         MODEMLAB_LIB_SPEC_TX=str((directory / "server-tx.v9sp").resolve()),
                                          **library_tuning.environment(tuning)),
                                 stdin=subprocess.PIPE,
                                 stdout=subprocess.PIPE,
