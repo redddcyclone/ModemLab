@@ -177,6 +177,35 @@ def external(peer, deadline):
     return "native_exit" if peer.process.poll() is not None else "duration"
 
 
+def v90_console_options(args, dsp):
+    """Preserve native profiles and expose operational V.91 settings."""
+    flags = {
+        "ME_V91_TRANSPARENT": {"off": "0", "request": "1", "require": "2"}.get(args.v91_transparent),
+        "ME_V91_CONTROL_CHANNEL": {"off": "0", "on": "1"}.get(args.v91_control_channel),
+        "ME_V91_SPECIFY_DIL": "1" if args.v91_specify_dil else None,
+        "ME_V91_STEPDOWN_WINDOW_MS": (str(args.v91_stepdown_ms)
+                                     if args.v91_stepdown_ms is not None else None),
+    }
+    selected = {key: value for key, value in flags.items() if value is not None}
+    if selected and (args.backend != "v90modem" or args.mode != "v91"):
+        raise ValueError("V.91 console settings require v90modem --mode v91")
+    if args.v91_stepdown_ms is not None and not 0 <= args.v91_stepdown_ms <= 2147483647:
+        raise ValueError("V.91 stepdown window must be 0..2147483647 ms")
+    if selected.keys() & dsp.keys():
+        raise ValueError("Do not set the same V.91 option with both named flags and --dsp")
+    dsp.update(selected)
+    if args.profile is None:
+        return None
+    if args.backend != "v90modem":
+        raise ValueError("--profile requires the native v90modem console")
+    if args.service or args.textphone:
+        raise ValueError("Use native AT commands to select a service when restoring a profile")
+    profile = args.profile.expanduser().resolve()
+    if not profile.parent.is_dir() or (profile.exists() and not profile.is_file()):
+        raise ValueError("Profile needs an existing parent directory and a regular file or new path")
+    return profile
+
+
 def run(args):
     config = load_config()
     backend = args.backend
@@ -187,7 +216,7 @@ def run(args):
         if backend != "dmodem":
             raise ValueError("V.18 textphone requires D-Modem")
         mode = "v21"
-    if args.seconds < 0 or not 0 <= args.rings <= 255 or args.handshake <= 0:
+    if args.seconds < 0 or (args.rings is not None and not 0 <= args.rings <= 255) or not 1 <= args.handshake <= 255:
         raise ValueError("Invalid runtime, ring count or handshake timeout")
     if args.rings and not args.listen:
         raise ValueError("--rings requires --listen")
@@ -208,6 +237,7 @@ def run(args):
     if audio and backend != "v90modem":
         raise ValueError("Console G.711/ptime controls require v90modem")
     dsp = native_controls.dsp_environment(args.dsp, backend)
+    profile = v90_console_options(args, dsp)
     native_sip = native_controls.sip_environment(args.sip, backend)
     commands = native_controls.at_commands(args.at)
     binary = project_path(server["repository"]) / ("build/dmodemd/dmodemd" if backend == "dmodem" else "sip_v90_modem")
@@ -227,7 +257,9 @@ def run(args):
               "line_options": line_args, "leased": args.leased,
               "voice_command_configured": bool(args.dsvd_audio),
               "sip_port": port if not hardware else None, "peer": peer_ip, "peer_port": remote_port, "bind": bind,
-              "dsp": dsp, "sip": native_sip, "audio": audio, "at": commands, "success": False}
+              "dsp": dsp, "sip": native_sip, "audio": audio, "at": commands,
+              "native_profile": str(profile) if profile is not None else None,
+              "native_profile_preserved": profile is not None, "success": False}
     try:
         if capture is not None:
             capture.start()
@@ -243,9 +275,14 @@ def run(args):
             peer = V90ModemCaller(binary, directory, port, args.handshake, remote_port, mode=mode)
             peer.console_network = {"bind": bind, "registrar": f"{peer_ip}:{remote_port}", "listen": args.listen}
             peer.sip_audio = audio
+            peer.native_profile = profile
         peer.native_dsp = dsp
         peer.start()
-        if args.textphone:
+        if profile is not None:
+            # AT settings (including Q/V/E, S0 and +MS) belong to the
+            # upstream profile. Do not initialize over a restored profile.
+            print(f"Native profile: {profile} (startup AT initialization skipped)", flush=True)
+        elif args.textphone:
             from textphone import configure
             configure(peer, *TEXT_MODES[args.textphone])
         elif backend == "dmodem" and (hardware or args.listen):
@@ -262,7 +299,8 @@ def run(args):
             configure_service(peer, args.service, command, args.handshake)
         if args.leased:
             command("AT&L" + ("1" if args.leased == "2" else "2"))
-        command("ATS0=" + str(args.rings))
+        if args.rings is not None or profile is None:
+            command("ATS0=" + str(args.rings if args.rings is not None else 0))
         for text in commands:
             command(text)
         # Native modem remains responsible for ATD/ATA, escape, MOH and hangup.
@@ -332,7 +370,15 @@ def main():
     parser.add_argument("--usb-wb-rx-gain", type=float)
     parser.add_argument("--leased", choices=("2", "4"), help="Native two/four-wire leased line")
     parser.add_argument("--listen", action="store_true")
-    parser.add_argument("--rings", type=int, default=0)
+    parser.add_argument("--rings", type=int, help="Override S0 (default 0 without a native profile)")
+    parser.add_argument("--profile", type=Path,
+                        help="Native v90modem stored-profile file; preserve restored AT settings")
+    parser.add_argument("--v91-transparent", choices=("off", "request", "require"),
+                        help="V.91 transparent request; require clears down if not granted")
+    parser.add_argument("--v91-control-channel", choices=("on", "off"))
+    parser.add_argument("--v91-specify-dil", action="store_true")
+    parser.add_argument("--v91-stepdown-ms", type=int,
+                        help="Repeated RX failure rate-stepdown window; 0 disables")
     parser.add_argument("--peer-host")
     parser.add_argument("--peer-port", type=int)
     parser.add_argument("--local-port", type=int)

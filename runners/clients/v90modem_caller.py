@@ -123,6 +123,9 @@ class V90ModemCaller:
             "--verbose",
         ]
 
+        profile = getattr(self, "native_profile", None)
+        if profile is not None:
+            command.extend(("--profile", str(Path(profile).resolve())))
         if not network:
             command.append("--exit-after-call")
         command.extend(sip_audio.v90_options(getattr(self, "sip_audio", {}), self.mode, env))

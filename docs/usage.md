@@ -1040,3 +1040,60 @@ validates remaining parameter combinations. Values are reapplied at carrier
 connection rather than lost when the EC endpoint is reset. The existing
 `--library-option decision-events` also drains native decision records into
 call logs (including shadow decisions, which are not actual actions).
+
+### Persistent native v90modem profiles
+
+```sh
+mkdir -p "$HOME/.config/modemlab"
+chmod 700 "$HOME/.config/modemlab"
+./lab console v90modem --mode v34 --profile "$HOME/.config/modemlab/v90.conf"
+```
+
+On the control PTY, configure your AT settings and use `AT&W0` to save
+profile 0, `AT&Y0` to choose it at power-on, `ATZ0` to recall it,
+`AT&V` to inspect and `AT&F` to restore factory settings. Profile 1 is
+also supported. A .json suffix selects the native JSON writer; the upstream
+loads and validates either format. A missing file is allowed; native save
+commands create it. Stored numbers use the native &Z/+ASTO implementation.
+The profile is intentionally outside the transient bundle (use a private
+location and one active modem per profile file). With --profile, ModemLab
+skips its usual AT initialization, leaves S0 untouched unless --rings is
+explicit, and does not force E/Q/V, +MR or +MS. --mode and --handshake still
+set the native factory/startup defaults; stored settings can override them.
+The --listen switch still selects the network role, independently of S0.
+A quiet/numeric profile may not be compatible with the automatic --at or
+--rings command helper; use the interactive control PTY in that case.
+
+### Native V.91 negotiation controls
+
+```sh
+./lab console v90modem --mode v91 --v91-transparent request
+./lab console v90modem --mode v91 --listen --rings 1 --v91-transparent require
+./lab console v90modem --mode v91 --v91-control-channel off --v91-specify-dil
+./lab console v90modem --mode v91 --v91-stepdown-ms 0
+```
+
+Transparent request may fall back to non-transparent V.91; require sets
+INFO bit 41 and clears down if the peer refuses. A grant needs both native
+CP grants and an unrestricted codeword-exact channel. Do not assume 64k
+transparent mode will work through an analogue ATA or transcoding path.
+The existing run/server DSP flags expose the same upstream values for
+noninteractive calls, e.g. --answer-dsp ME_V91_TRANSPARENT=1 and
+--caller-dsp ME_V91_SPECIFY_DIL=1. Native controls are requests, not a
+claim of negotiated mode or successful transfer.
+
+### Native V.54 / V.250 diagnostic operations
+
+Use `./lab console v90modem --mode v34` (or --external) and establish a
+call. The split control PTY remains in command mode. Use `AT+TLDL=1`
+for the local digital interface loop, then DATA on the data PTY. Send
+`AT+TLDL=0` to restore the normal routes. To invoke the upstream finite
+BER/block-error controller while the loop is active, issue
+`AT+TTER=3,511,100,1`, query progress with `AT+TTER?` and counters with
+`AT+TNUM?`; stop with `AT+TTER=0`. `AT+TSELF=1` / `AT+TRES?`
+invoke/read the native partial self-check, also available while idle.
+These operations are native, not ModemLab test cases. The local digital
+loop and its error controller do not measure the SIP/remote-modem path.
+For the V.91-specific loop 3 on a connected V.91 call, the native &T3 and
+&T0 controls request activation/deactivation; the native implementation
+can refuse them. Remote digital and generic analogue loops are not claimed.

@@ -162,3 +162,10 @@ handshake or protocol success.
   survive the native reset at connection. Explicit policies retain their
   negotiation constraints; automatic MNP enable is answerer-only. Native
   decision records are logged when the existing decision-events option is used.
+
+- v90modem interactive console supports native persistent stored profiles
+  (Cisco-style/JSON), without overwriting restored AT settings. V.91
+  transparent request/require, control-channel selection, specified DIL
+  and stepdown window are named console switches. Native V.250 local loop,
+  finite error controller, partial self-check and V.91 loop 3 are accessible
+  on the original control PTY and documented; no duplicate diagnostic tests.
