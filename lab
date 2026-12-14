@@ -103,6 +103,8 @@ Usage:
   ./lab voice-data {v61|v70|all|selftest}
   ./lab bin-native {terminal|transfer|modem|all|selftest}
   ./lab x2-host render DIRECTORY --extension NUMBER [--implementation python|go]
+  ./lab x2-host prepare DIRECTORY --extension NUMBER [--implementation python|go] [--pbx ari|asterisk|freeswitch]
+  ./lab pbx {list|build|stage|run} [TARGET] [OPTIONS]
   ./lab x2-host selftest
   ./lab bbs {terminal|download-text|download-binary|all|selftest|file} [--mode v32bis|v34] [--file FILE]
   ./lab replay {fixtures|answer|caller|hst|fields|levels|pcap|streams|selftest} [FILE]
@@ -417,6 +419,13 @@ main() {
             PYTHON="$(find_python)" || return 1
 
             "$PYTHON" "$ROOT/runners/common/replay_runner.py" "$@"
+            ;;
+
+        pbx)
+            shift
+            local PYTHON
+            PYTHON="$(find_python)" || return 1
+            "$PYTHON" "$ROOT/runners/common/pbx_frontend.py" "$@"
             ;;
 
         x2-host)

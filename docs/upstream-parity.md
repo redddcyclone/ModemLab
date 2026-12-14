@@ -169,3 +169,13 @@ handshake or protocol success.
   and stepdown window are named console switches. Native V.250 local loop,
   finite error controller, partial self-check and V.91 loop 3 are accessible
   on the original control PTY and documented; no duplicate diagnostic tests.
+
+- D-Modem operational PBX build/stage/run exposes ARI and diagnostic ARI,
+  local Asterisk modules, CLEARMODE codec, FreeSWITCH modules and native
+  FreePBX packaging. No automatic live PBX changes or upstream tests.
+- V.80 external binary DTE console exposes native +ES/+ESA/+ITF, including
+  transparent and framed sub-mode controls owned by the external application.
+- x2-host prepare uses current tracked D-Modem sources and native query-first
+  menu for ARI/Asterisk/FreeSWITCH, without a synthetic fixture or automatic
+  feature changes. Live PBX setup and physical Courier compatibility remain
+  environment-dependent.

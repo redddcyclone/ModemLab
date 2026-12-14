@@ -20,10 +20,11 @@ PIN="eca65efb557680bd723bb46d3124465fc7dd9d9b"
 PROFILE="modemlab-x2upgrade"
 QUERY=b'\r\n+X2UP: QUERIED,"0000000000000001",015,015\r\n'
 
-def revision(repo):
+def revision(repo, frozen=True):
     head=subprocess.check_output(["git","-C",str(repo),"rev-parse","HEAD"],text=True).strip()
     dirty=subprocess.check_output(["git","-C",str(repo),"status","--porcelain","--untracked-files=no"],text=True).strip()
-    require(head==PIN and not dirty,"D-Modem must match its clean frozen revision")
+    require(not dirty and (not frozen or head==PIN),
+            "D-Modem must have clean tracked sources" + (" at the frozen revision" if frozen else ""))
     return head
 
 def safe_path(path):
@@ -48,8 +49,8 @@ def render(destination, implementation, extension, timeout, idle, python):
 def hash_file(path):
     return hashlib.sha256(path.read_bytes()).hexdigest()
 
-def stage(repo,destination,implementation,extension,timeout,idle):
-    before=revision(repo)
+def stage(repo,destination,implementation,extension,timeout,idle,*, operational=False,pbx="asterisk",ari_app="dmodem"):
+    before=revision(repo, frozen=not operational)
     destination=destination.resolve()
     interpreter=Path(sys.executable).resolve()
     # Prefer a stable system interpreter rather than the lab's venv.
@@ -74,11 +75,38 @@ def stage(repo,destination,implementation,extension,timeout,idle):
                        env=env,check=True,timeout=180)
         host.chmod(0o700)
         executable=[str(host)]
-    require(revision(repo)==before,"Upstream changed while staging")
-    for name,content in (("dmodem.conf",profile),("extensions.conf",dialplan)):
+    require(revision(repo, frozen=not operational)==before,"Upstream changed while staging")
+    if operational and pbx == "ari":
+        if not re.fullmatch(r"[A-Za-z0-9_-]+", ari_app):
+            raise ValueError("Invalid ARI application name")
+        dialplan=f"[{PROFILE}]\nexten => {extension},1,Stasis({ari_app},{PROFILE})\n same => n,Hangup()\n"
+    if operational and pbx == "freeswitch":
+        from xml.etree.ElementTree import Element, SubElement, tostring
+        node=Element("profile", name=PROFILE)
+        for key,value in (("mode","exec"),("init","AT+X2UP=1"),
+                          ("command",profile.split("command = ",1)[1].strip())):
+            SubElement(node,"param",name=key,value=value)
+        ext=Element("extension",name=PROFILE)
+        cond=SubElement(ext,"condition",field="destination_number",expression="^"+extension+"$")
+        SubElement(cond,"action",application="dmodem",data=PROFILE)
+        SubElement(cond,"action",application="hangup")
+        files=(("profile.xml",tostring(node,encoding="unicode")+"\n"),
+               ("dialplan.xml",tostring(ext,encoding="unicode")+"\n"))
+    else:
+        files=(("dmodem.conf",profile),("extensions.conf",dialplan))
+    for name,content in files:
         path=destination/name
         path.write_text(content)
         path.chmod(0o600)
+    if operational:
+        meta={"revision":before,"implementation":implementation,"extension":extension,
+              "profile":PROFILE,"pbx":pbx,"host_sha256":hash_file(host),
+              "deployed":False,"source_unchanged":revision(repo,frozen=False)==before}
+        (destination/"manifest.json").write_text(json.dumps(meta,indent=2)+"\n")
+        require(meta["source_unchanged"],"Upstream changed while preparing host")
+        print(json.dumps(meta,indent=2),flush=True)
+        print("Prepared native query-first menu. Review and include the generated snippets in your PBX; grant its service user access to the private host directory and log. No call or feature write was performed.")
+        return meta
     # A read-only fixture against the staged *real* executable, with no
     # DMODEM_CONTROL fd and a synthetic report, cannot change any modem.
     env={k:v for k,v in os.environ.items() if not k.startswith("DMODEM_")}
@@ -128,19 +156,25 @@ def main():
     parser=argparse.ArgumentParser(description=__doc__)
     sub=parser.add_subparsers(dest="action",required=True)
     sub.add_parser("selftest")
-    p=sub.add_parser("render")
-    p.add_argument("directory",type=Path)
-    p.add_argument("--implementation",choices=("python","go"),default="python")
-    p.add_argument("--extension",required=True)
-    p.add_argument("--timeout",type=float,default=60)
-    p.add_argument("--idle",type=float,default=300)
+    for action in ("render","prepare"):
+        p=sub.add_parser(action)
+        p.add_argument("directory",type=Path)
+        p.add_argument("--implementation",choices=("python","go"),default="python")
+        p.add_argument("--extension",required=True)
+        p.add_argument("--timeout",type=float,default=60)
+        p.add_argument("--idle",type=float,default=300)
+        if action=="prepare":
+            p.add_argument("--pbx",choices=("ari","asterisk","freeswitch"),default="ari")
+            p.add_argument("--ari-app",default="dmodem")
     args=parser.parse_args()
     if args.action=="selftest":
         return 0 if selftest() else 1
     config=load_config()
     repo=project_path(config["servers"]["dmodem"]["repository"])
     try:
-        stage(repo,args.directory,args.implementation,args.extension,args.timeout,args.idle)
+        stage(repo,args.directory,args.implementation,args.extension,args.timeout,args.idle,
+              operational=args.action=="prepare",pbx=getattr(args,"pbx","asterisk"),
+              ari_app=getattr(args,"ari_app","dmodem"))
         return 0
     except Exception as exc:
         print(f"[ERROR] {exc}",file=sys.stderr)

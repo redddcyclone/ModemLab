@@ -1097,3 +1097,64 @@ loop and its error controller do not measure the SIP/remote-modem path.
 For the V.91-specific loop 3 on a connected V.91 call, the native &T3 and
 &T0 controls request activation/deactivation; the native implementation
 can refuse them. Remote digital and generic analogue loops are not claimed.
+
+### Native D-Modem PBX frontends
+
+```sh
+./lab pbx list
+./lab pbx build dmodem-ari
+./lab pbx run dmodem-ari --config /path/to/dmodem.conf --verbose
+./lab pbx build dmodem-ari-diag
+./lab pbx build app_dmodem --define ASTERISK_INCLUDE_DIR=/usr/include
+./lab pbx build codec_clearmode
+./lab pbx build mod_dmodem
+./lab pbx build freepbx_module
+./lab pbx stage dmodem-ari ./ari-stage
+```
+
+Builds use the checked-out D-Modem and a separate build directory per
+revision and target, with upstream tests disabled. The native build still
+needs its own dependencies and PBX headers where applicable. No package
+installation, PBX reload, configuration replacement or service enablement
+is automatic. Stage uses native CMake install components with DESTDIR,
+not the live system. The ARI frontend runs alongside the local Asterisk;
+configure its ARI user, URL, application and Stasis dialplan using the
+upstream docs. The diagnostic ARI/module variants expose native live stats.
+Asterisk's app_dmodem binary is for local use only per upstream licensing;
+prefer ARI when distributing a solution. The FreePBX package path is printed;
+its native UI and fwconsole commands remain in FreePBX, not reimplemented.
+
+### V.80 operational DTE
+
+```sh
+./lab console dmodem --mode v34 --service v80 --external
+./lab console dmodem --mode v32bis --service v80 --listen --rings 1 --external \\
+  --v80-esa 2,0,0,0,1,0,22,22 --v80-itf 383,128,0
+```
+
+The external application owns the binary PTY and native EM shielding,
+transparent SYN/hunt, framed HDLC and in-band rate/retrain/control codes.
++ESA accepts eight native values, +ITF three; the modem validates supported
+combinations. The session starts transparent; the external DTE switches
+sub-mode using upstream V.80 codes. No fixed frames or payload required.
+
+### Operational x2 host preparation
+
+```sh
+./lab x2-host prepare ./x2-ari --extension 5553000 --pbx ari
+./lab x2-host prepare ./x2-asterisk --extension 5553000 --pbx asterisk --implementation go
+./lab x2-host prepare ./x2-fs --extension 5553000 --pbx freeswitch
+```
+
+Prepare follows the clean tracked checkout, copies/builds the original
+host and writes PBX-specific profile/dialplan snippets. Unlike the legacy
+render qualification command, prepare does not run a synthetic exchange.
+Use only a dedicated lab extension and merge snippets into the existing
+configuration (FreeSWITCH profile and extension XML fragments). ARI uses
+Stasis and the configurable --ari-app name; app_dmodem uses DModem().
+The native menu first queries the Courier; applying a feature change is
+an explicit caller operation. It requires native PBX exec/control support,
+LAPM, compatible firmware and feature-upgrade permission on the Courier.
+No changes are applied during preparation. Set service-user permissions
+for the host and log before activating the dialplan; firmware and NVRAM
+changes remain entirely the upstream host's responsibility.

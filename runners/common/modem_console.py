@@ -36,7 +36,7 @@ TEXT_MODES = {
 # Service selection configures the upstream DTE only. It does not generate
 # SMS, alarm frames, fax pages or speech, or require a particular result.
 SERVICES = {
-    "sms": ("dmodem",), "contactid": ("dmodem",),
+    "sms": ("dmodem",), "contactid": ("dmodem",), "v80": ("dmodem",),
     "voice": ("dmodem",), "asvd": ("dmodem",), "dsvd": ("dmodem",),
     "fax-1": ("dmodem", "v90modem"),
     "fax-2": ("dmodem",),
@@ -80,6 +80,34 @@ def line_options(args):
     if args.misdn_noflip:
         out.append("--misdn-noflip")
     return hardware, out
+
+
+def configure_v80(args, command):
+    # Initial native sub-mode is transparent; an external DTE owns EM
+    # shielding, HDLC frame boundaries and all in-band commands.
+    for value in ("AT+ES=6,,8",
+                  "AT+ESA=" + args.v80_esa,
+                  "AT+ITF=" + args.v80_itf, "AT+ER=1"):
+        command(value)
+
+
+def v80_options(args):
+    if args.service != "v80":
+        if args.v80_esa is not None or args.v80_itf is not None:
+            raise ValueError("V.80 settings require --service v80")
+        return
+    if args.backend != "dmodem" or not args.external:
+        raise ValueError("V.80 requires D-Modem and --external (binary DTE)")
+    if args.mode not in ("v32bis", "v34"):
+        raise ValueError("Select V.32bis or V.34 for the V.80 console")
+    import re
+    args.v80_esa = args.v80_esa if args.v80_esa is not None else "0,0,0,0,0,0,255,255"
+    args.v80_itf = args.v80_itf if args.v80_itf is not None else "383,128,0"
+    for name, value, count in (("ESA", args.v80_esa, 8), ("ITF", args.v80_itf, 3)):
+        if not re.fullmatch(r"[0-9]+(?:,[0-9]+){" + str(count - 1) + "}", value):
+            raise ValueError("Invalid V.80 +" + name + " parameter list")
+    # D-Modem's AT interpreter validates parameter ranges and supported
+    # modes; the console does not implement its own V.80 state machine.
 
 
 def configure_service(peer, service, command, handshake):
@@ -211,6 +239,7 @@ def run(args):
     backend = args.backend
     server = config["servers"][backend]
     hardware, line_args = line_options(args)
+    v80_options(args)
     mode = args.mode
     if args.textphone:
         if backend != "dmodem":
@@ -253,6 +282,7 @@ def run(args):
                                 include_tcp=native_sip.get("SIP_TCP") == "yes" or native_sip.get("SIP_T38") == "tcp")
     result = {"backend": backend, "mode": mode, "textphone": args.textphone,
               "service": args.service, "listen": args.listen,
+              "v80_esa": args.v80_esa, "v80_itf": args.v80_itf,
               "transport": "alsa" if args.alsa else "usb" if args.usb else "misdn" if args.misdn else "sip",
               "line_options": line_args, "leased": args.leased,
               "voice_command_configured": bool(args.dsvd_audio),
@@ -295,7 +325,9 @@ def run(args):
             peer.initialize()
         command = ((lambda text: at(peer.port, text, peer.transcript)) if backend == "dmodem"
                    else (lambda text: at_command(peer.control, text, peer.transcript)))
-        if args.service:
+        if args.service == "v80":
+            configure_v80(args, command)
+        elif args.service:
             configure_service(peer, args.service, command, args.handshake)
         if args.leased:
             command("AT&L" + ("1" if args.leased == "2" else "2"))
@@ -355,6 +387,10 @@ def main():
     service = parser.add_mutually_exclusive_group()
     service.add_argument("--textphone", choices=tuple(TEXT_MODES))
     service.add_argument("--service", choices=tuple(SERVICES))
+    parser.add_argument("--v80-esa", metavar="A,B,C,D,E,F,SYN1,SYN2",
+                        help="Native +ESA synchronous access parameters")
+    parser.add_argument("--v80-itf", metavar="OFF,ON,PERIOD",
+                        help="Native +ITF flow control thresholds and report interval")
     line = parser.add_mutually_exclusive_group()
     line.add_argument("--alsa", metavar="PCM")
     line.add_argument("--usb", metavar="DEVICE")
