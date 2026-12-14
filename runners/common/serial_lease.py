@@ -12,7 +12,7 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from configuration import ROOT, load_config, RESERVED_ORIGINATORS
-from lab_cli import new_bundle, archive_bundle
+from lab_cli import new_bundle, archive_bundle, route_prefix, bundle_component
 
 sys.path.insert(0, str(ROOT / "windows"))
 from serial_map import read_map
@@ -274,6 +274,26 @@ def supervise(bridge, command, directory):
         stop_child(child)
 
 
+def managed_route(name, command, servers):
+    # lab invokes Python SCRIPT CALLER ANSWERER [OPTIONS].
+    # Do not infer a destination for serial-probe or arbitrary commands.
+    if (len(command) < 4 or Path(command[1]).name not in ("orchestrator.py", "serial_modem.py")
+            or command[2] != name):
+        return bundle_component(name), None, None
+    answerer = command[3]
+    if answerer not in servers:
+        return route_prefix(name, "unknown"), None, None
+    mode = None
+    if Path(command[1]).name == "orchestrator.py":
+        mode = "v90"
+        for i, arg in enumerate(command[4:], 4):
+            if arg == "--mode" and i + 1 < len(command):
+                mode = command[i + 1]
+            elif arg.startswith("--mode="):
+                mode = arg.split("=", 1)[1]
+    return route_prefix(name, answerer, mode), answerer, mode
+
+
 def managed(name, command):
     if (
         not LOCAL.is_file()
@@ -309,12 +329,13 @@ def managed(name, command):
             f"RFC2217 port mismatch for {name}"
         )
 
-    directory = new_bundle(
-        config, f"managed-{name}"
-    ).resolve()
+    prefix, answerer, mode = managed_route(name, command, config.get("servers", {}))
+    directory = new_bundle(config, prefix).resolve()
 
     result = {
         "modem": name,
+        "answerer": answerer,
+        "server_mode": mode,
         "device": entry["device"],
         "port": entry["port"],
         "returncode": None,

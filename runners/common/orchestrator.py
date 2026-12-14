@@ -13,7 +13,7 @@ import time
 from pathlib import Path
 
 from configuration import ROOT, load_config, modem_config, dial_number, originator_kind
-from lab_cli import new_bundle, archive_bundle
+from lab_cli import new_bundle, archive_bundle, route_prefix
 from live_log import LiveLog
 from modem_profiles import resolve_modem
 from roundtrip import parse_rate, parse_size
@@ -642,6 +642,11 @@ def build_plan(config, args):
         )),
     ]
 
+    if getattr(args, "pcm_upstream", False):
+        if args.server != "v90modem" or args.mode != "v92":
+            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
+        server_cmd.append("--pcm-upstream")
+
     if args.server == "binmodem":
         from binmodem_echo import binary_for
         from configuration import project_path
@@ -698,6 +703,7 @@ def build_plan(config, args):
         ),
         "server_name": args.server,
         "server_mode": args.mode,
+        "pcm_upstream_requested": getattr(args, "pcm_upstream", False),
         "client_mode": args.client_mode,
         "size": size,
         "rate_bps": rate,
@@ -865,6 +871,11 @@ def build_manual_plan(config, args):
     if args.server == "binmodem":
         command.append("--echo")
 
+    if getattr(args, "pcm_upstream", False):
+        if args.server != "v90modem" or args.mode != "v92":
+            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
+        command.append("--pcm-upstream")
+
     command.extend(["--error-control", policy])
 
     if peer_raw:
@@ -875,6 +886,7 @@ def build_manual_plan(config, args):
         "peer_raw_confirmed": peer_raw,
         "server_name": args.server,
         "server_mode": args.mode,
+        "pcm_upstream_requested": getattr(args, "pcm_upstream", False),
         "extension": str(server["extension"]),
         "wait_seconds": wait,
         "hold_seconds": hold,
@@ -1034,12 +1046,10 @@ def execute_one(config, plan, show_json=False):
     manual = plan.get("kind") == "manual"
     software = plan.get("kind") == "software"
 
-    prefix = (
-        "sip-call-selftest" if plan.get("selftest")
-        else "software-call" if software
-        else "manual-call" if manual
-        else "call"
-    )
+    prefix = route_prefix(plan.get("modem", "manual" if manual else "unknown"),
+                          plan.get("server_name"), plan.get("server_mode"))
+    if plan.get("selftest"):
+        prefix = "sip-call-selftest-" + prefix
 
     directory = new_bundle(config, prefix)
 
@@ -1133,7 +1143,8 @@ def execute_one(config, plan, show_json=False):
 
 def execute_series(config, plan, count, delay, show_json=False):
     directory = new_bundle(
-        config, "call-series"
+        config, "series-" + route_prefix(plan.get("modem", "manual"),
+                                          plan.get("server_name"), plan.get("server_mode"))
     )
 
     series_plan = {
@@ -1291,6 +1302,8 @@ def main():
     add_isdn_option(parser)
     add_peer_option(parser)
 
+    parser.add_argument("--pcm-upstream", action="store_true",
+                        help="Explicitly offer V.92 PCM upstream on the v90modem answerer")
     parser.add_argument("--json", action="store_true", help="Also print the full JSON report")
     args = parser.parse_args()
 
@@ -1311,6 +1324,8 @@ def main():
         config = load_config()
 
         kind = originator_kind(config, args.modem)
+        if args.pcm_upstream and (args.server != "v90modem" or args.mode != "v92"):
+            raise ValueError("--pcm-upstream requires v90modem in v92 mode")
 
         if kind == "manual":
             plan = build_manual_plan(config, args)

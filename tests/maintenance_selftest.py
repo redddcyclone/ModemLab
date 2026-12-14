@@ -122,6 +122,33 @@ class Maintenance(unittest.TestCase):
                 self.assertEqual(build("dmodem", root), 1)
             self.assertFalse(receipt.exists())
 
+    def test_readable_bundle_names(self):
+        from datetime import datetime
+        from lab_cli import route_prefix
+        from serial_lease import managed_route
+        servers = {"v90modem": {}, "dmodem": {}}
+        command = ["python", "/lab/orchestrator.py", "courier", "v90modem", "--mode=v92"]
+        self.assertEqual(managed_route("courier", command, servers),
+                         ("courier-to-v90modem-v92", "v90modem", "v92"))
+        self.assertEqual(managed_route("courier", command[:4], servers),
+                         ("courier-to-v90modem-v90", "v90modem", "v90"))
+        self.assertEqual(managed_route("courier", ["python", "serial_probe.py", "courier"], servers),
+                         ("courier", None, None))
+        self.assertNotIn("/", route_prefix("../caller", "answerer"))
+        stamp = datetime(2026, 12, 13, 13, 10, 56)
+        with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"MODEMLAB_ARTIFACT_DIR": tmp}), patch("lab_cli.datetime") as clock:
+            clock.now.return_value = stamp
+            prefix = "courier-to-v90modem-v92"
+            first = new_bundle({}, prefix)
+            self.assertEqual(first.name, prefix + "-20261213-131056")
+            self.assertEqual(first.stat().st_mode & 0o777, 0o700)
+            second = new_bundle({}, prefix)
+            self.assertEqual(second.name, first.name + "-02")
+            self.assertEqual(archive_bundle(first), 0)
+            third = new_bundle({}, prefix)
+            self.assertEqual(third.name, first.name + "-03")
+            self.assertTrue(first.with_name(first.name + ".tgz").is_file())
+
     def test_archive(self):
         with tempfile.TemporaryDirectory() as tmp, patch.dict(os.environ, {"MODEMLAB_ARTIFACT_DIR": tmp}):
             p = Path(tmp) / "valuable"
