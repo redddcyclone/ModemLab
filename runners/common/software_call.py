@@ -324,8 +324,8 @@ def build_software_plan(config, args):
         "client_at": native_controls.endpoint_at(getattr(args, "client_at", []), args.modem, "caller"),
         "bin_answer_argv": native_controls.bin_answer_argv(args),
         "bin_caller_environment": native_controls.bin_environment(args.modem, client_mode, getattr(args, "bin_caller_pcm_upstream", "auto"), getattr(args, "bin_caller_qc", "auto")),
-        "library_answer": library_tuning.settings(getattr(args, "library_answer", []), args.server, args.mode, "answerer"),
-        "library_caller": library_tuning.settings(getattr(args, "library_caller", []), args.modem, client_mode, "caller"),
+        "library_answer": library_tuning.settings(getattr(args, "library_answer", []), args.server, args.mode, "answerer", policy, compression),
+        "library_caller": library_tuning.settings(getattr(args, "library_caller", []), args.modem, client_mode, "caller", policy, compression),
         "library_recovery": recovery,
         "library_cleardown": library_recovery.validate_cleardown(
             getattr(args, "library_cleardown", False), *pair, args.mode, policy),

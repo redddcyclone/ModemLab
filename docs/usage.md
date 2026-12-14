@@ -973,3 +973,70 @@ these commands do not insert/drop audio or fabricate a network impairment.
 The native API determines whether reports are applicable. An approximate
 zero hint denotes unknown displacement. The bridge also reports its real
 LAPM/MNP counters to native decision diagnostics during calls.
+
+### Fine-grained native libv90modem error-control configuration
+
+The existing repeatable `--library-answer FIELD=VALUE` and
+`--library-caller FIELD=VALUE` switches also accept the public EC fields.
+For example:
+
+```sh
+./lab run libv90modem libv90modem --mode v34 --error-control lapm \\
+  --library-answer lapm_k_rx=16 --library-caller lapm_k_tx=16 \\
+  --library-answer lapm_fcs32=0 --library-caller lapm_fcs32=0
+./lab server libv90modem v32bis --error-control mnp \\
+  --library-answer mnp_framing=2 --library-answer mnp_k=4
+./lab server libv90modem v34 --library-answer mnp_enable=1
+```
+
+All values are integers, with flags 0/1. Defaults remain native. The full
+list (names correspond to the native structure, flattened with underscores):
+
+| Field | Range |
+| --- | --- |
+| `ec_detect` | 0..1 |
+| `ec_fallback` | 0..1 |
+| `ec_t400_ms` | 0..2147483647 |
+| `ec_establish_ms` | 0..2147483647 |
+| `ec_comp_policy` | 0..2 |
+| `lapm_use_xid` | 0..1 |
+| `lapm_k_tx` | 1..32 |
+| `lapm_k_rx` | 1..127 |
+| `lapm_n401_tx` | 1..256 |
+| `lapm_n401_rx` | 1..256 |
+| `lapm_fcs32` | 0..1 |
+| `lapm_v42bis_tx` | 0..1 |
+| `lapm_v42bis_rx` | 0..1 |
+| `lapm_v42bis_p1` | 512..2048 |
+| `lapm_v42bis_p2` | 6..250 |
+| `lapm_v44_tx` | 0..1 |
+| `lapm_v44_rx` | 0..1 |
+| `lapm_v44_p1_tx` | 256..2048 |
+| `lapm_v44_p1_rx` | 256..2048 |
+| `lapm_v44_p2_tx` | 32..255 |
+| `lapm_v44_p2_rx` | 32..255 |
+| `lapm_v44_p3_tx` | 512..8192 |
+| `lapm_v44_p3_rx` | 512..8192 |
+| `lapm_t401_ms` | 1..2147483647 |
+| `lapm_t403_ms` | 0..2147483647 |
+| `lapm_n400` | 1..2147483647 |
+| `mnp_enable` | 0..1 |
+| `mnp_k` | 1..8 |
+| `mnp_n401` | 1..256 |
+| `mnp_opt` | 0..3 |
+| `mnp_framing` | 2..3 |
+| `mnp_t401_min_ms` | 500..60000 |
+| `mnp_n400` | 1..255 |
+
+MNP enable is available on conventional MNP answerers in automatic policy;
+explicit MNP already enables it. The HST path retains its own link policy.
+RAW has no EC endpoint controls. Fallback cannot override a required
+protocol; detection cannot override MNP/HST or V.92 Quick Connect.
+Directional compression flags require automatic compression selection.
+`ec_comp_policy` is the native encoder policy (0 automatic, 1 always,
+2 never); it does not force a peer's compression negotiation. XID initiation
+is caller-only, establishment timeout answerer-only. The native library
+validates remaining parameter combinations. Values are reapplied at carrier
+connection rather than lost when the EC endpoint is reset. The existing
+`--library-option decision-events` also drains native decision records into
+call logs (including shadow decisions, which are not actual actions).

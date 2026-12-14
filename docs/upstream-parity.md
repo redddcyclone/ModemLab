@@ -155,3 +155,10 @@ handshake or protocol success.
   on a separate same-UID channel. Received breaks are logged at the native
   read boundary. Native link counters feed decision diagnostics. Notifications
   describe real host observations and do not themselves alter the bearer.
+
+- Native EC configuration now shares the repeatable library caller/answerer
+  tuning flags: LAPM windows, N401, FCS, XID, timers, directional V.42bis/V.44
+  settings, encoder policy and MNP answering/framing/window/timers. Values
+  survive the native reset at connection. Explicit policies retain their
+  negotiation constraints; automatic MNP enable is answerer-only. Native
+  decision records are logged when the existing decision-events option is used.

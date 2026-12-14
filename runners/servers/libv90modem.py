@@ -494,7 +494,7 @@ def run(args):
 
     strict_pair = bool(config["servers"]["libv90modem"].get("direct_sip", False))
     requested_options = getattr(args, "library_option", [])
-    tuning = library_tuning.settings(getattr(args, "library_answer", []), "libv90modem", args.mode, "answerer")
+    tuning = library_tuning.settings(getattr(args, "library_answer", []), "libv90modem", args.mode, "answerer", args.error_control, compression)
     options = (library_options.validate(requested_options, "libv90modem", "libv90modem", args.mode)
                if strict_pair else native_controls.answer_options(requested_options, args.mode))
     if options and args.smoke:

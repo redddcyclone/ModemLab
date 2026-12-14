@@ -275,6 +275,59 @@ static void configure_compression(v90m_ec_cfg *cfg)
         !strcmp(compression_profile, "v44");
 }
 
+/* Apply the same requested public fields at create and at CONNECTED reset.
+ * The native API validates ranges and combinations. No codec is replaced. */
+static int configure_ec_fields(v90m_ec_cfg *cfg)
+{
+    if (config_int("MODEMLAB_LIB_CFG_EC_DETECT", &cfg->detect)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_EC_FALLBACK", &cfg->fallback)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_EC_T400_MS", &cfg->t400_ms)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_EC_ESTABLISH_MS", &cfg->establish_ms)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_EC_COMP_POLICY", &cfg->comp_policy)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_USE_XID", &cfg->lapm.use_xid)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_K_TX", &cfg->lapm.k_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_K_RX", &cfg->lapm.k_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_N401_TX", &cfg->lapm.n401_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_N401_RX", &cfg->lapm.n401_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_FCS32", &cfg->lapm.fcs32)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V42BIS_TX", &cfg->lapm.v42bis_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V42BIS_RX", &cfg->lapm.v42bis_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V42BIS_P1", &cfg->lapm.v42bis_p1)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V42BIS_P2", &cfg->lapm.v42bis_p2)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_TX", &cfg->lapm.v44_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_RX", &cfg->lapm.v44_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P1_TX", &cfg->lapm.v44_p1_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P1_RX", &cfg->lapm.v44_p1_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P2_TX", &cfg->lapm.v44_p2_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P2_RX", &cfg->lapm.v44_p2_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P3_TX", &cfg->lapm.v44_p3_tx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_V44_P3_RX", &cfg->lapm.v44_p3_rx)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_T401_MS", &cfg->lapm.t401_ms)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_T403_MS", &cfg->lapm.t403_ms)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_LAPM_N400", &cfg->lapm.n400)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_ENABLE", &cfg->mnp.enable)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_K", &cfg->mnp.k)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_N401", &cfg->mnp.n401)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_OPT", &cfg->mnp.opt)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_FRAMING", &cfg->mnp.framing)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_T401_MIN_MS", &cfg->mnp.t401_min_ms)) return -1;
+    if (config_int("MODEMLAB_LIB_CFG_MNP_N400", &cfg->mnp.n400)) return -1;
+    return 0;
+}
+
+static void log_decisions(void)
+{
+    v90m_decision d;
+    while (v90m_get_decision(modem, &d, sizeof d) > 0) {
+        fprintf(stderr,
+                "MODEMLAB_LIBRARY_DECISION seq=%u ms=%u shadow=%d rule=%s action=%s tx=%d rx=%d target=%d snr_db10=%d margin_db10=%d evidence=0x%x\n",
+                (unsigned)d.seq, (unsigned)d.ms, d.shadow,
+                v90m_rule_name(d.rule), v90m_action_name(d.action),
+                d.tx_bps, d.rx_bps, d.rx_bps_to, d.snr_db10,
+                d.margin_db10, d.evid);
+    }
+}
+
 static void log_negotiation(void)
 {
     v90m_diag d;
@@ -531,7 +584,8 @@ static void on_event(void *user, v90m_event event)
             cfg.mnp.enable = 1;
         }
 
-        if (v90m_ec_reset(ec, &cfg) != V90M_OK) {
+        if (configure_ec_fields(&cfg) != 0 ||
+            v90m_ec_reset(ec, &cfg) != V90M_OK) {
             fprintf(stderr, "EC reset failed\n");
             policy_error = 1;
             break;
@@ -1165,6 +1219,8 @@ int main(int argc, char **argv)
         ecc.mnp.enable = 1;
     }
 
+    if (configure_ec_fields(&ecc) != 0)
+        return 2;
     ec = v90m_ec_create(&ecc, &err);
 
     if (!ec) {
@@ -1281,6 +1337,9 @@ int main(int argc, char **argv)
             status = 1;
             break;
         }
+
+        if (requested_options & V90M_OPT_DECISION_EVENTS)
+            log_decisions();
 
         if (policy_error) {
             status = 1;

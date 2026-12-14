@@ -162,7 +162,7 @@ def external_options(args, policy, size=None):
     law = getattr(args, "sip_law", None)
     ptime = getattr(args, "sip_ptime", None)
     commands = endpoint_at(getattr(args, "answer_at", []), backend, "answerer")
-    out = library_tuning.argv(library_tuning.settings(getattr(args, "library_answer", []), backend, mode, "answerer"), "--library-answer")
+    out = library_tuning.argv(library_tuning.settings(getattr(args, "library_answer", []), backend, mode, "answerer", policy, compression), "--library-answer")
     if compression != "auto" or policy == "mnp":
         if backend not in ("dmodem", "binmodem", "libv90modem", "v90modem"):
             raise ValueError("Explicit compression/MNP is not implemented for this answerer")
