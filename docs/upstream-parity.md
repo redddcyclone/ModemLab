@@ -99,3 +99,31 @@ specific API gaps, not an exhaustive claim about every AT register,
 diagnostic switch, source symbol or upstream test. No arbitrary new
 feature, extra DSP algorithm, or cross-product of all option combinations
 is a parity requirement.
+
+## Operational integration updates
+
+The historical boundaries above are narrowed by the following later
+changes. These are CLI capabilities, not guarantees about an upstream's
+handshake or protocol success.
+
+- All four answerers can attach a local DATA application or real Linux
+  pppd. Native BinModem PPP proxy/routing remains distinct from pppd.
+- Native BinModem BBS can be served to external callers via
+  `lab server binmodem MODE --bbs-dir DIRECTORY`; this exposes the
+  upstream BBS and its native downloads, not a general file-transfer
+  client or a public authenticated service.
+- v90modem native multi-line service is available via `lab multiline`;
+  each line has separate SIP/RTP ports and external control/DATA PTYs.
+  Automatic per-line PPP/application orchestration remains separate.
+- v90modem G.711 and 10/20 ms packetization are selectable on standalone,
+  physical/manual, multiline and v90modem self-pair calls. Packetization
+  is a request unless separately measured.
+- D-Modem native SIP transport/media settings, including V.150.1 and V.152
+  offers, are exposed via `--answer-sip` and `--caller-sip`.
+- Repeatable endpoint AT, DSP and public library configuration options
+  are exposed. v90modem QC can use `--answer-at 'AT+PQC=0'` (native
+  factory setting is 3); libv90modem HST and V.8 bypass options are
+  exposed. These controls do not substitute for a live MOH/break or
+  synchronous DTE command channel.
+- Native frontend execution and Cargo builds follow the checked-out
+  upstream revision rather than an old fixed campaign revision.

@@ -154,7 +154,7 @@ Usage:
   ./lab selftest call [OPTIONS]
   ./lab selftest software
   ./lab selftest maintenance
-  ./lab server binmodem [MODE] [OPTIONS]
+  ./lab server binmodem [MODE] [OPTIONS] [--bbs-dir DIRECTORY]
   ./lab server dmodem [MODE] [OPTIONS]
   ./lab server v90modem [MODE] [OPTIONS]
   ./lab server libv90modem [MODE] [OPTIONS]

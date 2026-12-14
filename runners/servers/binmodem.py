@@ -135,7 +135,18 @@ def run(args):
     extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
     extra_dsp = native_controls.dsp_environment(getattr(args, "answer_dsp", []), "binmodem")
     training_env.update(extra_dsp)
-    if (dte_service.enabled(args) or training != "auto" or pcm != "auto" or extra_at or extra_dsp or getattr(args, "compression", "auto") != "auto"
+    bbs_dir = getattr(args, "bbs_dir", None)
+    if bbs_dir:
+        bbs_dir = Path(bbs_dir).expanduser().resolve()
+        if not bbs_dir.is_dir():
+            raise ValueError("BBS directory must already exist")
+        if (args.echo or args.smoke or dte_service.enabled(args)
+                or getattr(args, "compression", "auto") != "auto"
+                or getattr(args, "bin_mnp_class", None) is not None
+                or select_policy(config, args.error_control) != "auto"
+                or args.peer_raw):
+            raise ValueError("Native BBS replaces echo/PPP/DTE and uses native automatic link policy")
+    elif (dte_service.enabled(args) or training != "auto" or pcm != "auto" or extra_at or extra_dsp or getattr(args, "compression", "auto") != "auto"
             or getattr(args, "bin_mnp_class", None) is not None or getattr(args, "sip_law", None)
             or getattr(args, "sip_ptime", None) or args.error_control not in (None, "auto")):
         args.echo = True  # operational native controls require the external adapter
@@ -176,7 +187,7 @@ def run(args):
 
     server = config["servers"]["binmodem"]
     audio_options = sip_audio.settings(args, "binmodem", "binmodem")
-    if audio_options and (not args.echo or args.smoke):
+    if audio_options and (not (args.echo or bbs_dir) or args.smoke):
         raise ValueError("Explicit SIP audio requires a non-smoke native echo call")
 
     repository = project_path(server["repository"])
@@ -203,7 +214,7 @@ def run(args):
 
     duration = 5 if args.smoke else args.seconds
     directory = new_bundle(
-        config, f"binmodem-{args.mode}"
+        config, f"binmodem-bbs-{args.mode}" if bbs_dir else f"binmodem-{args.mode}"
     )
 
     packet_capture = PacketCapture(
@@ -229,6 +240,7 @@ def run(args):
         "extension": server["extension"],
         "smoke_test": args.smoke,
         "echo_enabled": args.echo and not dte_service.enabled(args),
+        "native_bbs": str(bbs_dir) if bbs_dir else None,
         "ppp_enabled": args.ppp,
         "sip_audio_requested": audio_options,
         "echo_ready_seen": False,
@@ -268,6 +280,12 @@ def run(args):
                 "--seconds", str(duration),
                 "--hold", str(args.hold),
             ]
+
+            if bbs_dir:
+                command.extend(["--bbs", str(bbs_dir)])
+                for text in extra_at:
+                    command.extend(["--type", text])
+                print("[WARNING] Native demo BBS login is not authentication. Use a trusted isolated lab.", flush=True)
 
             audio = config.get(
                 "capture", {}
@@ -539,7 +557,10 @@ def run(args):
             if not args.smoke and "bin_link" in result and not result["bin_link"]["verified"]:
                 result["success"] = False
                 result["bin_link_error"] = "Native link/class/compression mismatch"
-            if audio_options and result["success"]:
+            if bbs_dir:
+                result["connected"] = process.returncode == 0  # native modem-sip returns success only after DATA
+                result["sip_audio"] = sip_audio.observe_binmodem(log_path.read_text(errors="replace"))
+            if audio_options and result["success"] and not bbs_dir:
                 result["sip_audio_verified"] = sip_audio.verified(audio_options, result.get("sip_audio", {}))
                 if not result["sip_audio_verified"]:
                     result["sip_audio_error"] = "Native negotiated G.711/ptime evidence missing"
@@ -626,6 +647,7 @@ def main():
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
     native_controls.add_bin_answer_options(parser)
+    parser.add_argument("--bbs-dir", metavar="DIRECTORY", help="Serve the native BinModem bulletin board instead of echo")
     dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()

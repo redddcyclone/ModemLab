@@ -801,3 +801,21 @@ worker is recreated. Omit --seconds for indefinite operation. The native
 frontend command also follows the checked-out upstream revision rather
 than rejecting an updated submodule solely because it differs from a
 historical campaign pin; Cargo builds remain revision-specific.
+
+### Native BBS with physical callers
+
+```sh
+mkdir -p "$HOME/modemlab-bbs"
+./lab server binmodem v34 --bbs-dir "$HOME/modemlab-bbs" --seconds 600 --hold 3600
+```
+
+Dial the configured BinModem extension from a terminal on the physical
+modem. This invokes the upstream `modem-sip --bbs` implementation, with
+its own screens, chat and ZMODEM downloads from the board directory.
+The board directory is user-managed and may be modified by the native
+BBS; it is not copied wholesale into the experiment bundle. The runner
+handles one native session per invocation. Native login is a demonstration,
+not access control: do not publish the listener to an untrusted network.
+It is an alternative to echo, pppd and external DTE commands. Native
+`--answer-at`, DSP, G.711 and packetization controls can still be used;
+explicit ModemLab link/echo qualification profiles are not used in BBS mode.
