@@ -943,3 +943,33 @@ requested policy. V.22, V.22bis, V.32, V.32bis and V.34 are selectable.
 Generic native MNP cannot originate; HST XID is a separate existing
 path. No MNP compression setting is claimed. Negotiation and transfer
 success remain experimental outcomes.
+
+### Live libv90modem link controls (Linux/WSL)
+
+While a native libv90modem call is active, use another terminal:
+
+```sh
+./lab library-control list
+./lab library-control PID status
+./lab library-control PID break inseq 10
+./lab library-control PID break expedited 10
+./lab library-control PID retrain
+./lab library-control PID renegotiate
+```
+
+Replace PID with an active bridge PID, also printed in the native call log.
+The control channel is a same-UID local Linux socket, separate from DATA and
+G.711. Commands execute at audio block boundaries; native return codes are
+reported immediately. OK means the library accepted the request, not that a
+peer completed it. Received breaks are logged at the native read boundary,
+not injected as bytes. Destructive breaks may discard queued data; use
+`break destructive LENGTH` only when intended. `abort` aborts the EC endpoint
+and terminates the bridge without orderly release; a failed call is expected.
+
+`gap FIRST_SAMPLE COUNT`, `slip DELTA AT_SAMPLE` and
+`hint APPROX_DELTA AT_SAMPLE` submit actual host observations to the native
+line APIs. Sample positions are the bridge's 8 kHz sample count (see status);
+these commands do not insert/drop audio or fabricate a network impairment.
+The native API determines whether reports are applicable. An approximate
+zero hint denotes unknown displacement. The bridge also reports its real
+LAPM/MNP counters to native decision diagnostics during calls.

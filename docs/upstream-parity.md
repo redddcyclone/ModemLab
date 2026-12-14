@@ -149,3 +149,9 @@ handshake or protocol success.
   Generic MNP origination is not upstream functionality; HST XID is
   separate. RAW on V.8/QC-dependent modes and explicit MNP compression
   remain excluded.
+
+- Live Linux/WSL library control exposes native break, abort, retrain,
+  renegotiate, host gap/slip/hint notifications and link supervisor status
+  on a separate same-UID channel. Received breaks are logged at the native
+  read boundary. Native link counters feed decision diagnostics. Notifications
+  describe real host observations and do not themselves alter the bearer.

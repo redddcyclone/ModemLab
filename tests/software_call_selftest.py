@@ -4856,7 +4856,8 @@ class SoftwareTests(unittest.TestCase):
                                 caller == answerer == "dmodem"
                                 and mode in ("v32bis", "v34")
                                 or (caller == answerer == "libv90modem"
-                                    and mode in ("v34", "v90", "v92") and policy == "lapm")
+                                    and ((mode in ("v34", "v90", "v92") and policy == "lapm")
+                                         or (mode == "v32bis" and policy == "raw")))
                                 or (caller == answerer == "binmodem" and mode in ("v32bis","v34") and policy == "lapm")
                             ):
                                 plan = build_software_plan(

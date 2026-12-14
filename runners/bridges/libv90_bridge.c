@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-2.0-only */
 /* ModemLab G.711 bridge for the public libv90modem API. */
 
+#define _GNU_SOURCE
 #include <stdio.h>
 #include <stdlib.h>
 #include <stdint.h>
@@ -10,6 +11,10 @@
 #include <limits.h>
 #include <sys/socket.h>
 #include <unistd.h>
+#ifdef __linux__
+#include <sys/un.h>
+#include <stddef.h>
+#endif
 
 #define BLOCK 80
 
@@ -88,6 +93,176 @@ static int v23_saw_send, v23_saw_receive;
 static int hst_link_ready;
 static unsigned long long received;
 static unsigned long long echoed;
+static int control_abort;
+
+/* Native link diagnostics, not simulated frame counts. */
+static void report_link(void)
+{
+    v90m_ec_status st;
+    v90m_link_counts counts = {0};
+    v90m_ec_get_status(ec, &st);
+    if (st.state != V90M_EC_CONNECTED ||
+        (st.protocol != V90M_EC_PROTO_LAPM && st.protocol != V90M_EC_PROTO_MNP))
+        return;
+    counts.size = sizeof counts;
+    counts.peer_busy = st.peer_busy;
+    counts.i_sent = (unsigned)st.tx_i;
+    counts.i_again = (unsigned)st.tx_i_retx;
+    counts.rej_sent = (unsigned)st.tx_rej;
+    counts.rej_got = (unsigned)st.rx_rej;
+    counts.bad = (unsigned)st.rx_frames_bad;
+    counts.t401 = (unsigned)st.t401_expiries;
+    v90m_link_report(modem, &counts);
+}
+
+#ifdef __linux__
+/* Linux abstract datagrams leave no filesystem objects in a call bundle.
+ * Every request must carry kernel-supplied credentials for our own UID.
+ * Process at the sample-block boundary, never from a signal or extra thread. */
+static int control_fd = -1;
+
+static void control_open(void)
+{
+    struct sockaddr_un addr = {0};
+    int one = 1;
+    addr.sun_family = AF_UNIX;
+    int n = snprintf(addr.sun_path + 1, sizeof addr.sun_path - 1,
+                     "modemlab-lib-%lu-%ld", (unsigned long)getuid(), (long)getpid());
+    if (n < 0 || (size_t)n >= sizeof addr.sun_path - 1)
+        return;
+    control_fd = socket(AF_UNIX, SOCK_DGRAM | SOCK_NONBLOCK | SOCK_CLOEXEC, 0);
+    if (control_fd < 0)
+        return;
+    if (setsockopt(control_fd, SOL_SOCKET, SO_PASSCRED, &one, sizeof one) ||
+        bind(control_fd, (struct sockaddr *)&addr,
+             (socklen_t)(offsetof(struct sockaddr_un, sun_path) + 1 + n))) {
+        fprintf(stderr, "MODEMLAB_CONTROL_UNAVAILABLE %s\n", strerror(errno));
+        close(control_fd);
+        control_fd = -1;
+        return;
+    }
+    fprintf(stderr, "MODEMLAB_LIBRARY_CONTROL pid=%ld\n", (long)getpid());
+}
+
+static int parse_number(const char *text, long long lo, long long hi, long long *out)
+{
+    char *end = NULL;
+    if (!text || !*text) return -1;
+    errno = 0;
+    long long n = strtoll(text, &end, 10);
+    if (errno || *end || end == text || n < lo || n > hi) return -1;
+    *out = n;
+    return 0;
+}
+
+static int control_request(char *request, char *reply, size_t len, uint32_t samples)
+{
+    char *save = NULL;
+    char *cmd = strtok_r(request, " ", &save);
+    char *a = strtok_r(NULL, " ", &save);
+    char *b = strtok_r(NULL, " ", &save);
+    char *extra = strtok_r(NULL, " ", &save);
+    long long x, y;
+    int rc = V90M_EINVAL;
+    v90m_state state;
+    v90m_get_state(modem, &state);
+
+    if (!cmd || extra) return rc;
+    if (!strcmp(cmd, "status") && !a) {
+        v90m_ec_status st;
+        v90m_link_status ls = {0};
+        v90m_ec_get_status(ec, &st);
+        if (ec_on && !async_dte)
+            v90m_ec_get_link_status(ec, &ls);
+        snprintf(reply, len,
+                 "OK samples=%u connected=%d moving=%d tx=%d rx=%d ec=%d protocol=%d supervisor=%d limit=%d stalls=%u polls=%u cuts=%u raises=%u",
+                 (unsigned)samples, state.connected, state.moving, state.tx_bps, state.rx_bps,
+                 !ec_on ? -1 : async_dte ? V90M_EC_ASYNC : st.state,
+                 !ec_on ? V90M_EC_PROTO_NONE : async_dte ? V90M_EC_PROTO_ASYNC : st.protocol,
+                 ls.state, ls.limit, ls.stalls, ls.polls, ls.cuts, ls.raises);
+        return V90M_OK;
+    }
+    if (!strcmp(cmd, "break") && !parse_number(a, 0, 192, &x) &&
+        !parse_number(b, 0, 255, &y) && (x == 0 || x == 64 || x == 192)) {
+        rc = ec_on && !async_dte ? v90m_ec_send_break(ec, (int)x, (int)y) : V90M_ESTATE;
+    } else if (!strcmp(cmd, "abort") && !a) {
+        if (!ec_on || async_dte) return V90M_ESTATE;
+        v90m_ec_abort(ec);
+        control_abort = 1;
+        rc = V90M_OK;
+    } else if (!strcmp(cmd, "retrain") && !a) {
+        rc = v90m_retrain(modem);
+    } else if (!strcmp(cmd, "renegotiate") && !a) {
+        rc = v90m_renegotiate(modem);
+    } else if (!strcmp(cmd, "gap") &&
+               !parse_number(a, 0, UINT32_MAX, &x) &&
+               !parse_number(b, 1, V90M_LINE_GAP_MAX, &y)) {
+        rc = v90m_line_gap(modem, (uint32_t)x, (uint32_t)y);
+    } else if ((!strcmp(cmd, "slip") || !strcmp(cmd, "hint")) &&
+               !parse_number(a, -V90M_LINE_SLIP_MAX, V90M_LINE_SLIP_MAX, &x) &&
+               !parse_number(b, 0, UINT32_MAX, &y)) {
+        if (!strcmp(cmd, "slip"))
+            rc = x ? v90m_line_slip(modem, (int32_t)x, (uint32_t)y) : V90M_EINVAL;
+        else
+            rc = v90m_line_hint(modem, (int32_t)x, (uint32_t)y);
+    }
+    snprintf(reply, len, "%s rc=%d", rc == V90M_OK ? "OK" : "ERR", rc);
+    fprintf(stderr, "MODEMLAB_LIBRARY_COMMAND %s %s %s rc=%d\n",
+            cmd, a ? a : "-", b ? b : "-", rc);
+    return rc;
+}
+
+static void control_poll(uint32_t samples)
+{
+    if (control_fd < 0) return;
+    /* Bound the work per 10-ms audio block. */
+    for (int i = 0; i < 8; ++i) {
+        char request[128], reply[512] = "ERR invalid request";
+        struct sockaddr_un peer = {0};
+        struct iovec io = {request, sizeof request - 1};
+        union {
+            struct cmsghdr align;
+            char bytes[CMSG_SPACE(sizeof(struct ucred))];
+        } ancillary;
+        struct msghdr msg = {0};
+        msg.msg_name = &peer;
+        msg.msg_namelen = sizeof peer;
+        msg.msg_iov = &io;
+        msg.msg_iovlen = 1;
+        msg.msg_control = ancillary.bytes;
+        msg.msg_controllen = sizeof ancillary.bytes;
+        ssize_t n = recvmsg(control_fd, &msg, MSG_DONTWAIT);
+        if (n < 0) break;
+        int allowed = 0;
+        for (struct cmsghdr *c = CMSG_FIRSTHDR(&msg); c; c = CMSG_NXTHDR(&msg, c)) {
+            if (c->cmsg_level == SOL_SOCKET && c->cmsg_type == SCM_CREDENTIALS &&
+                c->cmsg_len >= CMSG_LEN(sizeof(struct ucred))) {
+                struct ucred credentials;
+                memcpy(&credentials, CMSG_DATA(c), sizeof credentials);
+                allowed = credentials.uid == getuid();
+            }
+        }
+        if (!allowed || (msg.msg_flags & (MSG_TRUNC | MSG_CTRUNC)) || n == 0 ||
+            memchr(request, 0, (size_t)n))
+            continue;
+        request[n] = 0;
+        control_request(request, reply, sizeof reply, samples);
+        if (msg.msg_namelen > offsetof(struct sockaddr_un, sun_path))
+            sendto(control_fd, reply, strlen(reply), MSG_DONTWAIT,
+                   (struct sockaddr *)&peer, msg.msg_namelen);
+        if (control_abort) break;
+    }
+}
+
+static void control_close(void)
+{
+    if (control_fd >= 0) close(control_fd);
+}
+#else
+static void control_open(void) {}
+static void control_poll(uint32_t samples) { (void)samples; }
+static void control_close(void) {}
+#endif
 
 /* Change only the public negotiation flags; never replace the codec. */
 static void configure_compression(v90m_ec_cfg *cfg)
@@ -615,6 +790,9 @@ static size_t payload_read(
     if (async_dte)
         return v90m_async_read(async_dte, buf, len);
 
+    int opt, len10ms;
+    while (v90m_ec_get_break(ec, &opt, &len10ms))
+        fprintf(stderr, "MODEMLAB_LIBRARY_BREAK_RX opt=0x%x len10ms=%d\n", opt, len10ms);
     return v90m_ec_read(ec, buf, len);
 }
 
@@ -1069,7 +1247,14 @@ int main(int argc, char **argv)
             "READY libv90modem=%s mode=%s mask=0x%x\n",
             v90m_version(), profile, cfg.modulations);
 
+    control_open();
     while (fread(rx, 1, BLOCK, stdin) == BLOCK) {
+        control_poll((uint32_t)(blocks * BLOCK));
+        if (control_abort) {
+            fprintf(stderr, "MODEMLAB_LIBRARY_LINK_ABORTED\n");
+            status = 1;
+            break;
+        }
         if (pcm_originator) {
             int16_t linear_rx[BLOCK];
 
@@ -1108,6 +1293,7 @@ int main(int argc, char **argv)
 
             if (!async_dte) {
                 v90m_ec_tick(ec, 10);
+                report_link();
 
                 current_ec = v90m_ec_state(ec);
 
@@ -1371,6 +1557,7 @@ int main(int argc, char **argv)
         close(dte_fd);
     }
 
+    control_close();
     v90m_destroy(modem);
     v90m_async_destroy(async_dte);
     v90m_ec_destroy(ec);
