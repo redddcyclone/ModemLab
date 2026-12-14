@@ -43,6 +43,32 @@ class HostSetupTests(unittest.TestCase):
                 0o600,
             )
 
+    def test_public_config_template(self):
+        from configuration import tomllib, dial_number
+        from modem_profiles import resolve_modem
+        from error_control import select_policy
+
+        with tempfile.TemporaryDirectory() as temporary:
+            target = Path(temporary) / "local.toml"
+            self.assertTrue(host_setup.init_config(target))
+            with target.open("rb") as stream:
+                config = tomllib.load(stream)
+            self.assertEqual(set(config["servers"]),
+                             {"dmodem", "binmodem", "libv90modem", "v90modem"})
+            self.assertEqual(select_policy(config, None), "auto")
+            self.assertEqual(dial_number(config, "dmodem"), "299")
+            self.assertEqual(dial_number(config, "dmodem", "123#"), "123#")
+            for modem in config["modems"].values():
+                self.assertEqual(resolve_modem(modem)["serial"], "")
+            for backend in config["servers"]:
+                capture = PacketCapture(config, Path(temporary), server=backend)
+                self.assertEqual(capture.capture_settings(), ("any", "127.0.0.1"))
+            # Exercise the user-facing override precedence without network I/O.
+            config["capture"]["pcap_interface"] = "lo"
+            config["servers"]["dmodem"]["pcap_interface"] = "eth0"
+            capture = PacketCapture(config, Path(temporary), server="dmodem")
+            self.assertEqual(capture.capture_settings(), ("eth0", "127.0.0.1"))
+
     def test_preserve_existing_config(self):
         with tempfile.TemporaryDirectory() as temporary:
             base = Path(temporary)

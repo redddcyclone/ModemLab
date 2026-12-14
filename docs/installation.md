@@ -63,7 +63,12 @@ not a reason to prevent an ordinary call. Optionally run
 `./lab setup --capture` to explicitly provision trusted-user capture access
 (CAP_NET_RAW on tcpdump and a capture group); a new login may be needed.
 Set `MODEMLAB_PCAP=0` for an individual call without capture.
-Native audio recording is independently controlled by capture.audio.
+The annotated [example TOML](../config/lab.example.toml) lists persistent
+settings, defaults and backend-specific overrides. Per-call controls belong
+on the CLI. Existing local files are not automatically migrated; compare
+with the example after an update.
+`capture.audio` controls supported standalone answerer recordings; direct
+software calls and native tools can retain their own diagnostic audio.
 See [security](security.md).
 
 ## 4. Update later

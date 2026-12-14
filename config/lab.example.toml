@@ -1,24 +1,30 @@
+# ModemLab configuration example
+# ./lab setup copies this to config/lab.local.toml if it does not exist.
+# Edit the local file, not this template. MODEMLAB_CONFIG selects another file.
+# Commented assignments are optional examples; leaving them commented preserves
+# the documented defaults. Relative paths are resolved from the project root.
+
 [lab]
-name = "ModemLab"
-artifact_dir = "artifacts"
+artifact_dir = "artifacts"  # MODEMLAB_ARTIFACT_DIR can override this.
 
 [asterisk]
-host = "127.0.0.1"
+host = "127.0.0.1"  # Reachable PBX address for physical/manual SIP operation.
 port = 5060
-context = "interno"
+context = "interno"  # Used by PBX configuration generation and inventory.
 
-# RFC 2217 and native serial devices
-#
-# The modem serial setting accepts either a local device
-# name or an RFC 2217 URL.
-#
-# Examples:
-# serial = "/dev/ttyUSB0"
-# serial = "rfc2217://192.0.2.10:7000?timeout=3"
-#
+# Serial settings common to all physical modems.
 [serial]
-read_timeout = 0.1
-write_timeout = 10
+read_timeout = 0.1  # Seconds.
+write_timeout = 10  # Seconds.
+
+# Physical modem names are chosen by you (./lab run NAME BACKEND).
+# Reserved names: manual, dmodem, binmodem, libv90modem, v90modem.
+# model is a display label; profile selects config/profiles/PROFILE.toml.
+# Omitting profile uses generic. An empty serial leaves the modem unassigned.
+# serial accepts a local RS-232 device or RFC2217 URL, for example:
+# serial = "/dev/ttyUSB0"
+# serial = "rfc2217://127.0.0.1:7000?timeout=3"
+# baudrate defaults to 115200 and rtscts to true; some profiles require RTS/CTS.
 
 [modems.courier]
 model = "USR Courier 3453C"
@@ -26,6 +32,13 @@ profile = "usr-courier"
 serial = ""
 baudrate = 115200
 rtscts = true
+# Optional local AT overrides, also available on other modem entries:
+# reset_commands = ["AT&F1", "ATQ0V1E0"]
+# init_commands = ["AT&B1", "AT&H1", "AT&R2", "AT&I0", "AT&A3", "AT&M4", "AT&K1", "ATF1", "ATX3"]
+# diagnostic_commands = ["ATI6", "ATI11"]
+# Each array replaces its corresponding profile array, not appends to it.
+# An empty reset/diagnostic array disables that sequence. Keep required
+# flow-control commands when overriding initialization.
 
 [modems.sportster]
 model = "USR5686E"
@@ -40,109 +53,94 @@ profile = "agere"
 serial = ""
 baudrate = 115200
 rtscts = true
+online_diagnostics = false  # Agere profile only: ATI11 before hangup after verified DATA.
+
+# Optional per-mode AT overrides; entries replace the corresponding profile
+# mode, while other modes keep their profile defaults. Auto is reserved.
+# [modems.agere.mode_commands]
+# v90 = ["AT+MS=V90,0"]
+# v92 = ["AT+MS=V92,0"]
+# v34 = ["AT+MS=V34,0"]
+
+# Example additional modem (uncomment the whole section to use it):
+# [modems.custom]
+# model = "My serial modem"
+# profile = "generic"
+# serial = "/dev/ttyUSB1"
+# baudrate = 115200
+# rtscts = true
+
+# Backend paths, physical dial extensions and SIP ports.
+# Extensions and ports must be unique. For a remote PBX, configure the
+# appropriate listener IP and firewall; see docs/physical-modems.md.
+# Managed direct software calls generate their own loopback configuration.
 
 [servers.v90modem]
 repository = "v90modem"
 extension = "99"
 sip_port = 5072
+# listen_address = "127.0.0.1"  # Default; also used by console and multiline.
+# rtp_port = 0  # Default: automatic; multiline uses 20000 when unset or zero.
+# pcap_interface = "eth0"  # Optional override of capture.pcap_interface.
+# pcap_peer = "192.0.2.10"  # Optional override of capture.pcap_peer.
 
 [servers.dmodem]
 repository = "D-Modem"
 extension = "299"
 sip_port = 5074
+# listen_address = "127.0.0.1"  # Optional: set a specific local SIP bind IP.
+# When omitted, the standalone server leaves the bind to D-Modem;
+# the interactive console defaults to 127.0.0.1.
+# accept_from = "127.0.0.1"  # Optional: permitted SIP peer; defaults to asterisk.host.
+# pcap_interface = "eth0"
+# pcap_peer = "192.0.2.10"
 
 [servers.binmodem]
 repository = "BinModem"
 extension = "399"
 sip_port = 5076
+# The managed BinModem server generates its own SIP account and RTP settings.
+# Use the native BinModem account file for additional account/transport options.
+# pcap_interface = "eth0"
+# pcap_peer = "192.0.2.10"
 
 [servers.libv90modem]
 repository = "libv90modem"
 extension = "499"
 sip_port = 5078
-
-[testing]
-# Optional physical dial terminator for ATAs such as PAP2T.
-# Does not change SIP extensions or explicit --dial values.
-# dial_suffix = "#"
-handshake_timeout = 90
-data_timeout = 3600
-roundtrip_bytes = 65536
-roundtrip_rate_bps = 0
-# Explicit policy. The legacy error_control key was
-# never enforced and is intentionally not activated.
-error_control_policy = "auto"
-
-[capture]
-# Automatic interface selection:
-# any by default, including virtualized loopback traffic.
+# listen_address = "127.0.0.1"  # Default; use a specific IP, not 0.0.0.0.
+# accept_from = "127.0.0.1"  # Optional: defaults to asterisk.host.
+# rtp_port = 0  # Default: automatic.
+# jitter_ms = 60  # Default receive jitter buffer; supported range 20..500 ms.
 # pcap_interface = "eth0"
-
-# Override the SIP/RTP capture peer if needed.
-# Defaults to the configured Asterisk host.
 # pcap_peer = "192.0.2.10"
 
-pcap_smoke = false
+[testing]
+# Defaults for managed calls; explicit command-line options take precedence.
+dial_suffix = ""  # "" or "#"; applies only to automatically resolved physical dial strings.
+handshake_timeout = 90  # Seconds; software calls and v90modem require 1..255.
+data_timeout = 3600  # Seconds.
+roundtrip_bytes = 65536  # Echo payload bytes.
+roundtrip_rate_bps = 0  # Offered payload rate; 0 = unlimited, not carrier speed.
+error_control_policy = "auto"  # auto, raw, lapm, mnp; support varies by backend/mode.
+
+[capture]
+# Packet capture needs both enabled and rtp. MODEMLAB_PCAP overrides them.
 enabled = true
 rtp = true
-audio = true
+pcap_smoke = false  # Include backend startup smoke calls in packet capture.
+audio = true  # Native answerer audio for standalone/physical/manual calls.
+# Managed direct software calls retain native diagnostic recordings;
+# this is not a global switch for recordings made by native tools or callers.
+# pcap_interface = "any"  # Default; select e.g. eth0 or lo if needed.
+# pcap_peer = "192.0.2.10"  # Defaults to asterisk.host.
+# Per-server pcap settings above take priority; direct loopback capture
+# uses any and 127.0.0.1 regardless of these interface/peer settings.
 
-# Physical modem AT profiles
-#
-# Each [modems.NAME] section may contain:
-#
-# init_commands = ["ATX3"]
-#
-# Optional model-specific commands for each requested mode:
-#
-# [modems.NAME.mode_commands]
-# v90 = ["AT..."]
-# v92 = ["AT..."]
-#
-# Use commands supported by the actual modem firmware.
-# The client does not assume all modems support AT+MS.
-# Mode "auto" requires no mode-specific command sequence.
-#
-# These are configuration examples, not active settings.
-
-# Hardware profile resolution
-#
-# profile selects a TOML file under config/profiles.
-# Custom profiles may be added to that directory.
-#
-# Local reset_commands replace the factory baseline.
-# An empty reset_commands array disables the baseline.
-# Local init_commands replace profile initialization defaults.
-# Local mode_commands override individual modes.
-#
-# Use the profile inspection command before running a modem:
-# ./lab profile MODEM
-#
-# Hardware profile files must not include serial device paths
-# or other machine-specific connection settings.
-
-
-# Optional post-call diagnostic overrides.
-#
-# Each [modems.NAME] section may contain:
-#
-# diagnostic_commands = ["ATI6", "ATI11"]
-#
-# An empty array disables post-call queries:
-#
-# diagnostic_commands = []
-#
-# Local diagnostic_commands replaces the profile list.
-# Only validated diagnostic query forms are accepted.
-# Do not use initialization, reset or dialing commands.
-
-
-# Optional Agere online diagnostic collection.
-# Add to the local Agere modem section to enable:
-#
-# online_diagnostics = true
-#
-# Defaults to false until physical validation.
-# Can also be enabled per call with --online-diagnostics.
-# The ATI11 snapshot is taken after verified binary data
-# transfer, while the physical carrier is still active.
+# Per-call controls belong on the CLI, not in this TOML:
+# mode, compression, V.92 training/PCM upstream, reset preservation, extra
+# AT commands, DSP/SIP overrides, library tuning, law/packetization,
+# PPP, BBS, fax, native profiles and external DTE commands.
+# See ./lab help and docs/usage.md for the relevant options.
+# Internal direct_sip and v23_half_bytes are generated by the software-call
+# orchestrator; they are not persistent user settings.
