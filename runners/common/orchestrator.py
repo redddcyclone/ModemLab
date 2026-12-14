@@ -1305,6 +1305,8 @@ def main():
     v92p.add_client_options(parser)
     native_controls.add_client_at(parser)
     native_controls.add_answer_at(parser)
+    native_controls.add_bin_answer_options(parser)
+    native_controls.add_bin_caller_options(parser)
     library_tuning.add_answer_option(parser)
     library_tuning.add_caller_option(parser)
     parser.add_argument("--preserve-training", action="store_true",
@@ -1331,14 +1333,16 @@ def main():
         kind = originator_kind(config, args.modem)
         v92p.pcm_offer(args.server, args.mode, args.pcm_upstream)
         v92p.answer_training(args.server, args.mode, args.v92_answer_training)
-        if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto" or args.client_at):
+        if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto"):
             raise ValueError("Physical client controls require a physical caller")
         if kind != "software" and args.library_caller:
             raise ValueError("--library-caller requires a software caller")
         if args.preserve_training and (args.repeat < 2 or args.no_factory_reset):
             raise ValueError("--preserve-training requires --repeat >= 2 and cannot be combined with --no-factory-reset")
-        if kind == "software" and args.answer_at:
-            raise ValueError("Extra answerer AT commands currently require physical or manual calls")
+        if kind == "manual" and args.client_at:
+            raise ValueError("Manual calls have no managed caller AT channel")
+        if kind != "software" and (args.bin_caller_pcm_upstream != "auto" or args.bin_caller_qc != "auto"):
+            raise ValueError("BinModem caller controls require a software caller")
         if kind == "software" and args.v92_answer_training != "auto":
             raise ValueError("Use --v92-training for D-Modem software self-pairs")
 

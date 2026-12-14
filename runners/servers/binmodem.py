@@ -23,6 +23,7 @@ from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
 import v92_profiles as v92p
+import native_controls
 from packet_capture import PacketCapture
 from live_log import live_log_enabled
 from binmodem_echo import binary_for, read_native
@@ -128,7 +129,10 @@ def run(args):
     if training != "auto" and args.smoke:
         raise ValueError("Answerer training requires a data call")
     training_env = {} if training == "auto" else {"BINMODEM_V92_QC": "0" if training == "full" else "always"}
-    if (args.ppp or training != "auto" or getattr(args, "compression", "auto") != "auto"
+    pcm = getattr(args, "bin_answer_pcm_upstream", "auto")
+    training_env.update(native_controls.bin_environment("binmodem", args.mode, pcm))
+    extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
+    if (args.ppp or training != "auto" or pcm != "auto" or extra_at or getattr(args, "compression", "auto") != "auto"
             or getattr(args, "bin_mnp_class", None) is not None or getattr(args, "sip_law", None)
             or getattr(args, "sip_ptime", None) or args.error_control not in (None, "auto")):
         args.echo = True  # operational native controls require the external adapter
@@ -215,6 +219,8 @@ def run(args):
         "mode_requested": args.mode,
         "v92_answer_training_requested": training,
         "v92_environment": training_env,
+        "answer_at": extra_at,
+        "pcm_upstream_policy": pcm,
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
@@ -320,6 +326,7 @@ def run(args):
                         MODEMLAB_BIN_LINK_COMPRESSION=compression,
                         MODEMLAB_BIN_LINK_CLASS=str(args.bin_mnp_class or 0),
                         MODEMLAB_PPP_DATA_SOCKET=ppp_socket,
+                        MODEMLAB_BIN_EXTRA_AT="\n".join(extra_at),
                         **training_env,
                     ),
                     stdout=writer,
@@ -612,6 +619,8 @@ def main():
     sip_audio.add_option(parser)
 
     v92p.add_answer_option(parser)
+    native_controls.add_answer_at(parser)
+    native_controls.add_bin_answer_options(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)

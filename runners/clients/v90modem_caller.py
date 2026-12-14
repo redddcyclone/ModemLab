@@ -222,6 +222,10 @@ class V90ModemCaller:
 
         return line
 
+    def extra_at(self, commands):
+        for command in commands:
+            at_command(self.control, command, self.transcript)
+
     def dial(self, uri):
         expected = f"sip:99@127.0.0.1:{self.answerer_port}"
 

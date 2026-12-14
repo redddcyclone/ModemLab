@@ -19,12 +19,48 @@ def at_commands(values):
 
 def add_answer_at(parser):
     parser.add_argument("--answer-at", action="append", default=[],
-                        help="Extra AT command on D-Modem/v90modem before answering (repeatable)")
+                        help="Extra AT command on D-Modem/v90modem/BinModem before answering (repeatable)")
 
 
 def add_client_at(parser):
     parser.add_argument("--client-at", action="append", default=[],
-                        help="Extra physical caller AT command before dialing (repeatable)")
+                        help="Extra caller AT command before dialing (repeatable)")
+
+
+def endpoint_at(values, backend, role):
+    commands = at_commands(values)
+    if commands and backend not in ("dmodem", "v90modem", "binmodem"):
+        raise ValueError(f"Extra AT commands require an AT-controlled {role}")
+    return commands
+
+
+def add_bin_answer_options(parser):
+    parser.add_argument("--bin-answer-pcm-upstream", choices=("auto", "on", "off"), default="auto",
+                        help="Control BinModem answerer V.92 PCM upstream")
+
+
+def add_bin_caller_options(parser):
+    parser.add_argument("--bin-caller-pcm-upstream", choices=("auto", "on", "off"), default="auto",
+                        help="Control BinModem caller V.92 PCM upstream")
+    parser.add_argument("--bin-caller-qc", choices=("auto", "off", "always"), default="auto",
+                        help="Control BinModem caller V.92 Quick Connect")
+
+
+def bin_environment(backend, mode, pcm="auto", qc="auto"):
+    if (pcm != "auto" or qc != "auto") and (backend != "binmodem" or mode != "v92"):
+        raise ValueError("BinModem PCM/Quick Connect controls require BinModem V.92")
+    env = {}
+    if pcm != "auto":
+        env["BINMODEM_V92_PCM_UP"] = "1" if pcm == "on" else "0"
+    if qc != "auto":
+        env["BINMODEM_V92_QC"] = "0" if qc == "off" else "always"
+    return env
+
+
+def bin_answer_argv(args):
+    pcm = getattr(args, "bin_answer_pcm_upstream", "auto")
+    bin_environment(args.server, args.mode, pcm)
+    return [] if pcm == "auto" else ["--bin-answer-pcm-upstream", pcm]
 
 
 def answer_options(values, mode):
@@ -45,7 +81,7 @@ def external_options(args, policy, size=None):
     recovery = getattr(args, "library_recovery", "off")
     law = getattr(args, "sip_law", None)
     ptime = getattr(args, "sip_ptime", None)
-    commands = at_commands(getattr(args, "answer_at", []))
+    commands = endpoint_at(getattr(args, "answer_at", []), backend, "answerer")
     out = library_tuning.argv(library_tuning.settings(getattr(args, "library_answer", []), backend, mode, "answerer"), "--library-answer")
     if compression != "auto" or policy == "mnp":
         if backend not in ("dmodem", "binmodem", "libv90modem"):
@@ -80,9 +116,7 @@ def external_options(args, policy, size=None):
             out += ["--sip-law", law]
         if ptime is not None:
             out += ["--sip-ptime", str(ptime)]
-    if commands:
-        if backend not in ("dmodem", "v90modem"):
-            raise ValueError("Extra answerer AT commands require an AT-controlled answerer")
-        for command in commands:
-            out += ["--answer-at", command]
+    for command in commands:
+        out += ["--answer-at", command]
+    out.extend(bin_answer_argv(args))
     return out

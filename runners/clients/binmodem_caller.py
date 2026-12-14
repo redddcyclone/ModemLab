@@ -130,6 +130,9 @@ class BinModemCaller:
 
         raise RuntimeError("Native socket startup timeout")
 
+    def extra_at(self, commands):
+        self.native_at_commands = list(commands)
+
     def dial(self, uri):
         match = re.fullmatch(
             r"sip:[a-zA-Z0-9_-]+@127\.0\.0\.1:([0-9]+)",
@@ -194,6 +197,8 @@ class BinModemCaller:
                 MODEMLAB_BINMODEM_EC=self.ec_policy,
                 MODEMLAB_BIN_LINK_COMPRESSION=self.compression_profile,
                 MODEMLAB_BIN_LINK_CLASS=str(self.bin_mnp_class or 0),
+                MODEMLAB_BIN_EXTRA_AT="\n".join(getattr(self, "native_at_commands", [])),
+                **getattr(self, "native_environment", {}),
             ),
             stdin=subprocess.DEVNULL,
             stdout=self.log,

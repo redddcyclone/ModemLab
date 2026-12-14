@@ -338,6 +338,19 @@ fn configure(
         eprintln!("MODEMLAB_BIN_LINK_CONFIG {policy} {link_compression} {mnp_class}");
     }
 
+    // Explicit native AT commands run before the binary-mode safeguards.
+    // Their responses are retained as experiment evidence, including queries.
+    if let Ok(extra) = std::env::var("MODEMLAB_BIN_EXTRA_AT") {
+        for text in extra.lines() {
+            if !text.to_ascii_uppercase().starts_with("AT") ||
+                !text.bytes().all(|b| (32..=126).contains(&b)) {
+                return Err("Invalid extra native AT command".into());
+            }
+            let response = command(modem, text)?;
+            eprintln!("MODEMLAB_BIN_AT {text}: {response:?}");
+        }
+    }
+
     // This endpoint has no interactive terminal. Binary
     // payload must never trigger the Hayes escape detector.
     command(modem, "ATS2=255")?;

@@ -551,6 +551,10 @@ class DModemCaller:
 
         return self.native_ec
 
+    def extra_at(self, commands):
+        for command in commands:
+            at(self.port, command, self.transcript)
+
     def dial(self, uri):
         lines = []
 

@@ -24,6 +24,7 @@ import sip_audio
 import library_recovery
 import library_options
 import library_tuning
+import native_controls
 import library_pcm
 import v90_bearer
 from mnp10 import validate_mnp10, observe_mnp10
@@ -311,6 +312,10 @@ def build_software_plan(config, args):
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
         "library_options": library_options.validate(getattr(args,"library_option",[]), *pair, args.mode),
+        "answer_at": native_controls.endpoint_at(getattr(args, "answer_at", []), args.server, "answerer"),
+        "client_at": native_controls.endpoint_at(getattr(args, "client_at", []), args.modem, "caller"),
+        "bin_answer_argv": native_controls.bin_answer_argv(args),
+        "bin_caller_environment": native_controls.bin_environment(args.modem, client_mode, getattr(args, "bin_caller_pcm_upstream", "auto"), getattr(args, "bin_caller_qc", "auto")),
         "library_answer": library_tuning.settings(getattr(args, "library_answer", []), args.server, args.mode, "answerer"),
         "library_caller": library_tuning.settings(getattr(args, "library_caller", []), args.modem, client_mode, "caller"),
         "library_recovery": recovery,
@@ -732,6 +737,9 @@ def supervise_software(config, plan, directory, child_factory):
             command.extend(["--library-recovery", recovery])
         options = plan.get("library_options", [])
         command.extend(library_tuning.argv(plan.get("library_answer", {}), "--library-answer"))
+        command.extend(plan.get("bin_answer_argv", []))
+        for text in plan.get("answer_at", []):
+            command.extend(["--answer-at", text])
         for option in options:
             command.extend(["--library-option", option])
 
@@ -871,6 +879,7 @@ def supervise_software(config, plan, directory, child_factory):
 
         if caller_name == "binmodem":
             originator.sip_audio = audio
+            originator.native_environment = plan.get("bin_caller_environment", {})
         elif caller_name == "libv90modem":
             originator.sip_law = audio.get("law", "ulaw")
 
@@ -936,6 +945,9 @@ def supervise_software(config, plan, directory, child_factory):
             result["caller_mnp10_configuration"] = (
                 originator.configure_mnp10(mnp10)
             )
+
+        if plan.get("client_at"):
+            originator.extra_at(plan["client_at"])
 
         print(
             "\n===== DIALING =====",

@@ -679,3 +679,28 @@ library role; their real-world direction reverses on a software caller.
 Actual applicability and clipping are defined by the upstream, not guaranteed
 by the CLI. Native configuration is recorded in the bridge log. The G.711
 adapter does not claim to bypass quantization.
+
+### BinModem PCM upstream and software AT commands
+
+BinModem's upstream PCM-upstream default is off. Explicitly request the
+native PCM offer on either software endpoint without changing that default:
+
+```sh
+./lab run courier binmodem --mode v92 --bin-answer-pcm-upstream on
+./lab run binmodem binmodem --mode v92 --bin-answer-pcm-upstream on --bin-caller-pcm-upstream on
+./lab run binmodem binmodem --mode v92 --bin-caller-qc always
+```
+
+The PCM controls accept auto/on/off. Caller QC accepts auto/off/always;
+always requests the upstream short start-up even without a learned memo,
+rather than claiming that a profile was saved. Auto leaves the upstream
+environment/default intact.
+
+Extra AT commands are also available for software D-Modem, v90modem and
+BinModem endpoints. Use `--client-at` and `--answer-at` on the desired
+role. BinModem applies its mandatory binary-mode safety settings last.
+
+```sh
+./lab run dmodem dmodem --mode v90 --client-at 'AT+MS?' --answer-at 'ATS117?'
+./lab run courier binmodem --mode v92 --answer-at 'AT+MS?'
+```
