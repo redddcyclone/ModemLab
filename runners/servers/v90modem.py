@@ -28,6 +28,7 @@ from lab_cli import new_bundle, archive_bundle
 import ppp_server
 import dte_service
 import native_controls
+import sip_audio
 from compression import add_compression_option, validate_compression
 from call_summary import enable_reporting
 from packet_capture import PacketCapture
@@ -209,6 +210,8 @@ def run(args):
 
     compression = validate_compression(getattr(args, "compression", "auto"), "v90modem", "v90modem", args.mode, args.error_control)
     server = config["servers"]["v90modem"]
+    audio = sip_audio.settings(args, "v90modem", "v90modem")
+    sip_audio.v90_options(audio, args.mode, {})
 
     pcm_upstream = v92p.pcm_offer("v90modem", args.mode, getattr(args, "pcm_upstream", None))
 
@@ -273,6 +276,7 @@ def run(args):
         **policy_fields(args.error_control),
         "revision": revision,
         "mode_requested": args.mode,
+        "sip_audio_requested": audio,
         "pcm_upstream_requested": pcm_upstream,
         "extension": server["extension"],
         "sip_port": sip_port,
@@ -364,6 +368,8 @@ def run(args):
             "--exit-after-call",
             "--verbose",
         ]
+
+        command.extend(sip_audio.v90_options(audio, args.mode, env))
 
         print(f"v90modem: {args.mode}")
         print(f"Revision: {revision[:12]}")
@@ -605,6 +611,9 @@ def run(args):
                 result["success"] = False
                 result["v90_bearer_error"] = "Native bearer evidence missing"
 
+        if audio:
+            path = directory / "server.log"
+            result["sip_audio"] = sip_audio.observe_v90(path.read_text(errors="replace") if path.is_file() else "", audio)
         result["capture"] = packet_capture.stop()
 
         (directory / "result.json").write_text(
@@ -659,6 +668,7 @@ def main():
     add_compression_option(parser)
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
+    sip_audio.add_option(parser)
     dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()

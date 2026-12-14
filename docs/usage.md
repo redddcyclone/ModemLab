@@ -757,3 +757,26 @@ only after DATA; success requires a clean application exit and native
 session completion. Carrier loss and interruption are reported.
 This is a one-call asynchronous byte-stream service, not a V.80/fax
 control channel or an interactive AT terminal.
+
+### Operational SIP media controls
+
+```sh
+./lab run courier v90modem --mode v90 --sip-law alaw --sip-ptime 10
+./lab run v90modem v90modem --mode v34 --sip-law ulaw --sip-ptime 10
+./lab server v90modem v92 --sip-ptime 20
+./lab run manual dmodem --mode v34 --answer-sip SIP_V150=yes
+./lab run dmodem dmodem --mode v34 --answer-sip SIP_TCP=yes --caller-sip SIP_TCP=yes
+./lab server dmodem v34 --answer-sip SIP_RED=2 --answer-sip SIP_JITTER=120
+```
+
+v90modem uses its native SIP_FORCE_PCMU/PCMA and --rtp-ptime settings.
+Law is reported from native codec markers; packetization is a local
+request, not claimed as observed without RTP evidence. Explicit G.711
+options are not for CLEARMODE, V.91, V.110 or V.120.
+
+D-Modem accepts repeatable native SIP overrides for SIP_TCP, SIP_RED,
+SIP_JITTER, SIP_L16, SIP_T38, SIP_V150, SIP_V152, SIP_SRTP and
+SIP_CLEARMODE. These deliberately override the usual lab media defaults.
+The peer/PBX must support the requested protocol. Enabling a listener
+transport does not force the peer or outbound URI to select it. This
+does not provision a gateway or claim that modem relay was negotiated.

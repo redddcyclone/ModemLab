@@ -1712,13 +1712,17 @@ class SoftwareTests(unittest.TestCase):
         import library_options as lo
         from call_evidence import required_controls
         names={"v34":"V.34","v90":"V.90","v92":"V.92","x2":"x2","k56":"K56flex","vfc":"V.FC",
-               "v32bis":"V.32bis","v32terbo":"V.32bis","v23c":"V.23"}
+               "v32bis":"V.32bis","v32terbo":"V.32bis","v23c":"V.23",
+               "v21":"V.21","b103":"b103","v22bis":"V.22bis","v22-1200":"V.22","v32":"V.32","hst":"HST","hst-xid":"HST"}
         for option,(_,target,modes) in lo.OPTIONS.items():
             for mode in modes:
-                plan=build_software_plan(config(),args(modem="libv90modem",server="libv90modem",
-                    mode=mode,library_option=[option],error_control="auto"))
-                self.assertEqual(plan["library_options"],[option])
-                self.assertIn("library_options_verified",required_controls(plan))
+                from capabilities import PAIR_MODES
+                self.assertEqual(lo.validate([option],"libv90modem","libv90modem",mode),[option])
+                if mode in PAIR_MODES[("libv90modem","libv90modem")]:
+                    plan=build_software_plan(config(),args(modem="libv90modem",server="libv90modem",
+                        mode=mode,library_option=[option],error_control="auto"))
+                    self.assertEqual(plan["library_options"],[option])
+                    self.assertIn("library_options_verified",required_controls(plan))
                 for role in ("caller","answerer"):
                     mask=lo.mask([option],role)
                     self.assertEqual(bool(mask),target in ("both",role) or (option=="k56-v1-no-trn1b" and role=="caller"))

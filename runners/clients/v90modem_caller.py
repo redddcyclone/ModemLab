@@ -16,6 +16,7 @@ from dmodem import (
 )
 from v90modem import open_pty, native_mode
 import v90_bearer
+import sip_audio
 from error_control import (
     configure_at, policy_fields,
     observe_lines, require_match,
@@ -119,6 +120,8 @@ class V90ModemCaller:
             "--exit-after-call",
             "--verbose",
         ]
+
+        command.extend(sip_audio.v90_options(getattr(self, "sip_audio", {}), self.mode, env))
 
         import json
 

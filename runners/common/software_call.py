@@ -308,7 +308,10 @@ def build_software_plan(config, args):
         "pcm_upstream_requested": v92p.pcm_offer(args.server, args.mode, getattr(args, "pcm_upstream", None)),
         "srtp": srtp,
         "sip_media": media,
-        "sip_audio": audio,
+        "sip_audio": {} if pair == ("v90modem", "v90modem") else audio,
+        "v90_audio": audio if pair == ("v90modem", "v90modem") else {},
+        "answer_sip": native_controls.sip_environment(getattr(args, "answer_sip", []), args.server),
+        "caller_sip": native_controls.sip_environment(getattr(args, "caller_sip", []), args.modem),
         "isdn_auto_rate": isdn_auto_rate,
         "size": size,
         "library_options": library_options.validate(getattr(args,"library_option",[]), *pair, args.mode),
@@ -703,6 +706,8 @@ def supervise_software(config, plan, directory, child_factory):
         media = plan.get("sip_media", {})
         result["sip_media_requested"] = media
         audio = plan.get("sip_audio", {})
+        v90_audio = plan.get("v90_audio", {})
+        result["v90_audio_requested"] = v90_audio
         result["sip_audio_requested"] = audio
         result["srtp_requested"] = srtp
         result["v92_training_requested"] = training
@@ -740,6 +745,11 @@ def supervise_software(config, plan, directory, child_factory):
         options = plan.get("library_options", [])
         command.extend(library_tuning.argv(plan.get("library_answer", {}), "--library-answer"))
         command.extend(plan.get("bin_answer_argv", []))
+        command.extend(native_controls.dsp_argv(plan.get("answer_sip", {}), "--answer-sip"))
+        if "law" in v90_audio:
+            command.extend(["--sip-law", v90_audio["law"]])
+        if "ptime_ms" in v90_audio:
+            command.extend(["--sip-ptime", str(v90_audio["ptime_ms"])])
         command.extend(native_controls.dsp_argv(plan.get("answer_dsp", {}), "--answer-dsp"))
         for text in plan.get("answer_at", []):
             command.extend(["--answer-at", text])
@@ -887,6 +897,9 @@ def supervise_software(config, plan, directory, child_factory):
             originator.sip_law = audio.get("law", "ulaw")
 
         originator.native_dsp = plan.get("caller_dsp", {})
+        originator.native_sip = plan.get("caller_sip", {})
+        if caller_name == "v90modem":
+            originator.sip_audio = v90_audio
         device = originator.start()
 
         if training != "auto":
@@ -1234,6 +1247,9 @@ def supervise_software(config, plan, directory, child_factory):
                 if not result["compression_verified"]:
                     result["compression_error"] = "Bilateral native library compression evidence missing"
 
+            if v90_audio:
+                result["caller_v90_audio"] = sip_audio.observe_v90(caller_native_log, v90_audio)
+                result["answerer_v90_audio"] = answer.get("sip_audio", {})
             if audio:
                 if caller_name == "libv90modem":
                     result["caller_sip_audio"] = sip_audio.observe_library(

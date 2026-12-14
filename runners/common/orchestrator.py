@@ -1306,6 +1306,8 @@ def main():
     native_controls.add_client_at(parser)
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
+    native_controls.add_sip_options(parser, "answer")
+    native_controls.add_sip_options(parser, "caller")
     native_controls.add_caller_dsp(parser)
     native_controls.add_bin_answer_options(parser)
     native_controls.add_bin_caller_options(parser)
@@ -1337,7 +1339,7 @@ def main():
         v92p.answer_training(args.server, args.mode, args.v92_answer_training)
         if kind in ("manual", "software") and (args.no_factory_reset or args.preserve_training or args.client_v92_qc != "auto"):
             raise ValueError("Physical client controls require a physical caller")
-        if kind != "software" and args.caller_dsp:
+        if kind != "software" and (args.caller_dsp or args.caller_sip):
             raise ValueError("--caller-dsp requires a software caller")
         if kind != "software" and args.library_caller:
             raise ValueError("--library-caller requires a software caller")

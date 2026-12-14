@@ -54,6 +54,37 @@ def dsp_environment(values, backend):
     return out
 
 
+def add_sip_options(parser, role):
+    parser.add_argument("--" + role + "-sip", action="append", default=[], metavar="KEY=VALUE",
+                        help="Native D-Modem SIP/media option (repeatable)")
+
+
+def sip_environment(values, backend):
+    allowed = {
+        "SIP_TCP": ("yes", "no"),
+        "SIP_RED": ("no", "1", "2", "3"),
+        "SIP_L16": ("yes", "no"),
+        "SIP_T38": ("yes", "no", "tcp", "rtp"),
+        "SIP_V150": ("yes", "no"),
+        "SIP_V152": ("yes", "no"),
+        "SIP_SRTP": ("require", "no"),
+        "SIP_CLEARMODE": ("yes", "no"),
+    }
+    out = {}
+    for item in values or []:
+        key, sep, value = item.partition("=")
+        if backend != "dmodem" or not sep or key in out:
+            raise ValueError("Native SIP overrides require D-Modem and unique KEY=VALUE")
+        if key == "SIP_JITTER":
+            valid = value.isdigit() and 20 <= int(value) <= 1000
+        else:
+            valid = value in allowed.get(key, ())
+        if not valid:
+            raise ValueError(f"Unsupported native SIP setting: {item}")
+        out[key] = value
+    return out
+
+
 def dsp_argv(values, flag):
     return [part for key, value in values.items() for part in (flag, f"{key}={value}")]
 
@@ -158,8 +189,8 @@ def external_options(args, policy, size=None):
         library_recovery.validate(recovery, backend, backend, mode, policy, size)
         out += ["--library-recovery", recovery]
     if law is not None or ptime is not None:
-        if backend not in ("binmodem", "libv90modem"):
-            raise ValueError("Explicit G.711/ptime is supported by BinModem and libv90modem answerers")
+        if backend not in ("binmodem", "libv90modem", "v90modem"):
+            raise ValueError("Explicit G.711/ptime is supported by BinModem, libv90modem and v90modem answerers")
         sip_audio.settings(args, backend, backend)
         if law is not None:
             out += ["--sip-law", law]
@@ -168,5 +199,6 @@ def external_options(args, policy, size=None):
     for command in commands:
         out += ["--answer-at", command]
     out.extend(bin_answer_argv(args))
+    out.extend(dsp_argv(sip_environment(getattr(args, "answer_sip", []), backend), "--answer-sip"))
     out.extend(dsp_argv(dsp_environment(getattr(args, "answer_dsp", []), backend), "--answer-dsp"))
     return out

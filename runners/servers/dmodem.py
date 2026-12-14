@@ -739,6 +739,9 @@ def run(args):
             env["DSP_V34_AUX"] = "2"
         result["sip_media_environment"] = media
         env.update(extra_dsp)
+        extra_sip = native_controls.sip_environment(getattr(args, "answer_sip", []), "dmodem")
+        env.update(extra_sip)
+        result["native_sip_overrides"] = extra_sip
         result["native_dsp_overrides"] = extra_dsp
 
         env.pop("DMODEM_REC", None)
@@ -1287,6 +1290,7 @@ def main():
 
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
+    native_controls.add_sip_options(parser, "answer")
     dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
