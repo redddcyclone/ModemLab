@@ -735,3 +735,25 @@ The selected settings are stored in the plan or server result.
 The v90modem compression controls set +DS, +DS44 and +MNP5; the native AT
 readback is logged. Library NO_V8 and HST options are the public native
 flags, not a different HST implementation. Use compatible peers.
+
+### External DTE applications (all four answerers)
+
+```sh
+./lab server dmodem v34 --dte-command 'cat' --seconds 600
+./lab server v90modem v90 --dte-command '/absolute/path/to/bbs' --hold 3600
+./lab server binmodem v32bis --dte-command '/usr/bin/sz /absolute/path/file.bin'
+./lab server libv90modem v34 --dte-command '/usr/bin/rz'
+```
+
+This uses the existing external binary DTE transport used by PPP, with
+a user-selected local program in place of pppd. It does not run a shell,
+elevate privileges, implement a BBS or duplicate ZMODEM. The program
+receives binary modem data on stdin/stdout; stderr is archived. Use
+absolute file paths, programs that support a noninteractive stream, and
+a trusted isolated lab. Remote callers can interact with the chosen
+program with the permissions of the lab user. Never attach an
+unauthenticated shell or expose a sensitive file. The application runs
+only after DATA; success requires a clean application exit and native
+session completion. Carrier loss and interruption are reported.
+This is a one-call asynchronous byte-stream service, not a V.80/fax
+control channel or an interactive AT terminal.

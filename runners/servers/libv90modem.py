@@ -34,6 +34,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import dte_service
 import native_controls
 import library_tuning
 import v92_profiles as v92p
@@ -569,7 +570,7 @@ def run(args):
     }
 
     process = None
-    ppp = ppp_server.Session(args, directory, args.ppp_command) if args.ppp else None
+    ppp = dte_service.session(args, directory) if dte_service.enabled(args) else None
     ppp_reason = "carrier_lost"
     sip = None
     media = None
@@ -1139,8 +1140,8 @@ def run(args):
 
         stop_dsp(process)
         if ppp:
-            result["ppp"] = ppp.finish(ppp_reason)
-            result["success"] = result["success"] and result["ppp"]["success"]
+            result[dte_service.result_key(args)] = ppp.finish(ppp_reason)
+            result["success"] = result["success"] and result[dte_service.result_key(args)]["success"]
 
         if process is not None:
             result["returncode"] = process.returncode
@@ -1176,7 +1177,7 @@ def run(args):
                 result["rx_bytes"] = int(rx)
                 result["tx_bytes"] = int(tx)
 
-                if rx != tx and not args.ppp:
+                if rx != tx and not dte_service.enabled(args):
                     result["success"] = False
 
             evidence = re.findall(
@@ -1314,9 +1315,11 @@ def main():
     library_recovery.add_option(parser)
 
     v92p.add_answer_option(parser)
+    dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)
+    dte_service.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")

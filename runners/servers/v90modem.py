@@ -26,6 +26,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import dte_service
 import native_controls
 from compression import add_compression_option, validate_compression
 from call_summary import enable_reporting
@@ -477,16 +478,16 @@ def run(args):
                     result["connected"] = True
                     require_match(result)
 
-                    if args.ppp:
-                        session = ppp_server.Session(args, directory, args.ppp_command)
+                    if dte_service.enabled(args):
+                        session = dte_service.session(args, directory)
                         buffer = bytearray()
                         def carrier_lost():
                             return any(line.startswith("NO CARRIER") for line in
                                        control_events(control, buffer, transcript))
-                        result["ppp"] = session.serve_serial(data, process, args.hold, carrier_lost)
-                        if result["ppp"]["end_reason"] == "interrupted":
+                        result[dte_service.result_key(args)] = session.serve_serial(data, process, args.hold, carrier_lost)
+                        if result[dte_service.result_key(args)]["end_reason"] == "interrupted":
                             result["interrupted"] = True
-                        result["success"] = result["ppp"]["success"]
+                        result["success"] = result[dte_service.result_key(args)]["success"]
                     else:
                         binary_echo(
                             control,
@@ -658,9 +659,11 @@ def main():
     add_compression_option(parser)
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
+    dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)
+    dte_service.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")

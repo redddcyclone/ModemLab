@@ -22,6 +22,7 @@ from compression import add_compression_option
 from configuration import ROOT, load_config, project_path
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import dte_service
 import v92_profiles as v92p
 import native_controls
 from packet_capture import PacketCapture
@@ -134,7 +135,7 @@ def run(args):
     extra_at = native_controls.at_commands(getattr(args, "answer_at", []))
     extra_dsp = native_controls.dsp_environment(getattr(args, "answer_dsp", []), "binmodem")
     training_env.update(extra_dsp)
-    if (args.ppp or training != "auto" or pcm != "auto" or extra_at or extra_dsp or getattr(args, "compression", "auto") != "auto"
+    if (dte_service.enabled(args) or training != "auto" or pcm != "auto" or extra_at or extra_dsp or getattr(args, "compression", "auto") != "auto"
             or getattr(args, "bin_mnp_class", None) is not None or getattr(args, "sip_law", None)
             or getattr(args, "sip_ptime", None) or args.error_control not in (None, "auto")):
         args.echo = True  # operational native controls require the external adapter
@@ -227,7 +228,7 @@ def run(args):
         "sip_port": port,
         "extension": server["extension"],
         "smoke_test": args.smoke,
-        "echo_enabled": args.echo and not args.ppp,
+        "echo_enabled": args.echo and not dte_service.enabled(args),
         "ppp_enabled": args.ppp,
         "sip_audio_requested": audio_options,
         "echo_ready_seen": False,
@@ -237,7 +238,7 @@ def run(args):
     }
 
     process = None
-    ppp = ppp_server.Session(args, directory, args.ppp_command) if args.ppp else None
+    ppp = dte_service.session(args, directory) if dte_service.enabled(args) else None
     ppp_listener = None
     ppp_reason = "carrier_lost"
     interrupted = False
@@ -430,7 +431,7 @@ def run(args):
 
             if args.echo:
                 native = read_native(
-                    directory / "native-echo.json", ppp=args.ppp
+                    directory / "native-echo.json", ppp=dte_service.enabled(args)
                 )
 
                 result["native_echo"] = native
@@ -559,13 +560,13 @@ def run(args):
         if ppp:
             if ppp_reason == "carrier_lost" and result.get("termination") in ("hold_timeout", "runtime_timeout"):
                 ppp_reason = result["termination"]
-            result["ppp"] = ppp.finish(ppp_reason)
+            result[dte_service.result_key(args)] = ppp.finish(ppp_reason)
             native = result.get("native_echo", {})
             native_ok = native.get("success") or (
                 native.get("connected") and native.get("termination") in ("hold_timeout", "runtime_timeout")
                 and process is not None and process.returncode == 1
             )
-            result["success"] = bool(result["ppp"]["success"] and native_ok and not interrupted
+            result["success"] = bool(result[dte_service.result_key(args)]["success"] and native_ok and not interrupted
                                      and "error" not in result and result.get("connected")
                                      and (args.error_control == "auto" or result.get("error_control_verified") is True))
         result["interrupted"] = interrupted
@@ -625,9 +626,11 @@ def main():
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
     native_controls.add_bin_answer_options(parser)
+    dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)
+    dte_service.validate(args, parser)
 
     if args.seconds <= 0 or args.hold <= 0:
         parser.error("Durations must be positive")

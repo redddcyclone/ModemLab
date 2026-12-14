@@ -53,6 +53,7 @@ from error_control import (
 )
 from lab_cli import new_bundle, archive_bundle
 import ppp_server
+import dte_service
 import native_controls
 from call_summary import enable_reporting, report_lines
 from packet_capture import PacketCapture
@@ -841,7 +842,7 @@ def run(args):
                     )
 
                 enable_reporting(lambda command: at_command(port, command, transcript))
-                if args.ppp:
+                if dte_service.enabled(args):
                     at_command(port, "ATS2=255", transcript)
 
                 if args.mode == "v34-aux":
@@ -1056,10 +1057,10 @@ def run(args):
                                 raise
                             result["compression"] = {"requested": compression, "verified": False, "reason": str(exc)}
 
-                    if args.ppp:
-                        session = ppp_server.Session(args, directory, args.ppp_command)
-                        result["ppp"] = session.serve_serial(port, process, args.hold)
-                        if result["ppp"]["end_reason"] == "interrupted":
+                    if dte_service.enabled(args):
+                        session = dte_service.session(args, directory)
+                        result[dte_service.result_key(args)] = session.serve_serial(port, process, args.hold)
+                        if result[dte_service.result_key(args)]["end_reason"] == "interrupted":
                             result["interrupted"] = True
                     elif args.expected_bytes is None:
                         echo_data(
@@ -1073,7 +1074,7 @@ def run(args):
                             args.expected_bytes,
                         )
 
-                    result["success"] = result["ppp"]["success"] if args.ppp else True
+                    result["success"] = result[dte_service.result_key(args)]["success"] if dte_service.enabled(args) else True
                     status = 0 if result["success"] else 1
 
     except KeyboardInterrupt:
@@ -1286,9 +1287,11 @@ def main():
 
     native_controls.add_answer_at(parser)
     native_controls.add_answer_dsp(parser)
+    dte_service.add_option(parser)
     ppp_server.add_options(parser)
     args = parser.parse_args()
     ppp_server.validate(args, parser)
+    dte_service.validate(args, parser)
 
     if (
         args.expected_bytes is not None
